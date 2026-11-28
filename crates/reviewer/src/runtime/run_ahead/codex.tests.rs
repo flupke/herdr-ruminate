@@ -364,10 +364,17 @@ fn text_left_in_codex_s_input_box_runs_no_turn_and_the_answer_waits_for_retry() 
     let request = codex.answer("keep", "");
 
     let typed = codex.run.wait_for_saved("the failed switch", |saved| {
-        saved.forks.iter().find_map(|fork| match &fork.continued {
+        let typed = saved.forks.iter().find_map(|fork| match &fork.continued {
             Some(Continuation::Failed { typed, .. }) => Some(*typed),
             _ => None,
-        })
+        })?;
+        matches!(
+            saved.answers.last().map(|answer| &answer.path),
+            Some(review_run_ahead::TurnPath::Plain {
+                reason: review_run_ahead::PlainReason::SwitchFailed { .. }
+            })
+        )
+        .then_some(typed)
     });
     assert!(!typed, "the agent ran neither the text nor the /resume");
     for shown in [
@@ -376,12 +383,6 @@ fn text_left_in_codex_s_input_box_runs_no_turn_and_the_answer_waits_for_retry() 
     ] {
         review_test_support::codex::wait_output(&codex.herdr().server, &pane, shown);
     }
-    assert!(matches!(
-        &codex.run.saved().answers.last().unwrap().path,
-        review_run_ahead::TurnPath::Plain {
-            reason: review_run_ahead::PlainReason::SwitchFailed { .. }
-        }
-    ));
     assert_eq!(
         codex.herdr_session().as_deref(),
         Some(agent_session.as_str()),

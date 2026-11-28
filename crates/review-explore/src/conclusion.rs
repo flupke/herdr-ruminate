@@ -54,7 +54,8 @@ pub struct ConclusionSubmission {
     /// proposed on this turn.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub challenger_proposals: Vec<crate::ChallengerProposal>,
-    /// New terms of the change and changed definitions, as `submit_question` takes them.
+    /// Optional. New terms from the repository's glossary and changed definitions, as
+    /// `submit_question` takes them. Leave empty when none are needed.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub glossary: std::collections::BTreeMap<String, String>,
     #[serde(flatten)]

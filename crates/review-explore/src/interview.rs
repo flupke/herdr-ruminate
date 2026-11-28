@@ -44,6 +44,7 @@ pub const ASK_AUTHOR: &str = "ask-author";
 #[serde(deny_unknown_fields)]
 pub struct Topic {
     pub id: String,
+    /// Short plain-language title using the repository's glossary (if any), with no code names.
     pub title: String,
     pub entries: Vec<CodeLocation>,
     /// The reviewer's decision on the topic, which only the interpretation of an answer
@@ -86,10 +87,14 @@ pub struct Question {
     pub version: u32,
     /// ID of an active topic in this round.
     pub topic: String,
+    /// The decision, in one sentence, using the repository's glossary (if any) or plain words
+    /// and universal concepts, with no code names.
     pub text: String,
     /// Context section body: short summary paragraph, then optional Markdown explanation.
-    /// Explain relevant behavior and unfamiliar terms without assuming implementation knowledge.
-    /// For a behavior change, say what changes, then why, then how.
+    /// Write for a reviewer who has not read the code and knows none of its implementation names:
+    /// use the repository's glossary (if any) or plain words and universal concepts, and leave
+    /// file paths and line numbers to `evidence`. For a behavior change, say what changes, then
+    /// why, then how.
     pub rationale: Option<String>,
     /// Optional simplified/proposed sketch appended to Context; use a fenced Markdown block.
     pub visual: Option<String>,
@@ -195,10 +200,11 @@ pub struct InterviewUpdate {
     /// On the first turn, before its question: the design of the change. Null on later turns.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub design: Option<crate::Design>,
-    /// The terms of this change that a reviewer new to the code may not know, each with its
-    /// definition in one plain sentence: the reviewer's screens mark every use of a term and
-    /// show its definition on demand, so the texts use the term without defining it. Send only
-    /// new terms and changed definitions; the round keeps those sent before.
+    /// Optional. Terms from the repository's glossary (such as CONTEXT.md) that the text uses and
+    /// a reader may want a reminder of, each with a one-sentence plain definition: the reviewer's
+    /// screens mark every use of a term and show its definition on demand. Leave empty when none
+    /// are needed. Never put code names, internal concepts or terms coined for this change here.
+    /// Send only new terms and changed definitions; the round keeps those sent before.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub glossary: BTreeMap<String, String>,
     #[serde(default)]

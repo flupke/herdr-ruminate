@@ -438,12 +438,12 @@ fn settle_back_on_the_agent_s_own_session(mut contract: ContractRun) {
         // Real Claude Code's hook reports a resume about 0.5 s after it is typed.
         fs::write(contract.herdr().directory().unreported_resume(), "").unwrap();
     }
-    contract.stop_running_ahead();
     let request = contract.run.answer_bare(&fork.choice);
     contract.wait_for_saved("the switch undone", |saved| {
         let continued = &saved.fork(&fork.session)?.continued;
         matches!(continued, Some(Continuation::Undone { .. })).then_some(())
     });
+    contract.stop_running_ahead();
     let resumed = contract.resumed(2);
 
     contract.rests_on(Assumption::TypedInOrder);

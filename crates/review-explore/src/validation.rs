@@ -357,8 +357,8 @@ impl Exploration {
             .len();
         eyre::ensure!(
             terms <= TERMS,
-            "The glossary would hold {terms} terms, above {TERMS}: keep the terms a reviewer new \
-             to the code needs"
+            "The glossary would hold {terms} terms, above {TERMS}: keep only terms from the \
+             repository's glossary that the text uses"
         );
         Ok(())
     }

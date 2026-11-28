@@ -107,7 +107,7 @@ pub fn implementation_prompt(
         })
         .unwrap_or_default();
     format!(
-        "The reviewer clicked Implement on the Explore conclusion. Implement the edited task list below in this conversation, following the repository instructions and validating the changes. This action authorizes code edits and tests for these tasks. Summary and future-work items are not additional implementation scope. Do not submit another review question or mark files reviewed as part of this action. Close with a short report for a reader who did not watch you work and has not seen your tool calls: first what changed for each task, then how you checked it and what is left, in plain full sentences, with no term you made up during the work.\n\n{delegation}{round}Tasks from the reviewer:\n{}",
+        "The reviewer clicked Implement on the Explore conclusion. Implement the edited task list below in this conversation, following the repository instructions and validating the changes. This action authorizes code edits and tests for these tasks. Summary and future-work items are not additional implementation scope. Do not submit another review question or mark files reviewed as part of this action. Close with a short report for a reader who did not watch you work, has not seen your tool calls and has not read the code: first what changed for each task, then how you checked it and what is left, in plain full sentences using the repository's glossary (if any) or plain words and universal concepts, with no term you made up during the work and a code name only where the reader must find the code.\n\n{delegation}{round}Tasks from the reviewer:\n{}",
         request.text
     )
 }

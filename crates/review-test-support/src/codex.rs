@@ -108,7 +108,8 @@ impl CodexHome {
     }
 
     pub fn configure(&self, provider: u16, mcp: &str) {
-        let workspace = serde_json::to_string(&self.workspace()).unwrap();
+        let workspace = fs::canonicalize(self.workspace()).unwrap_or_else(|_| self.workspace());
+        let workspace = serde_json::to_string(&workspace).unwrap();
         fs::write(
             self.home().join("config.toml"),
             format!(

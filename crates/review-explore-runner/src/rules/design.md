@@ -14,6 +14,6 @@ one sentence. Each of the four parts has a one-sentence `thesis` and a short `bo
 
 Beside each drawing, say in a sentence or two of prose what it shows, why the change works this
 way, and how, with no **Why:** or **How:** lead and no table of parts or files. Name each thing
-by what it does, in plain words: files, types and functions are for the questions. Say which
-reasons the description states and which you infer. A part that does not apply says so in one
-sentence. A thesis fits on one line, and its body does not repeat it.
+with the repository's glossary or by what it does in plain words, never by its file, type or
+function name. Say which reasons the description states and which you infer. A part that does
+not apply says so in one sentence. A thesis fits on one line, and its body does not repeat it.

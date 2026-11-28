@@ -9,5 +9,7 @@ the full sentences that Texts the reviewer reads asks for.
 
 The style governs wording and length only: keep every fact, citation, assessment and question
 the other sections ask for, and the context that a reviewer who was away needs to follow a
-text on its own (see Texts the reviewer reads). Technical names stay exactly as they are in
-the code. Code, citations, diagrams and quoted text are not prose: do not rewrite them.
+text on its own (see Texts the reviewer reads). Keep domain terms from the repository's
+glossary, commands, product names and any code reference that locates code as they are spelled;
+this style never overrides the rule against code names in prose. Code blocks, citations, diagram
+syntax and quoted text are not prose: do not rewrite them.

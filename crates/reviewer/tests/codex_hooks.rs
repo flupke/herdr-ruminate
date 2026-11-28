@@ -112,9 +112,19 @@ fn the_codex_plugin_s_hook_hears_a_typed_prompt_and_blocks_text_left_in_the_inpu
     wait_output(&herdr, &pane, "Answered: still here");
 
     plugin(&codex, "uninstall");
+    assert_uninstalled(&codex);
+}
+
+fn assert_uninstalled(codex: &CodexHome) {
     let config = fs::read_to_string(codex.home().join("config.toml")).unwrap();
+    let workspace = codex.workspace();
+    let canonical = fs::canonicalize(&workspace).unwrap_or_else(|_| workspace.clone());
+    let without_workspace = config
+        .replace(workspace.to_string_lossy().as_ref(), "")
+        .replace(canonical.to_string_lossy().as_ref(), "");
     assert!(
-        !config.contains("progressive-reviewer") && !config.contains("herdr-progressive-reviewer"),
+        !without_workspace.contains("progressive-reviewer")
+            && !without_workspace.contains("herdr-progressive-reviewer"),
         "the plugin, its marketplace and its trust are gone:\n{config}"
     );
 }

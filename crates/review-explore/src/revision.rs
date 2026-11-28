@@ -16,7 +16,8 @@ pub struct QuestionRevision {
     /// The open question, in full, with its ID, a higher version and its topic: every field
     /// says what the question asks now.
     pub question: Question,
-    /// New terms of the change and changed definitions, as `submit_question` takes them.
+    /// Optional. New terms from the repository's glossary and changed definitions, as
+    /// `submit_question` takes them. Leave empty when none are needed.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub glossary: std::collections::BTreeMap<String, String>,
 }

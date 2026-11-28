@@ -43,7 +43,10 @@ fn discovers_a_nested_git_repository_before_an_enclosing_jj_repository() {
         .unwrap();
     assert!(output.status.success());
 
-    assert_eq!(Repository::discover(&nested).unwrap().root(), nested);
+    assert_eq!(
+        Repository::discover(&nested).unwrap().root(),
+        std::fs::canonicalize(&nested).unwrap()
+    );
 }
 
 #[test_case(JjLayout::NonColocated; "non_colocated")]

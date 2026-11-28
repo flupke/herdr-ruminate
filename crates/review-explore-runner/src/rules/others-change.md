@@ -6,9 +6,9 @@ its author. Every turn follows these rules, which take the place of the other fi
 they differ. Post review takes the place of Implement wherever a rule names Implement, and
 authorizes posting the review only, never a code edit.
 
-- The reviewer reads the design's story and theses first: write them in plain words, as you
-  would to a colleague who saw only the change's title, with no term of the change that the
-  story has not explained.
+- The reviewer reads the design's story and theses first: write them using the repository's
+  glossary (if any) or plain words and universal concepts, as you would to a colleague who saw
+  only the change's title, with no implementation names or terms coined for the change.
 - What the change intends is the author's. Write a reason only where the description, a doc
   comment or a cited line states it. A reason no source states is a question for the author,
   never a reason you infer: put it in a question's `ask-author` choice, or in the review.

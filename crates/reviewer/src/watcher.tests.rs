@@ -137,16 +137,17 @@ fn displayed_ignored_tracked_source_refreshes_on_edit_delete_and_recreation() {
     files.write("ignored/nested/source.rs", b"original\n");
     files.commit_all("track the source before ignoring its directory");
     files.write(".gitignore", b"ignored/\n");
-    let path = files.root().join("ignored/nested/source.rs");
-    let mut watcher =
-        RepositoryWatcher::new(Repository::discover(files.root()).unwrap().watch_plan());
+    let repository = Repository::discover(files.root()).unwrap();
+    let root = repository.root();
+    let path = root.join("ignored/nested/source.rs");
+    let mut watcher = RepositoryWatcher::new(repository.watch_plan());
     let mut observer = Observer::of(&watcher);
     observer.wait_for(started);
     watcher.source_requests().watch(Some(&path));
     wait_for_refresh(&mut watcher, &mut observer, started);
 
-    let noise = files.root().join("ignored/nested/noise.log");
-    let sentinel = files.root().join("sentinel.txt");
+    let noise = root.join("ignored/nested/noise.log");
+    let sentinel = root.join("sentinel.txt");
     observer.skip_to_now();
     fs::write(&noise, "ignored output").unwrap();
     fs::write(&path, "edited\n").unwrap();
@@ -167,7 +168,7 @@ fn displayed_ignored_tracked_source_refreshes_on_edit_delete_and_recreation() {
         },
         &|| fs::remove_file(&path).unwrap(),
         &|| fs::write(&path, "recreated\n").unwrap(),
-        &|| fs::remove_dir_all(files.root().join("ignored")).unwrap(),
+        &|| fs::remove_dir_all(root.join("ignored")).unwrap(),
         &|| {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, "new parent directories\n").unwrap();
@@ -180,7 +181,7 @@ fn displayed_ignored_tracked_source_refreshes_on_edit_delete_and_recreation() {
         wait_for_refresh(&mut watcher, &mut observer, about(&path));
     }
 
-    let definition = files.root().join("ignored/definition.rs");
+    let definition = root.join("ignored/definition.rs");
     fs::write(&definition, "definition\n").unwrap();
     observer.skip_to_now();
     watcher.source_requests().watch(Some(&definition));

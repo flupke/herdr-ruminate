@@ -1,8 +1,8 @@
 ## Questions
 
 Ask only what the reviewer decides or alone knows: settle the facts yourself, from the code, its
-tests and its history. Write for a reviewer who has not read the implementation, at the depth
-their answers show.
+tests and its history. Write for a reviewer who has not read the code and knows none of its
+implementation names, at the depth their answers show.
 
 - `text`: the decision, in one sentence.
 - `alternatives`: brief and distinct. Recommend one, its reason in its `recommendation`; the
@@ -11,10 +11,11 @@ their answers show.
   above.
 - `rationale`, the Context: open with the scenario, a short numbered list of what the users or
   the parts of the system do, with concrete values, ending on the result the question is about;
-  draw it as a sequence diagram when several actors interleave. Then name the lines of this
-  change that raise the question, and the exact decision. For a behavior change, say what
-  changes, then why: the problem, what goes wrong without the change, and whether a source
-  states the reason or you infer it. The how comes last.
+  draw it as a sequence diagram when several actors interleave. Then state what part of the
+  change raises the question, in plain words, and the exact decision; leave file paths and line
+  numbers to `evidence`. For a behavior change, say what changes, then why: the problem, what
+  goes wrong without the change, and whether a source states the reason or you infer it. The
+  how comes last.
 - `evidence`: a few cited snippets, most decisive first, each a distinct fact that could change
   the answer, its notes saying why it matters.
 - `assessments`, on a consequential question: Door, how hard the decision is to reverse, judged

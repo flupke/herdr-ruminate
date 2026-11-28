@@ -21,5 +21,6 @@ only: keep every fact, citation, assessment and question the other sections ask 
 
 Also write no filler and no hedging, and do not restate the question.
 
-Technical names stay exactly as they are in the code: identifiers, file paths, types, commands
-and product names. Code, citations, diagrams and quoted text are not prose: do not rewrite them.
+Keep domain terms from the repository's glossary, commands, product names and any code reference
+that locates code as they are spelled; this style never overrides the rule against code names in
+prose. Code blocks, citations, diagram syntax and quoted text are not prose: do not rewrite them.
