@@ -175,7 +175,7 @@ impl Runtime {
                 store: settings.clone(),
                 target: AgentTarget::new(self.tab_id.clone(), self.initial_agent.clone()),
                 agents: Arc::clone(&self.host),
-                endpoint: review_mcp::Endpoint::from_env(self.repository.root()),
+                endpoint: review_api::Endpoint::from_env(self.repository.root()),
                 theme: self.theme,
                 jev: self.jev.clone(),
                 linear: self.linear.clone(),

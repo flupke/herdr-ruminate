@@ -1,12 +1,13 @@
 .PHONY: build check check-changed check-with-e2e complexity fmt lint test e2e-tui e2e-explore explore-client-check e2e-explore-deps explore-gallery explore-page explore-script explore-types vision install mutants uninstall
 
 build:
-	cargo build --release --locked -p reviewer -p review-mcp-config --bins
+	cargo build --release --locked -p reviewer --bins
 	mkdir -p bin
-	for binary in reviewer reviewer-control reviewer-mcp; do \
+	for binary in reviewer reviewer-control; do \
 		cp "target/release/$$binary" "bin/$$binary.new"; \
 		mv -f "bin/$$binary.new" "bin/$$binary"; \
 	done
+	rm -f bin/reviewer-mcp
 
 # The checks come in levels, cheapest first; AGENTS.md says when to run which.
 # They all build with the same flags, so they share one build cache, and so do the Explore page's
@@ -145,16 +146,20 @@ mutants:
 # REVIEWER_LINK points to this checkout's reviewer, so that a window on another computer can open
 # the review pane beside an agent of this machine, and its page (herdr-app-mod/common.js,
 # LINKED_REVIEWER).
-# On a machine without `codex` on PATH, reviewer-control skips Codex's MCP registration and
-# plugin, with a note (the `install-check` skill).
+# On a machine without `codex` on PATH, reviewer-control skips Codex's plugin, with a note (the
+# `install-check` skill).
+# CONTROL_LINK puts `reviewer-control` on PATH (~/.local/bin) so agents call it directly without
+# any MCP server registration, and `mcp-cleanup` removes legacy `herdr_reviewer` MCP entries.
 CLAUDE_MARKETPLACE = herdr-progressive-reviewer
 CLAUDE_PLUGIN = progressive-reviewer@$(CLAUDE_MARKETPLACE)
 REVIEWER_LINK = $${XDG_DATA_HOME:-$$HOME/.local/share}/herdr-progressive-reviewer/reviewer
+CONTROL_LINK = $$HOME/.local/bin/reviewer-control
 
 # Builds and installs without running the checks: run the gate (AGENTS.md, step 5) first.
 install: build
 	link="$(REVIEWER_LINK)"; mkdir -p "$$(dirname "$$link")" && ln -sfn "$(CURDIR)/bin/reviewer" "$$link"
-	bin/reviewer-control mcp-install
+	control="$(CONTROL_LINK)"; mkdir -p "$$(dirname "$$control")" && ln -sfn "$(CURDIR)/bin/reviewer-control" "$$control"
+	bin/reviewer-control mcp-cleanup
 	claude plugin marketplace add "$(CURDIR)/crates/claude-hooks"
 	claude plugin install $(CLAUDE_PLUGIN) --config control="$(CURDIR)/bin/reviewer-control"
 	bin/reviewer-control codex-plugin install
@@ -163,7 +168,9 @@ install: build
 uninstall:
 	scripts/herdr-app-mod uninstall
 	link="$(REVIEWER_LINK)"; rm -f "$$link"; rmdir "$$(dirname "$$link")" 2>/dev/null || true
+	control="$(CONTROL_LINK)"; rm -f "$$control"
 	if command -v herdr >/dev/null; then herdr plugin unlink herdr.progressive-reviewer || true; fi
 	claude plugin uninstall $(CLAUDE_PLUGIN)
 	claude plugin marketplace remove $(CLAUDE_MARKETPLACE)
 	bin/reviewer-control codex-plugin uninstall
+	bin/reviewer-control mcp-cleanup

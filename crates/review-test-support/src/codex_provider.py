@@ -1,6 +1,7 @@
 import http.server
 import json
 import os
+import shlex
 import sys
 import threading
 
@@ -42,12 +43,50 @@ def access_of(prompt):
     return None
 
 
-def call(tool, arguments, call_id):
-    script = (f'const tool = ALL_TOOLS.find(t => t.name.endsWith("herdr_reviewer__{tool}")); '
-              f'text(tool ? JSON.stringify(await tools[tool.name]({json.dumps(arguments)})) '
-              ': "reviewer-unavailable");')
-    return {"type": "custom_tool_call", "id": f"fc_{call_id}", "call_id": f"call_{call_id}",
-            "name": "exec", "namespace": "functions", "input": script}
+def cli_command(tool, arguments):
+    access = shlex.quote(arguments["review"])
+    if tool == "list_threads":
+        return f"reviewer-control list-threads --review {access}"
+    if tool == "submit_question":
+        body = shlex.quote(json.dumps(arguments["update"]))
+        return f"reviewer-control submit-question --review {access} --json {body}"
+    if tool == "submit_conclusion":
+        body = shlex.quote(json.dumps({k: v for k, v in arguments.items() if k != "review"}))
+        return f"reviewer-control submit-conclusion --review {access} --json {body}"
+    raise ValueError(f"unsupported provider tool: {tool}")
+
+
+def shell_call(tools, cmd, call_id):
+    tool_names = {t.get("name") for t in tools if isinstance(t, dict)}
+    if "exec_command" in tool_names:
+        return {
+            "type": "function_call",
+            "id": f"fc_{call_id}",
+            "call_id": f"call_{call_id}",
+            "name": "exec_command",
+            "arguments": json.dumps({"cmd": cmd}),
+        }
+    if "shell_command" in tool_names:
+        return {
+            "type": "function_call",
+            "id": f"fc_{call_id}",
+            "call_id": f"call_{call_id}",
+            "name": "shell_command",
+            "arguments": json.dumps({"command": cmd}),
+        }
+    script = (
+        f'const sh = ALL_TOOLS.find(t => t.name === "exec_command" || t.name === "shell_command"); '
+        f'const arg = sh && sh.name === "exec_command" ? {{cmd: {json.dumps(cmd)}}} : {{command: {json.dumps(cmd)}}}; '
+        f'text(sh ? JSON.stringify(await tools[sh.name](arg)) : "shell-unavailable");'
+    )
+    return {
+        "type": "custom_tool_call",
+        "id": f"fc_{call_id}",
+        "call_id": f"call_{call_id}",
+        "name": "exec",
+        "namespace": "functions",
+        "input": script,
+    }
 
 
 def explore_reply(prompt, access):
@@ -66,7 +105,9 @@ class Provider(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):
-        items = json.loads(self.rfile.read(int(self.headers["Content-Length"]))).get("input", [])
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        items = body.get("input", [])
+        tools = body.get("tools", [])
         with type(self).counting:
             type(self).calls += 1
             call_id = type(self).calls
@@ -81,9 +122,11 @@ class Provider(http.server.BaseHTTPRequestHandler):
                 print(json.dumps({"prompt": prompt, "output": output}), flush=True)
         if access:
             reply = explore_reply(with_turn(prompt), access)
-            item = call(reply["tool"], {**reply["arguments"], "review": access}, call_id)
+            cmd = cli_command(reply["tool"], {**reply["arguments"], "review": access})
+            item = shell_call(tools, cmd, call_id)
         elif "call the reviewer" in prompt and not answered:
-            item = call("list_threads", {"review": "codex-daemon-probe"}, call_id)
+            cmd = cli_command("list_threads", {"review": "codex-daemon-probe"})
+            item = shell_call(tools, cmd, call_id)
         else:
             item = {"id": f"message_{call_id}", "type": "message", "role": "assistant", "phase": "final_answer",
                     "content": [{"type": "output_text", "text": f"Answered: {prompt}", "annotations": []}]}

@@ -16,7 +16,7 @@ pub(super) struct ExploreFlow {
     pub(super) fixture: ReviewFlowFixture,
     pub(super) exploration: Exploration,
     prompt_offset: usize,
-    endpoint: review_mcp::Endpoint,
+    endpoint: review_api::Endpoint,
     pub(super) access: String,
     pub(super) state: SavedState,
     pub(super) holds_turns: bool,
@@ -92,32 +92,19 @@ impl ExploreFlow {
             let mut mismatched = response.clone();
             mismatched[field] = "another-turn".into();
             let rejected = self.submit(&mismatched);
-            assert_eq!(rejected.is_error, Some(true), "{rejected:?}");
+            assert!(rejected.is_err(), "{rejected:?}");
         }
         if version == 1 {
             let mut invalid = response.clone();
             invalid["next"]["alternatives"] = serde_json::json!([]);
-            let rejected = self.submit(&invalid);
-            assert_eq!(rejected.is_error, Some(true));
-            assert!(
-                serde_json::to_string(&rejected)
-                    .unwrap()
-                    .contains("two to five"),
-                "{rejected:?}"
-            );
+            let rejected = self.submit(&invalid).unwrap_err();
+            assert!(rejected.contains("two to five"), "{rejected}");
             assert!(self.exploration.questions.is_empty());
         }
         let accepted = self.submit(&response);
-        assert_ne!(accepted.is_error, Some(true), "{accepted:?}");
-        let retry = self.submit(&response);
-        assert_ne!(retry.is_error, Some(true), "{retry:?}");
-        assert!(
-            retry.content[0]
-                .as_text()
-                .unwrap()
-                .text
-                .contains("\"applied\":false")
-        );
+        assert!(accepted.is_ok(), "{accepted:?}");
+        let retry = self.submit(&response).unwrap();
+        assert_eq!(retry["applied"], false, "{retry}");
         if let Some(statuses) = statuses {
             self.fixture
                 .herdr
@@ -127,59 +114,51 @@ impl ExploreFlow {
         }
     }
 
-    pub(super) fn submit(&mut self, update: &serde_json::Value) -> rmcp::model::CallToolResult {
-        self.call(
-            "submit_question",
-            serde_json::json!({"review":update["instance"],"update":update}),
-        )
+    pub(super) fn submit(
+        &mut self,
+        update: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        self.call("submit_question", serde_json::json!({"update": update}))
     }
 
     fn call(
         &mut self,
         tool: &'static str,
         arguments: serde_json::Value,
-    ) -> rmcp::model::CallToolResult {
+    ) -> Result<serde_json::Value, String> {
         self.call_with_ack(tool, arguments, true)
     }
 
     fn call_with_ack(
         &mut self,
         tool: &'static str,
-        mut arguments: serde_json::Value,
+        arguments: serde_json::Value,
         acknowledge: bool,
-    ) -> rmcp::model::CallToolResult {
-        arguments["review"] = self.access.clone().into();
+    ) -> Result<serde_json::Value, String> {
+        let access = self.access.clone();
         let endpoint = self.endpoint;
+        let mut payload = if tool == "submit_conclusion" {
+            serde_json::json!({"tool": "submit_conclusion", "conclusion": arguments})
+        } else {
+            let mut map = match arguments {
+                serde_json::Value::Object(map) => map,
+                _ => serde_json::Map::new(),
+            };
+            map.insert("tool".into(), tool.into());
+            serde_json::Value::Object(map)
+        };
+        payload["access"] = access.into();
         let (sent, result) = mpsc::channel();
         let answered = self.fixture.runtime.background.clone();
         let client = thread::spawn(move || {
-            use rmcp::{
-                ServiceExt,
-                model::{CallToolRequestParams, ClientInfo},
-                transport::StreamableHttpClientTransport,
+            let response = match serde_json::from_value::<review_api::WireRequest>(payload) {
+                Ok(request) => review_api::call(endpoint, &request),
+                Err(error) => Err(error.to_string()),
             };
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(async {
-                    let client = ClientInfo::default()
-                        .serve(StreamableHttpClientTransport::from_uri(endpoint.url()))
-                        .await
-                        .unwrap();
-                    let result = client
-                        .call_tool(
-                            CallToolRequestParams::new(tool)
-                                .with_arguments(arguments.as_object().unwrap().clone()),
-                        )
-                        .await
-                        .unwrap();
-                    client.cancel().await.unwrap();
-                    sent.send(result).unwrap();
-                    answered
-                        .send(component_core::EventEnvelope::new(McpAnswered))
-                        .unwrap();
-                });
+            sent.send(response).unwrap();
+            answered
+                .send(component_core::EventEnvelope::new(McpAnswered))
+                .unwrap();
         });
         loop {
             let event = self.fixture.runtime.next_event();
@@ -290,15 +269,8 @@ impl ExploreFlow {
         let request = self.exploration.request(None, None).unwrap();
         self.fixture
             .explore(ExploreCommand::Turn(Box::new(request.clone())));
-        let result = self.submit(&Self::empty_update(&request));
-        assert_eq!(result.is_error, Some(true));
-        assert!(
-            result.content[0]
-                .as_text()
-                .unwrap()
-                .text
-                .contains("Obsolete Explore access")
-        );
+        let result = self.submit(&Self::empty_update(&request)).unwrap_err();
+        assert!(result.contains("Obsolete Explore access"), "{result}");
         request
     }
 
@@ -437,12 +409,10 @@ fn late_session_detection_preserves_the_interview_and_a_new_send_selects_the_rep
         .report_session("different-native-session");
     let previous =
         serde_json::to_value(&flow.exploration.conversation.last().unwrap().update).unwrap();
-    let rejected = flow.submit(&previous);
-    assert_eq!(rejected.is_error, Some(true));
+    let rejected = flow.submit(&previous).unwrap_err();
     assert!(
-        serde_json::to_string(&rejected)
-            .unwrap()
-            .contains("different agent conversation")
+        rejected.contains("different agent conversation"),
+        "{rejected}"
     );
     let question = flow.exploration.questions.last().cloned().unwrap();
     let request = flow
@@ -478,13 +448,8 @@ fn cancelled_explore_access_rejects_submissions_without_changing_history() {
     flow.turn(None, 1);
     let previous = serde_json::to_value(&flow.exploration.conversation[0].update).unwrap();
     flow.fixture.explore(ExploreCommand::Cancel);
-    let rejected = flow.submit(&previous);
-    assert_eq!(rejected.is_error, Some(true));
-    assert!(
-        serde_json::to_string(&rejected)
-            .unwrap()
-            .contains("Obsolete Explore access")
-    );
+    let rejected = flow.submit(&previous).unwrap_err();
+    assert!(rejected.contains("Obsolete Explore access"), "{rejected}");
     assert_eq!(flow.exploration.conversation.len(), 1);
     flow.finish();
 }
@@ -504,25 +469,14 @@ fn the_agent_revises_the_open_question_from_the_round_conversation() {
         }
     });
 
-    let accepted = flow.call("revise_question", revision.clone());
-
-    assert_ne!(accepted.is_error, Some(true), "{accepted:?}");
-    let text = &accepted.content[0].as_text().unwrap().text;
-    assert!(
-        text.contains("\"applied\":true") && text.contains("\"shown_as\":\"Q1\""),
-        "{text}"
-    );
+    let accepted = flow.call("revise_question", revision.clone()).unwrap();
+    assert_eq!(accepted["applied"], true, "{accepted}");
+    assert_eq!(accepted["shown_as"], "Q1", "{accepted}");
     let revised = flow.exploration.conversation.last().unwrap();
     assert_eq!(revised.revision.as_ref().unwrap().message, "message-1");
     assert_eq!(flow.exploration.questions.last().unwrap().version, 2);
-    let retry = flow.call("revise_question", revision);
-    assert!(
-        retry.content[0]
-            .as_text()
-            .unwrap()
-            .text
-            .contains("\"applied\":false")
-    );
+    let retry = flow.call("revise_question", revision).unwrap();
+    assert_eq!(retry["applied"], false, "{retry}");
     let before_answer = flow.access.clone();
     flow.turn(
         Some(AnswerInput {
@@ -543,15 +497,15 @@ fn the_agent_revises_the_open_question_from_the_round_conversation() {
     let mut late = serde_json::to_value(flow.exploration.questions.last().unwrap()).unwrap();
     late["version"] = 2.into();
     let current = std::mem::replace(&mut flow.access, before_answer);
-    let refused = flow.call(
-        "revise_question",
-        serde_json::json!({"revision": {
-            "instance": flow.exploration.instance, "checkpoint": flow.exploration.comparison.checkpoint,
-            "message": "message-2", "reason": "Too late.", "question": late,
-        }}),
-    );
+    let refused = flow
+        .call(
+            "revise_question",
+            serde_json::json!({"revision": {
+                "instance": flow.exploration.instance, "checkpoint": flow.exploration.comparison.checkpoint,
+                "message": "message-2", "reason": "Too late.", "question": late,
+            }}),
+        )
+        .unwrap_err();
     flow.access = current;
-    assert_eq!(refused.is_error, Some(true));
-    let text = &refused.content[0].as_text().unwrap().text;
-    assert!(text.contains("next Explore turn"), "{text}");
+    assert!(refused.contains("next Explore turn"), "{refused}");
 }

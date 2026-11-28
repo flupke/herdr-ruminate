@@ -1,7 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-pub const MCP_SERVER: &str = "herdr_reviewer";
-
 /// The stable identity of one logical review.
 #[derive(
     Clone,

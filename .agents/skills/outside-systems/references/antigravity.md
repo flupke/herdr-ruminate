@@ -33,6 +33,5 @@ What Antigravity CLI (`agy`) was seen to do, with the version seen on.
 - Global MCP servers live in `~/.gemini/config/mcp_config.json` under `mcpServers`, managed by `agy mcp add|remove|list|enable|disable`; `ANTIGRAVITY_APP_DATA_DIR` and `XDG_CONFIG_HOME` do not redirect that path (1.5.18).
 - `agy mcp add <name> <command>` writes `{"command": "...", "disabled": false}` without `args` or `type`; `agy mcp list` and `agy` also accept `{"command": "...", "args": []}` (1.5.18).
 - Stdio servers use `command`, optional `args`, `env`, and `cwd`; HTTP servers use `url` (or legacy `serverUrl`) for Streamable HTTP (1.5.18).
-- `agy` spawns global `~/.gemini/config/mcp_config.json` stdio MCP servers with the CLI's workspace directory as their working directory and inherits the CLI's environment variables, including `HERDR_REVIEWER_MCP_PORT` (1.5.18).
+- `agy` spawns global `~/.gemini/config/mcp_config.json` stdio MCP servers with the CLI's workspace directory as their working directory and inherits the CLI's environment variables (1.5.18).
 - Workspace plugins live under `.agents/plugins/<name>/` (`plugin.json`, optional `mcp_config.json`, `hooks.json`, `rules/`, `skills/`); `agy` spawns a plugin's stdio MCP server with the plugin folder as its working directory and namespaces its server as `<plugin>_<server>` (1.5.18).
-- `agy` connects cleanly to `reviewer-mcp` over stdio and discovers all seven progressive reviewer tools (1.5.18).

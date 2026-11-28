@@ -49,43 +49,31 @@ fn partial_answers_and_reviewer_navigation_do_not_repeat_notifications() {
     let pending = fixture.new_thread("review", "second.rs", "Second question");
     fixture.status(AgentStatus::Idle);
     let access = fixture.access(2);
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
+    let endpoint = fixture.endpoint;
+    fixture.status(AgentStatus::Working);
+    let fetched = value(endpoint, "get_new_messages", json!({"review": access}));
+    value(
+        endpoint,
+        "reply",
+        json!({
+            "review": access,
+            "thread_id": answered,
+            "message_id": "f18f77d9-3883-4b14-a0fa-9170d9d4efb4",
+            "text": "Answer to first question",
+            "in_reply_to": fetched["threads"][0]["in_reply_to"],
+        }),
+    );
+    fixture
+        .worker
+        .as_ref()
         .unwrap()
-        .block_on(async {
-            let client = ClientInfo::default()
-                .serve(StreamableHttpClientTransport::from_uri(
-                    fixture.endpoint.url(),
-                ))
-                .await
-                .unwrap();
-            fixture.status(AgentStatus::Working);
-            let fetched = value(&client, "get_new_messages", json!({"review": access})).await;
-            value(
-                &client,
-                "reply",
-                json!({
-                    "review": access, "thread_id": answered,
-                    "message_id": "f18f77d9-3883-4b14-a0fa-9170d9d4efb4",
-                    "text": "Answer to first question",
-                    "in_reply_to": fetched["threads"][0]["in_reply_to"],
-                }),
-            )
-            .await;
-            fixture
-                .worker
-                .as_ref()
-                .unwrap()
-                .send(Command::ActiveAgentChanged);
-            fixture.reload("review");
-            fixture.status(AgentStatus::Idle);
-            let remaining = value(&client, "get_new_messages", json!({"review": access})).await;
-            assert_eq!(remaining["threads"].as_array().unwrap().len(), 1);
-            assert_eq!(remaining["threads"][0]["thread_id"], json!(pending));
-            assert_eq!(fixture.settled_wakeups(), 2);
-            client.cancel().await.unwrap();
-        });
+        .send(Command::ActiveAgentChanged);
+    fixture.reload("review");
+    fixture.status(AgentStatus::Idle);
+    let remaining = value(endpoint, "get_new_messages", json!({"review": access}));
+    assert_eq!(remaining["threads"].as_array().unwrap().len(), 1);
+    assert_eq!(remaining["threads"][0]["thread_id"], json!(pending));
+    assert_eq!(fixture.settled_wakeups(), 2);
 }
 
 #[test]
@@ -93,69 +81,93 @@ fn unread_work_survives_a_lost_fetch_and_reopening_until_its_exact_snapshot_is_a
     let mut fixture = ConversationFixture::start("codex");
     let thread = fixture.new_thread("review", "file.rs", "First question");
     let access = fixture.access(1);
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    let fetched = runtime.block_on(async {
-        let client = ClientInfo::default()
-            .serve(StreamableHttpClientTransport::from_uri(
-                fixture.endpoint.url(),
-            ))
-            .await
-            .unwrap();
-        let original = fixture.store.load_threads(&"review".into()).unwrap();
-        let fetched = value(&client, "get_new_messages", json!({"review": access})).await;
-        assert_eq!(
-            value(
-                &client,
-                "get_thread",
-                json!({"review": access, "thread_id": thread})
-            )
-            .await["threads"],
-            fetched["threads"]
-        );
-        assert_eq!(
-            fixture.store.load_threads(&"review".into()).unwrap(),
-            original
-        );
-        client.cancel().await.unwrap();
-        fetched
-    });
+    let endpoint = fixture.endpoint;
+    let original = fixture.store.load_threads(&"review".into()).unwrap();
+    let fetched = value(endpoint, "get_new_messages", json!({"review": access}));
+    assert_eq!(
+        value(
+            endpoint,
+            "get_thread",
+            json!({"review": access, "thread_id": thread}),
+        )["threads"],
+        fetched["threads"]
+    );
+    assert_eq!(
+        fixture.store.load_threads(&"review".into()).unwrap(),
+        original
+    );
     fixture.status(AgentStatus::Working);
     fixture.status(AgentStatus::Idle);
     assert_eq!(fixture.settled_wakeups(), 1);
     fixture.reopen("review");
     let access = fixture.access(2);
-    runtime.block_on(async {
-        let client = ClientInfo::default()
-            .serve(StreamableHttpClientTransport::from_uri(fixture.endpoint.url()))
-            .await.unwrap();
-        assert_eq!(value(&client, "get_new_messages", json!({"review": access})).await, fetched);
-        fixture.status(AgentStatus::Working);
-        fixture.post("review", Post::reply(thread.clone(), "Posted while answering".into()));
-        let reply = json!({"review": access, "thread_id": thread,
-            "message_id": "75c55138-4a11-4489-b4ea-82ad4674a904", "text": "Answer to first question",
-            "in_reply_to": fetched["threads"][0]["in_reply_to"]});
-        assert_eq!(value(&client, "reply", reply.clone()).await, value(&client, "reply", reply.clone()).await);
-        let pending = value(&client, "get_new_messages", json!({"review": access})).await;
-        assert_eq!(pending["threads"][0]["messages"].as_array().unwrap().len(), 3);
-        assert_ne!(pending["threads"][0]["in_reply_to"], fetched["threads"][0]["in_reply_to"]);
-        assert!(fixture.store.load_threads(&"review".into()).unwrap().thread(&thread).unwrap().is_waiting());
-        let mut changed_retry = reply.clone();
-        changed_retry["in_reply_to"] = pending["threads"][0]["in_reply_to"].clone();
-        assert_eq!(call(&client, "reply", changed_retry).await.is_error, Some(true));
-        assert_eq!(value(&client, "get_new_messages", json!({"review": access})).await, pending);
-        value(&client, "reply", json!({"review": access, "thread_id": thread,
-            "message_id": "97061f99-9880-4bc9-89be-94f3480f7324", "text": "Answer to follow-up",
-            "in_reply_to": pending["threads"][0]["in_reply_to"]})).await;
-        value(&client, "reply", reply).await;
-        assert_eq!(value(&client, "get_new_messages", json!({"review": access})).await["threads"], json!([]));
-        let stored = fixture.store.load_threads(&"review".into()).unwrap();
-        assert_eq!(stored.thread(&thread).unwrap().messages.len(), 4);
-        assert_eq!(stored.thread(&thread).unwrap().resolution, review_threads::Resolution::Open);
-        client.cancel().await.unwrap();
+    assert_eq!(
+        value(endpoint, "get_new_messages", json!({"review": access})),
+        fetched
+    );
+    fixture.status(AgentStatus::Working);
+    fixture.post(
+        "review",
+        Post::reply(thread.clone(), "Posted while answering".into()),
+    );
+    let reply = json!({
+        "review": access,
+        "thread_id": thread,
+        "message_id": "75c55138-4a11-4489-b4ea-82ad4674a904",
+        "text": "Answer to first question",
+        "in_reply_to": fetched["threads"][0]["in_reply_to"],
     });
+    assert_eq!(
+        value(endpoint, "reply", reply.clone()),
+        value(endpoint, "reply", reply.clone())
+    );
+    let pending = value(endpoint, "get_new_messages", json!({"review": access}));
+    assert_eq!(
+        pending["threads"][0]["messages"].as_array().unwrap().len(),
+        3
+    );
+    assert_ne!(
+        pending["threads"][0]["in_reply_to"],
+        fetched["threads"][0]["in_reply_to"]
+    );
+    assert!(
+        fixture
+            .store
+            .load_threads(&"review".into())
+            .unwrap()
+            .thread(&thread)
+            .unwrap()
+            .is_waiting()
+    );
+    let mut changed_retry = reply.clone();
+    changed_retry["in_reply_to"] = pending["threads"][0]["in_reply_to"].clone();
+    assert!(call(endpoint, "reply", changed_retry).is_err());
+    assert_eq!(
+        value(endpoint, "get_new_messages", json!({"review": access})),
+        pending
+    );
+    value(
+        endpoint,
+        "reply",
+        json!({
+            "review": access,
+            "thread_id": thread,
+            "message_id": "97061f99-9880-4bc9-89be-94f3480f7324",
+            "text": "Answer to follow-up",
+            "in_reply_to": pending["threads"][0]["in_reply_to"],
+        }),
+    );
+    value(endpoint, "reply", reply);
+    assert_eq!(
+        value(endpoint, "get_new_messages", json!({"review": access}))["threads"],
+        json!([])
+    );
+    let stored = fixture.store.load_threads(&"review".into()).unwrap();
+    assert_eq!(stored.thread(&thread).unwrap().messages.len(), 4);
+    assert_eq!(
+        stored.thread(&thread).unwrap().resolution,
+        review_threads::Resolution::Open
+    );
 }
 
 #[test]
@@ -163,37 +175,25 @@ fn an_interrupted_answer_can_be_retried_without_posting_another_comment_or_loopi
     let fixture = ConversationFixture::start("codex");
     let thread = fixture.new_thread("review", "file.rs", "Retry the pending question");
     let access = fixture.access(1);
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
+    let endpoint = fixture.endpoint;
+    value(endpoint, "get_new_messages", json!({"review": access}));
+    fixture.status(AgentStatus::Working);
+    fixture.status(AgentStatus::Idle);
+    fixture
+        .worker
+        .as_ref()
         .unwrap()
-        .block_on(async {
-            let client = ClientInfo::default()
-                .serve(StreamableHttpClientTransport::from_uri(
-                    fixture.endpoint.url(),
-                ))
-                .await
-                .unwrap();
-            value(&client, "get_new_messages", json!({"review": access})).await;
-            fixture.status(AgentStatus::Working);
-            fixture.status(AgentStatus::Idle);
-            fixture
-                .worker
-                .as_ref()
-                .unwrap()
-                .send(Command::Thread(ThreadCommand::Retry {
-                    review_unit: "review".into(),
-                    thread_id: thread.clone(),
-                }));
-            assert_eq!(fixture.access(2), access);
-            let pending = value(&client, "get_new_messages", json!({"review": access})).await;
-            assert_eq!(
-                pending["threads"][0]["messages"].as_array().unwrap().len(),
-                1
-            );
-            fixture.status(AgentStatus::Working);
-            fixture.status(AgentStatus::Idle);
-            assert_eq!(fixture.settled_wakeups(), 2);
-            client.cancel().await.unwrap();
-        });
+        .send(Command::Thread(ThreadCommand::Retry {
+            review_unit: "review".into(),
+            thread_id: thread,
+        }));
+    assert_eq!(fixture.access(2), access);
+    let pending = value(endpoint, "get_new_messages", json!({"review": access}));
+    assert_eq!(
+        pending["threads"][0]["messages"].as_array().unwrap().len(),
+        1
+    );
+    fixture.status(AgentStatus::Working);
+    fixture.status(AgentStatus::Idle);
+    assert_eq!(fixture.settled_wakeups(), 2);
 }

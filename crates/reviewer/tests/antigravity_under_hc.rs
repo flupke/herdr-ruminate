@@ -12,8 +12,7 @@ use herdr_client::client::EventCanceller;
 use herdr_client::protocol::{
     AgentHost, AgentPort, AgentStatus, AgentTarget, PaneId, PromptWait, TabId,
 };
-use review_mcp::Endpoint;
-use review_mcp_config::{Client, UserConfig};
+use review_api::Endpoint;
 use review_source::{AnchorKind, DiffRangeAnchor};
 use review_store::ReviewStore;
 use review_test_support::TestPort;
@@ -25,14 +24,14 @@ const TURN_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[test]
 #[ignore = "the contract check under herdr-core: real Antigravity CLI turns on the owner's Google AI Pro login; see the real-agent-checks skill"]
-fn antigravity_takes_the_reviewer_s_prompts_and_replies_through_mcp_and_herdr_bus() {
-    let bridge = Path::new(env!("CARGO_BIN_EXE_reviewer-control")).with_file_name("reviewer-mcp");
+fn antigravity_takes_the_reviewer_s_prompts_and_replies_through_cli_and_herdr_bus() {
+    let control = Path::new(env!("CARGO_BIN_EXE_reviewer-control"));
     assert!(
-        bridge.is_file(),
-        "build reviewer-mcp first: cargo build -p review-mcp-config --bin reviewer-mcp"
+        control.is_file(),
+        "build reviewer-control first: cargo build -p reviewer --bin reviewer-control"
     );
     let port = TestPort::new();
-    let agent = RealAntigravity::start(&bridge, port.number());
+    let agent = RealAntigravity::start(control.parent().unwrap(), port.number());
 
     review_comment_round_trip_and_bus(&agent, port.number());
     panel_hiding_the_cursor_holds_the_prompt(&agent);
@@ -62,7 +61,7 @@ fn review_comment_round_trip_and_bus(agent: &RealAntigravity, port: u16) {
         "agy-contract".into(),
     )));
     let comment_text =
-        "Reply with only the word FIG using the herdr_reviewer reply tool. Do not edit any files.";
+        "Reply with only the word FIG using `reviewer-control reply`. Do not edit any files.";
     worker.send(ThreadServiceCommand::Thread(ThreadCommand::Post {
         review_unit: "agy-contract".into(),
         post: Post::start(anchor(), "+fn demo() {}\n".into(), comment_text.into()),
@@ -93,13 +92,13 @@ fn review_comment_round_trip_and_bus(agent: &RealAntigravity, port: u16) {
 
 fn wait_for_agent_reply(agent: &RealAntigravity, rx: &mpsc::Receiver<Event>) -> String {
     let stop_approver = EventCanceller::default();
-    let approver = spawn_mcp_tool_approver(agent, stop_approver.clone());
+    let approver = spawn_tool_approver(agent, stop_approver.clone());
     let deadline = Instant::now() + TURN_TIMEOUT;
     let reply = loop {
         let left = deadline.saturating_duration_since(Instant::now());
         let event = rx.recv_timeout(left).unwrap_or_else(|_| {
             panic!(
-                "Assumption: Antigravity receives the wakeup, calls get_new_messages and reply. \
+                "Assumption: Antigravity receives the wakeup, calls get-new-messages and reply. \
                  Status: {:?}\nTerminal:\n{}",
                 agent.client.get_agent(&agent.terminal),
                 agent.screen()
@@ -114,7 +113,7 @@ fn wait_for_agent_reply(agent: &RealAntigravity, rx: &mpsc::Receiver<Event>) -> 
     reply
 }
 
-fn spawn_mcp_tool_approver(
+fn spawn_tool_approver(
     agent: &RealAntigravity,
     canceller: EventCanceller,
 ) -> thread::JoinHandle<()> {
@@ -234,18 +233,9 @@ struct RealAntigravity {
 }
 
 impl RealAntigravity {
-    fn start(bridge: &Path, port: u16) -> Self {
+    fn start(control_dir: &Path, port: u16) -> Self {
         let core = PrivateCore::start();
         let scratch_home = tempfile::tempdir().unwrap();
-        assert!(
-            UserConfig::new(
-                Client::Antigravity,
-                &scratch_home.path().join(".gemini/config"),
-                bridge.to_owned(),
-            )
-            .install()
-            .unwrap()
-        );
         let repo = scratch_repo();
         let mut argv = vec![
             "bash".to_owned(),
@@ -253,7 +243,11 @@ impl RealAntigravity {
             "read -r; exec \"$@\"".to_owned(),
             "bash".to_owned(),
         ];
-        argv.extend(antigravity_environment(scratch_home.path(), port));
+        argv.extend(antigravity_environment(
+            scratch_home.path(),
+            control_dir,
+            port,
+        ));
         argv.extend(["agy", "--effort", "low"].map(String::from));
         let argv_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
         let terminal = core.start_in(&repo, &argv_refs);
@@ -380,11 +374,16 @@ impl RealAntigravity {
     }
 }
 
-fn antigravity_environment(scratch_home: &Path, port: u16) -> Vec<String> {
+fn antigravity_environment(scratch_home: &Path, control_dir: &Path, port: u16) -> Vec<String> {
     let mut unset = Vec::new();
     let mut set = vec![
         format!("HOME={}", scratch_home.display()),
-        format!("HERDR_REVIEWER_MCP_PORT={port}"),
+        format!("{}={port}", review_api::PORT_ENV),
+        format!(
+            "PATH={}:{}",
+            control_dir.display(),
+            std::env::var("PATH").unwrap_or_default()
+        ),
     ];
     for (name, _) in std::env::vars_os() {
         if let Some(name) = name.to_str()

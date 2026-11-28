@@ -5,7 +5,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
 use herdr_client::protocol::{Agent, AgentPort, AgentTarget, HerdrEvent, PaneId, PromptWait};
-use review_mcp::{Operation, Response};
+use review_api::{Operation, Response};
 use review_store::ReviewStore;
 use review_threads::{
     Author, Message, Post, Recipient, Resolution, ReviewThreads, SavedDrafts, ThreadCommand,
@@ -107,7 +107,7 @@ impl State {
             Input::Prompt(request) => self.prompts.push(request),
             #[cfg(any(test, feature = "flush"))]
             Input::Flush(done) => self.flush(&done),
-            Input::Mcp(request) => {
+            Input::Api(request) => {
                 let result = self.request(
                     &request.access,
                     &request.operation,
@@ -493,7 +493,7 @@ impl State {
             return Ok(());
         }
         if !self.available {
-            return Err("The comment is saved, but the reviewer MCP server is unavailable".into());
+            return Err("The comment is saved, but the reviewer API server is unavailable".into());
         }
         let notification = self.notifications.entry(unit.clone()).or_default();
         notification.retry |= retry;

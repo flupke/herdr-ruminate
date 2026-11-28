@@ -16,8 +16,8 @@ as you posted it earlier in this conversation, or the conclusion a Reply to conc
    evidence for what you say about the code.
 4. Mark the lines the answer settled (see Review marks).
 5. Update the agenda: add, refine or reorder topics as understanding changes (see
-   Agenda changes). Then ask the next question with submit_question, or conclude (see
-   `conclusion.md`).
+   Agenda changes). Then ask the next question with `reviewer-control submit-question`, or
+   conclude (see `conclusion.md`).
 
 ## Interpretation
 
@@ -40,7 +40,8 @@ source contradicts what the reviewer says, show the conflict and ask a focused f
 
 ## Review marks
 
-Record what the answer settled in the same submit_question or submit_conclusion:
+Record what the answer settled in the same `reviewer-control submit-question` or
+`reviewer-control submit-conclusion` call:
 
 - `reviewed`: rows of this turn's Unreviewed diffs that the answer settled, cited or not,
   with the line numbers the diffs show: lines the reviewer decided, accepted, or now

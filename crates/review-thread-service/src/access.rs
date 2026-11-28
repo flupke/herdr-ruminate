@@ -64,11 +64,11 @@ impl Access {
 
     pub(super) fn prompt(&self) -> String {
         format!(
-            "Review comments for you in review {}: call get_new_messages, a tool of the {} MCP \
-             server, with review access value `{}`, and follow the instructions it returns. If \
-             the reviewer is closed or the tool is unavailable, say so and stop.\n",
+            "Review comments for you in review {}: run `reviewer-control get-new-messages \
+             --review {}` and follow the instructions it returns. Run `reviewer-control agents` \
+             for the tool guide. If the reviewer is closed or the command is unavailable, say so \
+             and stop.\n",
             self.review_unit.as_str(),
-            review_types::MCP_SERVER,
             self.token,
         )
     }

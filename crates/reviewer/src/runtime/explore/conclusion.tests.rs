@@ -29,7 +29,7 @@ impl ExploreFlow {
             "quiz": [], "quiz_empty_reason": "The policy stays as it was."
         });
         let accepted = self.call("submit_conclusion", input.clone());
-        assert_ne!(accepted.is_error, Some(true), "{accepted:?}");
+        assert!(accepted.is_ok(), "{accepted:?}");
         input
     }
 
@@ -52,22 +52,15 @@ fn conclusion_uses_its_own_mcp_contract_and_implement_prompts_a_working_agent() 
     let update =
         serde_json::to_value(&flow.exploration.conversation.last().unwrap().update).unwrap();
     let rejected = flow.submit(&update);
-    assert_eq!(
-        rejected.is_error,
-        Some(true),
+    assert!(
+        rejected.is_err(),
         "question tool cannot close the interview"
     );
-    let retry = flow.call("submit_conclusion", payload.clone());
-    assert!(
-        retry.content[0]
-            .as_text()
-            .unwrap()
-            .text
-            .contains("\"applied\":false")
-    );
+    let retry = flow.call("submit_conclusion", payload.clone()).unwrap();
+    assert_eq!(retry["applied"], false, "{retry}");
     let mut invalid = payload.clone();
     invalid["to_be_implemented"] = "changed".into();
-    assert_eq!(flow.call("submit_conclusion", invalid).is_error, Some(true));
+    assert!(flow.call("submit_conclusion", invalid).is_err());
     let before = flow.settled_prompts().len();
     assert_eq!(
         before, flow.prompt_offset,
@@ -113,7 +106,7 @@ fn cancelling_after_implementation_delivery_does_not_repeat_the_prompt() {
     );
     let prompts = flow.settled_prompts();
     flow.fixture.explore(ExploreCommand::CancelImplementation);
-    flow.call("submit_conclusion", payload);
+    flow.call("submit_conclusion", payload).unwrap();
     assert_eq!(flow.settled_prompts(), prompts);
     flow.finish();
 }

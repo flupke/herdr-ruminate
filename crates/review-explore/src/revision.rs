@@ -2,8 +2,8 @@ use crate::{ConversationTurn, Exploration, Question};
 use review_source::ReviewCheckpoint;
 use serde::{Deserialize, Serialize};
 
-/// The agent's new version of the round's open question, as the `revise_question` tool takes
-/// it.
+/// The agent's new version of the round's open question, as `reviewer-control revise-question`
+/// takes it.
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct QuestionRevision {
@@ -17,7 +17,7 @@ pub struct QuestionRevision {
     /// says what the question asks now.
     pub question: Question,
     /// Optional. New terms from the repository's glossary and changed definitions, as
-    /// `submit_question` takes them. Leave empty when none are needed.
+    /// `reviewer-control submit-question` takes them. Leave empty when none are needed.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub glossary: std::collections::BTreeMap<String, String>,
 }

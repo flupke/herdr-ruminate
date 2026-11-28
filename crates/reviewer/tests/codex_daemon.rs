@@ -1,11 +1,11 @@
-use std::fs;
+use std::ffi::{OsStr, OsString};
+use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use codex_daemon::{Daemon, NoDaemon, SessionEvent, SessionStatus, TurnEnd};
 use herdr_client::protocol::AgentPort as _;
-use review_mcp::{Endpoint, Response, Server};
-use review_mcp_config::{Client, UserConfig};
+use review_api::{Endpoint, Response, Server};
 use review_test_support::codex::{
     AppServer, CodexHome, Provider, new_session, prompt, wait_output,
 };
@@ -23,13 +23,20 @@ fn the_reviewer_follows_a_codex_agent_s_session_through_its_daemon() {
         Ok(())
     })
     .unwrap();
-    let provider = Provider::start(&codex, &bridge_registration(&codex));
-    // Codex runs MCP servers in its daemon.
-    let bridge_port = port.number().to_string();
-    let environment = [(
-        "HERDR_REVIEWER_MCP_PORT",
-        std::ffi::OsStr::new(&bridge_port),
-    )];
+    let provider = Provider::start(&codex);
+    let control_dir = Path::new(env!("CARGO_BIN_EXE_reviewer-control"))
+        .parent()
+        .unwrap();
+    let mut path = OsString::from(control_dir);
+    if let Some(inherited) = std::env::var_os("PATH") {
+        path.push(":");
+        path.push(inherited);
+    }
+    let reviewer_port = port.number().to_string();
+    let environment = [
+        ("PATH", path.as_os_str()),
+        (review_api::PORT_ENV, OsStr::new(&reviewer_port)),
+    ];
     let mut daemon = Some(AppServer::start(&codex, &provider, &environment));
     let herdr = PrivateHerdrServer::start(&codex.workspace());
     let pane = codex.start_tui(&herdr, &["--remote", "unix://"]);
@@ -100,8 +107,7 @@ fn the_reviewer_follows_a_codex_agent_s_session_through_its_daemon() {
 #[test]
 fn a_codex_agent_without_the_daemon_has_none_to_join() {
     let codex = CodexHome::new();
-    let registration = bridge_registration(&codex);
-    codex.configure(9, &registration);
+    codex.configure(9);
     let herdr = PrivateHerdrServer::start(&codex.workspace());
     let pane = codex.start_tui(&herdr, &["--no-daemon"]);
 
@@ -172,19 +178,4 @@ impl Events {
         );
         heard
     }
-}
-
-fn bridge_registration(codex: &CodexHome) -> String {
-    assert!(
-        UserConfig::new(
-            Client::Codex,
-            &codex.home(),
-            env!("CARGO_BIN_EXE_reviewer-mcp").into()
-        )
-        .install()
-        .unwrap()
-    );
-    let registration = fs::read_to_string(codex.home().join("config.toml")).unwrap();
-    fs::remove_file(codex.home().join("config.toml")).unwrap();
-    registration
 }

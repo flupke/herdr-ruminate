@@ -33,18 +33,18 @@ impl CodexRunAhead {
         repository_files.write("reviewed.rs", b"pub fn reviewed() {}\n");
         let codex = CodexHome::in_repository(repository_files.root());
         let port = TestPort::new();
-        let endpoint =
-            review_mcp::Endpoint::for_repository(repository_files.root(), Some(port.number()))
-                .unwrap();
-        let provider = Provider::start(
-            &codex,
-            &format!(
-                "[mcp_servers.herdr_reviewer]\nurl = \"{}\"\n\
-                 [mcp_servers.herdr_reviewer.tools.submit_question]\napproval_mode = \"approve\"\n\
-                 [mcp_servers.herdr_reviewer.tools.submit_conclusion]\napproval_mode = \"approve\"\n",
-                endpoint.url()
-            ),
+        let provider = Provider::start(&codex);
+        let control_dir = effects::fixture::test_fork_tools()
+            .control
+            .parent()
+            .unwrap()
+            .to_owned();
+        let path_env = format!(
+            "{}:{}",
+            control_dir.display(),
+            std::env::var("PATH").unwrap_or_default()
         );
+        let port_str = port.number().to_string();
         let mut daemon = None;
         let herdr =
             IsolatedHerdrServer::start_real(repository_files.root(), "codex", |server, pane| {
@@ -62,6 +62,8 @@ impl CodexRunAhead {
                             ("HERDR_ENV", OsStr::new("1")),
                             ("HERDR_PANE_ID", OsStr::new(&pane.0)),
                             ("SHELL", OsStr::new("/bin/sh")),
+                            ("PATH", OsStr::new(&path_env)),
+                            (review_api::PORT_ENV, OsStr::new(&port_str)),
                         ],
                     ));
                 }
@@ -74,7 +76,12 @@ impl CodexRunAhead {
             Tui::OnDaemon => &["--remote", "unix://"],
             Tui::WithoutDaemon => &["--no-daemon"],
         };
-        codex.run_tui(&fixture.herdr.server, &fixture.herdr.pane_id, arguments);
+        codex.run_tui_with_env(
+            &fixture.herdr.server,
+            &fixture.herdr.pane_id,
+            arguments,
+            &[("PATH", &path_env), (review_api::PORT_ENV, &port_str)],
+        );
         fixture
             .runtime
             .store

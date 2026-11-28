@@ -210,7 +210,8 @@ pub struct InterviewUpdate {
     #[serde(default)]
     pub agenda: Vec<AgendaChange>,
     pub topics: Vec<Topic>,
-    /// Required for `submit_question`. Use `submit_conclusion` to finish the interview.
+    /// Required for `reviewer-control submit-question`. Use `reviewer-control submit-conclusion`
+    /// to finish the interview.
     #[schemars(required)]
     pub next: Option<Question>,
     #[schemars(skip)]

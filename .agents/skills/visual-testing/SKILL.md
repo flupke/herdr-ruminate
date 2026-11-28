@@ -51,7 +51,7 @@ There, the reviewer needs a scratch repository (`jj git init` in a new folder un
 - The session directory holds `claude-config` (the agent's and forks' transcripts) and
   `state` (the reviewer's state). A session touches neither the user's reviewers nor their
   Claude Code configuration.
-- The reviewer's MCP port and the Explore page's port are forwarded to the host. A forward
+- The reviewer's API port and the Explore page's port are forwarded to the host. A forward
   fails when that port is taken on the host.
 - `reopen` closes the reviewer's and the agent's panes and starts new ones.
 - `stop`, or a client that leaves, stops the sandbox and every process in it.

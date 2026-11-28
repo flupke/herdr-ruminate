@@ -387,7 +387,7 @@ fn forks_of_the_agent_take_each_answer_s_turn_which_is_kept_and_an_answer_stops_
     let questions = run.flow.exploration.questions.len();
     run.flow.access = prompt_line(&keep, "Explore review access: ");
     let kept = run.flow.submit(&fork_question(&run.flow, &keep));
-    assert_ne!(kept.is_error, Some(true), "{kept:?}");
+    assert!(kept.is_ok(), "{kept:?}");
     assert_eq!(run.flow.exploration.questions.len(), questions);
     assert!(run.saved().forks[0].turn.is_some());
     run.flow.access = pane_access;
@@ -429,9 +429,9 @@ impl RunAheadFlow {
             prompt_line(&prompt, "Explore review access: "),
         );
         let kept = self.flow.submit(&fork_question(&self.flow, &prompt));
-        assert_ne!(kept.is_error, Some(true), "{kept:?}");
+        assert!(kept.is_ok(), "{kept:?}");
         self.flow.access = pane_access;
-        let submit = format!("mcp__{}__submit_question", review_types::MCP_SERVER);
+        let submit = "reviewer-control submit-question".to_owned();
         self.herdr().events().obey(
             &Role::fork(session),
             &fake_agent::Command::CallTool { name: submit },

@@ -133,7 +133,7 @@ impl ContractRun {
             Agent::Fake => {
                 let accepted =
                     flow.submit(&super::super::explore_flow::agent_update(request, version));
-                assert_ne!(accepted.is_error, Some(true), "{accepted:?}");
+                assert!(accepted.is_ok(), "{accepted:?}");
                 flow.fixture
                     .herdr
                     .events()
@@ -526,18 +526,40 @@ fn real_run(session: &str, waits: review_run_ahead::ForkWaits) -> RunAheadFlow {
             .collect()
     });
     herdr.real_agent = true;
-    let configuration = RealConfiguration::write(&herdr, &repository);
+    let _configuration = RealConfiguration::write(&herdr, &repository);
     let fixture = ReviewFlowFixture::start_on(repository_files, herdr, |setup, _| {
         setup.run_ahead.waits = waits;
     });
-    configuration.serve_reviewer(fixture.endpoint.address().port());
+    let control_dir = effects::fixture::test_fork_tools()
+        .control
+        .parent()
+        .unwrap()
+        .to_owned();
+    let path_env = format!(
+        "PATH={}:{}",
+        control_dir.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let port_env = format!(
+        "{}={}",
+        review_api::PORT_ENV,
+        fixture.endpoint.address().port()
+    );
     let herdr = &fixture.herdr;
     let mut command = vec!["pane", "run", &herdr.pane_id.0, "env"];
     let owner_s = owner_s_claude_variables();
     for name in &owner_s {
         command.extend(["-u", name]);
     }
-    command.extend(["claude", "--session-id", session, "--model", REAL_MODEL]);
+    command.extend([
+        &path_env,
+        &port_env,
+        "claude",
+        "--session-id",
+        session,
+        "--model",
+        REAL_MODEL,
+    ]);
     herdr.run_cli(&command);
     herdr.events().wait_for("the agent's session", |reported| {
         reported.event
@@ -649,7 +671,7 @@ impl RealConfiguration {
             }
             settings["permissions"] = serde_json::json!({
                 "defaultMode": "dontAsk",
-                "allow": claude_fork::SUBMITS,
+                "allow": ["Bash(reviewer-control:*)"],
                 "additionalDirectories": [std::env::temp_dir()],
             });
         });
@@ -668,24 +690,6 @@ impl RealConfiguration {
             }
         });
         configuration
-    }
-
-    fn serve_reviewer(&self, port: u16) {
-        let bridge = effects::fixture::test_fork_tools()
-            .control
-            .with_file_name("reviewer-mcp");
-        assert!(
-            bridge.is_file(),
-            "{} is not built: see the real-agent-checks skill",
-            bridge.display()
-        );
-        self.edit(".claude.json", |state| {
-            state["mcpServers"]["herdr_reviewer"] = serde_json::json!({
-                "type": "stdio",
-                "command": bridge,
-                "args": [port.to_string()],
-            });
-        });
     }
 
     fn run(herdr: &IsolatedHerdrServer, program: &Path, arguments: &[&str]) {

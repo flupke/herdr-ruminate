@@ -47,7 +47,7 @@ fn a_submit_is_answered_once_its_tool_result_comes_or_the_fork_ends() {
     for line in [
         r#"{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"Read","input":{}}]}}"#,
         r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1"}]}}"#,
-        r#"{"type":"assistant","message":{"id":"m2","content":[{"type":"tool_use","id":"t2","name":"mcp__herdr_reviewer__submit_question","input":{}}]}}"#,
+        r#"{"type":"assistant","message":{"id":"m2","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"reviewer-control submit-question --review tok <<'EOF'\n{}\nEOF"}}]}}"#,
     ] {
         tally.line(line);
     }

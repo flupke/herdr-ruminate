@@ -6,7 +6,7 @@ outcome, an agreed fix or a recorded outstanding concern, and the Unreviewed dif
 decision still worth asking. Settled trade-offs stay settled. A question exists for a decision,
 never to mark more lines.
 
-submit_conclusion takes the final answer's interpretation and marks like any turn, and:
+`reviewer-control submit-conclusion` takes the final answer's interpretation and marks like any turn, and:
 
 - summary: the round's report, for a reviewer who may read it long after their last answer.
   Open with the review outcome, then respond to the final answer, then give outstanding or
@@ -21,9 +21,9 @@ submit_conclusion takes the final answer's interpretation and marks like any tur
 ## Quiz
 
 The reviewer did not write this change but must still be able to explain how the system works
-after it, as they would at a whiteboard interview. submit_conclusion carries a quiz that checks
-this, in `quiz`. Write it last, about the code at the checkpoint, which includes the
-round's agreed tasks only once they are in the code. Where the reviewer follows the round on
+after it, as they would at a whiteboard interview. `reviewer-control submit-conclusion` carries a
+quiz that checks this, in `quiz`. Write it last, about the code at the checkpoint, which includes
+the round's agreed tasks only once they are in the code. Where the reviewer follows the round on
 the Explore page, the page asks the quiz before the summary and grades each pick itself; the
 pane does not ask it. Either way, no answer comes back to you.
 

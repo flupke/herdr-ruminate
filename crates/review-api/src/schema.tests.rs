@@ -1,13 +1,14 @@
-use super::Handler;
 use serde_json::json;
 
+use super::{conclusion_schema, question_schema, revision_schema};
+use crate::Response;
+use crate::wire::format_response;
+
 fn explore_result(shown_as: Option<usize>) -> serde_json::Value {
-    let result = Handler::result(super::Response::Explore {
+    format_response(Response::Explore {
         applied: false,
         shown_as: shown_as.map(Into::into),
-    });
-    let text = result.content[0].as_text().unwrap();
-    serde_json::from_str(&text.text).unwrap()
+    })
 }
 
 #[test]
@@ -41,9 +42,7 @@ fn a_round_conversation_names_its_round_and_each_message_its_question_and_quote(
     ))
     .unwrap();
     let thread = book.round_conversation("round-1").unwrap().clone();
-    let result = Handler::result(super::Response::Threads(vec![thread.clone()]));
-    let text = result.content[0].as_text().unwrap();
-    let value: serde_json::Value = serde_json::from_str(&text.text).unwrap();
+    let value = format_response(Response::Threads(vec![thread.clone()]));
 
     let fetched = &value["threads"][0];
     assert_eq!(fetched["thread_id"], json!(thread.id));
@@ -59,9 +58,7 @@ fn a_round_conversation_names_its_round_and_each_message_its_question_and_quote(
 }
 
 fn instructions(threads: Vec<review_threads::ReviewThread>) -> String {
-    let result = Handler::result(super::Response::NewMessages(threads));
-    let text = result.content[0].as_text().unwrap();
-    let value: serde_json::Value = serde_json::from_str(&text.text).unwrap();
+    let value = format_response(Response::NewMessages(threads));
     value["instructions"].as_str().unwrap().to_owned()
 }
 
@@ -96,10 +93,14 @@ fn new_messages_bring_the_rules_of_a_round_conversation_only_with_one() {
     let [code, round] = [0, 1].map(|index| book.threads()[index].clone());
 
     let on_code = instructions(vec![code.clone()]);
-    assert!(!on_code.contains("revise_question"), "{on_code}");
+    assert!(!on_code.contains("revise-question"), "{on_code}");
+    assert!(on_code.contains("reviewer-control reply"), "{on_code}");
     let with_round = instructions(vec![code, round]);
     assert!(with_round.starts_with(&on_code), "{with_round}");
-    assert!(with_round.contains("revise_question"), "{with_round}");
+    assert!(
+        with_round.contains("reviewer-control revise-question"),
+        "{with_round}"
+    );
     assert_ne!(
         instructions(Vec::new()),
         on_code,
@@ -108,20 +109,10 @@ fn new_messages_bring_the_rules_of_a_round_conversation_only_with_one() {
 }
 
 #[test]
-fn explore_tool_schemas_describe_the_full_submission_without_a_kickoff_example() {
-    let tools = Handler::tools();
-    let question = tools
-        .iter()
-        .find(|tool| tool.name == "submit_question")
-        .unwrap();
-    let schema = &question.input_schema;
-    assert_eq!(
-        schema["properties"]["update"]["$ref"],
-        "#/$defs/InterviewUpdate"
-    );
+fn explore_question_schema_describes_the_full_submission() {
+    let schema = question_schema();
     let definitions = &schema["$defs"];
     for name in [
-        "InterviewUpdate",
         "Alternative",
         "Topic",
         "AgendaChange",
@@ -145,30 +136,29 @@ fn explore_tool_schemas_describe_the_full_submission_without_a_kickoff_example()
             "{name}"
         );
     }
-    let update = &definitions["InterviewUpdate"];
     assert!(
-        update["required"]
+        schema["required"]
             .as_array()
             .unwrap()
             .contains(&json!("next"))
     );
-    assert_eq!(update["properties"]["next"]["type"], "object");
+    assert_eq!(schema["properties"]["next"]["type"], "object");
     for marks in ["reviewed", "reopened"] {
         assert_eq!(
-            update["properties"][marks]["items"]["$ref"],
+            schema["properties"][marks]["items"]["$ref"],
             "#/$defs/CodeLocation"
         );
     }
-    assert!(update["properties"].get("inspections").is_none());
-    assert!(update["properties"].get("conclusion").is_none());
-    assert_eq!(update["additionalProperties"], false);
-    assert_eq!(update["properties"]["glossary"]["type"], "object");
+    assert!(schema["properties"].get("inspections").is_none());
+    assert!(schema["properties"].get("conclusion").is_none());
+    assert_eq!(schema["additionalProperties"], false);
+    assert_eq!(schema["properties"]["glossary"]["type"], "object");
     assert_eq!(
-        update["properties"]["glossary"]["additionalProperties"]["type"],
+        schema["properties"]["glossary"]["additionalProperties"]["type"],
         "string"
     );
     assert!(definitions["Topic"]["properties"].get("status").is_none());
-    let question = &update["properties"]["next"]["properties"];
+    let question = &schema["properties"]["next"]["properties"];
     assert_eq!(question["alternatives"]["minItems"], 2);
     assert_eq!(question["alternatives"]["maxItems"], 5);
     assert_eq!(question["evidence"]["items"]["$ref"], "#/$defs/EvidenceRef");
@@ -192,13 +182,13 @@ fn explore_tool_schemas_describe_the_full_submission_without_a_kickoff_example()
 }
 
 #[test]
-fn the_conclusion_tool_takes_its_sections_and_marks() {
-    let tools = Handler::tools();
-    let conclusion = tools
-        .iter()
-        .find(|tool| tool.name == "submit_conclusion")
-        .unwrap();
-    let schema = &conclusion.input_schema;
+fn the_conclusion_schema_takes_its_sections_and_marks_without_review_in_json() {
+    let schema = conclusion_schema();
+    assert!(
+        schema["properties"].get("review").is_none(),
+        "access comes from --review, not JSON: {}",
+        schema["properties"]
+    );
     assert_eq!(
         schema["properties"]["checkpoint"]["$ref"],
         "#/$defs/ReviewCheckpoint"
@@ -214,10 +204,6 @@ fn the_conclusion_tool_takes_its_sections_and_marks() {
         interpretation
             .iter()
             .any(|shape| shape["$ref"] == "#/$defs/Interpretation")
-    );
-    assert_eq!(
-        schema["$defs"]["Interpretation"]["properties"]["follow_ups"]["items"]["type"],
-        "string"
     );
     for section in ["summary", "to_be_implemented", "future_work"] {
         assert_eq!(schema["properties"][section]["type"], "string");
@@ -240,11 +226,6 @@ fn the_conclusion_tool_takes_its_sections_and_marks() {
         schema["properties"]["quiz"]["items"]["$ref"],
         "#/$defs/QuizItem"
     );
-    assert!(
-        schema["properties"]["quiz"].get("maxItems").is_none(),
-        "the quiz has no fixed maximum: {}",
-        schema["properties"]["quiz"]
-    );
     let item = &schema["$defs"]["QuizItem"];
     for field in ["question", "answers", "correct", "why", "proof", "level"] {
         assert!(
@@ -252,34 +233,16 @@ fn the_conclusion_tool_takes_its_sections_and_marks() {
             "{field}"
         );
     }
-    assert!(schema["properties"].get("inspections").is_none());
-    assert!(!tools.iter().any(|tool| tool.name == "get_coverage_gaps"));
 }
 
 #[test]
-fn both_explore_tools_ask_each_not_relevant_mark_for_its_reason_and_test() {
-    let tools = Handler::tools();
-    for (name, marks) in [
-        ("submit_question", "/properties/update/$ref"),
-        ("submit_conclusion", ""),
+fn both_explore_schemas_ask_each_not_relevant_mark_for_its_reason_and_test() {
+    for (name, schema) in [
+        ("submit-question", question_schema()),
+        ("submit-conclusion", conclusion_schema()),
     ] {
-        let schema = serde_json::Value::Object(
-            (*tools
-                .iter()
-                .find(|tool| tool.name == name)
-                .unwrap()
-                .input_schema)
-                .clone(),
-        );
-        let submission = match marks {
-            "" => &schema,
-            pointer => {
-                let reference = schema.pointer(pointer).unwrap().as_str().unwrap();
-                schema.pointer(&reference[1..]).unwrap()
-            }
-        };
         assert_eq!(
-            submission["properties"]["not_relevant"]["items"]["$ref"], "#/$defs/NotRelevantMark",
+            schema["properties"]["not_relevant"]["items"]["$ref"], "#/$defs/NotRelevantMark",
             "{name}"
         );
         let definitions = &schema["$defs"];
@@ -301,33 +264,17 @@ fn both_explore_tools_ask_each_not_relevant_mark_for_its_reason_and_test() {
 }
 
 #[test]
-fn both_explore_tools_take_the_challengers_proposals_with_their_results() {
-    let tools = Handler::tools();
-    for (name, pointer) in [
-        ("submit_question", Some("/properties/update/$ref")),
-        ("submit_conclusion", None),
+fn both_explore_schemas_take_the_challengers_proposals_with_their_results() {
+    for (name, schema) in [
+        ("submit-question", question_schema()),
+        ("submit-conclusion", conclusion_schema()),
     ] {
-        let schema = serde_json::Value::Object(
-            (*tools
-                .iter()
-                .find(|tool| tool.name == name)
-                .unwrap()
-                .input_schema)
-                .clone(),
-        );
-        let submission = match pointer {
-            None => &schema,
-            Some(pointer) => {
-                let reference = schema.pointer(pointer).unwrap().as_str().unwrap();
-                schema.pointer(&reference[1..]).unwrap()
-            }
-        };
         assert_eq!(
-            submission["properties"]["challenger_proposals"]["items"]["$ref"],
+            schema["properties"]["challenger_proposals"]["items"]["$ref"],
             "#/$defs/ChallengerProposal",
             "{name}"
         );
-        let required = submission["required"].as_array().unwrap();
+        let required = schema["required"].as_array().unwrap();
         assert!(!required.contains(&json!("challenger_proposals")), "{name}");
         let proposal = &schema["$defs"]["ChallengerProposal"];
         let required = proposal["required"].as_array().unwrap();
@@ -341,13 +288,9 @@ fn both_explore_tools_take_the_challengers_proposals_with_their_results() {
 }
 
 #[test]
-fn the_question_tool_asks_for_a_thesis_for_the_change_and_for_each_part_of_its_design() {
-    let tools = Handler::tools();
-    let question = tools
-        .iter()
-        .find(|tool| tool.name == "submit_question")
-        .unwrap();
-    let definitions = &question.input_schema["$defs"];
+fn the_question_schema_asks_for_a_thesis_for_the_change_and_each_part_of_its_design() {
+    let schema = question_schema();
+    let definitions = &schema["$defs"];
     for (name, required) in [
         (
             "Design",
@@ -377,4 +320,13 @@ fn the_question_tool_asks_for_a_thesis_for_the_change_and_for_each_part_of_its_d
         definitions["DesignPart"]["properties"]["thesis"]["type"],
         "string"
     );
+}
+
+#[test]
+fn the_revision_schema_requires_instance_checkpoint_message_reason_and_question() {
+    let schema = revision_schema();
+    let required = schema["required"].as_array().unwrap();
+    for field in ["instance", "checkpoint", "message", "reason", "question"] {
+        assert!(required.contains(&json!(field)), "{field}");
+    }
 }

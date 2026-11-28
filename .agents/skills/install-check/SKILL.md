@@ -1,11 +1,11 @@
 ---
 name: install-check
-description: Load before changing or testing `make install` or `make uninstall` (reviewer-control mcp-install, codex-plugin, scripts/herdr-app-mod), or fixing the MCP bridge's port conflict.
+description: Load before changing or testing `make install` or `make uninstall` (reviewer-control mcp-cleanup, codex-plugin, scripts/herdr-app-mod), or resolving a reviewer port conflict.
 ---
 
 # Testing `make install`
 
-A change to `make install` (the `Makefile`'s `install` target, `reviewer-control mcp-install`,
+A change to `make install` (the `Makefile`'s `install` target, `reviewer-control mcp-cleanup`,
 `codex-plugin`, `scripts/herdr-app-mod`) is tested by running it in a scratch home. Never run
 it in the user's home: it would change their Claude Code, Codex and herdr-app.
 
@@ -54,14 +54,15 @@ export PATH="$1/links:$PATH"
 
 A run after a partial install is safe: what is already registered says so.
 
-`make install` then ends with exit 0, and says it skipped Codex's MCP registration and its
-plugin. The scratch home holds:
+`make install` then ends with exit 0, and says it skipped Codex's plugin. The scratch home holds:
 
-- `.claude.json` with `herdr_reviewer`;
-- the Claude Code plugin (`.claude/plugins`);
-- `.gemini/config/mcp_config.json` with `herdr_reviewer` when `agy` is on `PATH` (skipped with a note when it is not);
+- the link `.local/bin/reviewer-control`;
 - the link `.local/share/herdr-progressive-reviewer/reviewer`;
+- the Claude Code plugin (`.claude/plugins`);
 - the two mods and their keys in `.config/herdr-app`;
+- no `herdr_reviewer` MCP registration in `.claude.json`, `.codex/config.toml`, or
+  `.gemini/config/mcp_config.json` (any pre-existing `herdr_reviewer` entry is removed without
+  creating missing files);
 - no `.codex`.
 
 The install writes no `bin/codex-plugin`. One that an earlier install with Codex wrote stays
@@ -77,7 +78,6 @@ user's Herdr. In the scratch home, run its steps one by one, such as
 ## A port conflict
 
 One agent and one reviewer are supported per repository. For a port conflict, set
-`HERDR_REVIEWER_MCP_PORT` to the same nonzero port in the reviewer's and the agent's
-environment. Or give the bridge the port as its argument: `mcp_servers.herdr_reviewer.args=["59123"]`
-for Codex, `"args":["59123"]` in a `--mcp-config` for Claude Code. A busy port is reported; the
-reviewer never switches address silently.
+`HERDR_REVIEWER_PORT` to the same nonzero port in the reviewer's and the agent's environment,
+or pass `--port <port>` to `reviewer-control`. A busy port is reported; the reviewer never
+switches address silently.

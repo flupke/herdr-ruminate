@@ -13,7 +13,7 @@ it changes.
    `turn.md` gives it in their words, which the changes answer before anything else; then the
    reviewer's earlier answers and comments, and the round conversation's messages. Read the
    source until you can say what each change touches.
-3. Conclude with submit_conclusion:
+3. Conclude with `reviewer-control submit-conclusion`:
    - `summary`: what the design gets wrong, and the design it moves to, in a few plain
      sentences that a reviewer who comes back from other work follows without the round's
      earlier turns, with a diagram when the structure changes (see `diagrams.md`). Keep what the

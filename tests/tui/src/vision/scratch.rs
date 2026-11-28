@@ -117,7 +117,7 @@ impl Scratch {
         &self.directory
     }
 
-    pub(crate) fn mcp_port(&self) -> u16 {
+    pub(crate) fn api_port(&self) -> u16 {
         self.port.number()
     }
 
@@ -236,10 +236,7 @@ impl Scratch {
             ("HERDR_REVIEWER_VISION", OsString::from("1")),
             ("HERDR_PLUGIN_STATE_DIR", self.state().into()),
             ("HERDR_BUS_DB", self.bus().into()),
-            (
-                "HERDR_REVIEWER_MCP_PORT",
-                self.mcp_port().to_string().into(),
-            ),
+            ("HERDR_REVIEWER_PORT", self.api_port().to_string().into()),
             ("HERDR_REVIEWER_JEV_SCRIPT", self.jev_script().into()),
             ("HERDR_REVIEWER_VISION_TURNS", self.turns().into()),
             ("BROWSER", self.browser().into()),

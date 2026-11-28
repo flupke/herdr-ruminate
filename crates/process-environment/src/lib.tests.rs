@@ -11,11 +11,11 @@ fn keeps_no_variable_of_herdr_or_herdr_core() {
 
 #[test]
 fn keeps_the_reviewer_s_settings() {
-    let environ = b"HERDR_REVIEWER_MCP_PORT=59123\0HERDR_PANE_ID=w1:p1\0";
+    let environ = b"HERDR_REVIEWER_PORT=59123\0HERDR_PANE_ID=w1:p1\0";
 
     let names: Vec<_> = parse(environ).into_iter().map(|(name, _)| name).collect();
 
-    assert_eq!(names, ["HERDR_REVIEWER_MCP_PORT"]);
+    assert_eq!(names, ["HERDR_REVIEWER_PORT"]);
 }
 
 #[test]

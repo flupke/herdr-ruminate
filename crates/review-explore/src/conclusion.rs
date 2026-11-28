@@ -29,6 +29,8 @@ pub struct Conclusion {
 #[serde(deny_unknown_fields)]
 pub struct ConclusionSubmission {
     /// Copy the renewable Explore access from the latest kickoff or answer wakeup.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[schemars(skip)]
     pub review: String,
     /// Durable Explore round identity, independent of renewable review access.
     pub instance: String,
@@ -55,7 +57,7 @@ pub struct ConclusionSubmission {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub challenger_proposals: Vec<crate::ChallengerProposal>,
     /// Optional. New terms from the repository's glossary and changed definitions, as
-    /// `submit_question` takes them. Leave empty when none are needed.
+    /// `reviewer-control submit-question` takes them. Leave empty when none are needed.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub glossary: std::collections::BTreeMap<String, String>,
     #[serde(flatten)]

@@ -107,7 +107,7 @@ impl CodexHome {
         ]
     }
 
-    pub fn configure(&self, provider: u16, mcp: &str) {
+    pub fn configure(&self, provider: u16) {
         let workspace = fs::canonicalize(self.workspace()).unwrap_or_else(|_| self.workspace());
         let workspace = serde_json::to_string(&workspace).unwrap();
         fs::write(
@@ -117,8 +117,11 @@ impl CodexHome {
                 r#"model = "gpt-6.1-sol"
 model_provider = "fixture"
 approval_policy = "never"
-sandbox_mode = "read-only"
+sandbox_mode = "workspace-write"
 check_for_update_on_startup = false
+
+[sandbox_workspace_write]
+network_access = true
 
 [model_providers.fixture]
 name = "Private test provider"
@@ -133,10 +136,6 @@ trust_level = "trusted"
 
 [tui]
 screen_reader_detection_done = true
-
-{mcp}
-[mcp_servers.herdr_reviewer.tools.list_threads]
-approval_mode = "approve"
 "#
             ),
         )
@@ -163,12 +162,23 @@ approval_mode = "approve"
         pane
     }
 
-    pub fn run_tui(&self, herdr: &PrivateHerdrServer, pane: &PaneId, arguments: &[&str]) {
+    pub fn run_tui_with_env(
+        &self,
+        herdr: &PrivateHerdrServer,
+        pane: &PaneId,
+        arguments: &[&str],
+        extra_env: &[(&str, &str)],
+    ) {
         let events = herdr.events();
         let command = self
             .environment()
             .iter()
             .map(|(name, value)| format!("{name}={}", quoted(&value.to_string_lossy())))
+            .chain(
+                extra_env
+                    .iter()
+                    .map(|(name, value)| format!("{name}={}", quoted(value))),
+            )
             .chain(std::iter::once(quoted(&self.codex.to_string_lossy())))
             .chain(arguments.iter().map(|argument| quoted(argument)))
             .collect::<Vec<_>>()
@@ -179,6 +189,10 @@ approval_mode = "approve"
                 if pane_id == pane && agent == "codex")
         });
         herdr.agent_statuses(pane).wait_for(AgentStatus::Idle);
+    }
+
+    pub fn run_tui(&self, herdr: &PrivateHerdrServer, pane: &PaneId, arguments: &[&str]) {
+        self.run_tui_with_env(herdr, pane, arguments, &[]);
     }
 
     pub fn install_herdr_integration(&self, herdr: &PrivateHerdrServer) {
@@ -329,7 +343,7 @@ pub struct ToolOutput {
 }
 
 impl Provider {
-    pub fn start(codex: &CodexHome, mcp: &str) -> Self {
+    pub fn start(codex: &CodexHome) -> Self {
         let mut child = Command::new("python3")
             .arg("-B")
             .arg(concat!(
@@ -364,7 +378,7 @@ impl Provider {
                 }
             }
         });
-        codex.configure(port, mcp);
+        codex.configure(port);
         let replies = Mutex::new(child.stdin.take().unwrap());
         Self {
             port,

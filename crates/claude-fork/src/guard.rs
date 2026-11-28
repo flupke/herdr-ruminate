@@ -1,6 +1,5 @@
 use std::io::Read;
 
-pub use fork_guard::SUBMITS;
 use fork_guard::command_refusal;
 
 // A Claude Code fork's tool list shapes its prompt cache, which disallowing tools would
@@ -22,12 +21,13 @@ const READERS: &[&str] = &[
 
 fn refusal(input: &serde_json::Value) -> Option<String> {
     let tool = input.get("tool_name")?.as_str()?;
-    if tool.starts_with("mcp__") && !SUBMITS.contains(&tool) {
+    if tool.starts_with("mcp__") {
         return Some(format!(
-            "{tool} is not allowed here: only submit_question and submit_conclusion."
+            "{tool} is not allowed here: submit with `reviewer-control submit-question` or \
+             `reviewer-control submit-conclusion`."
         ));
     }
-    if tool != "Bash" && !READERS.contains(&tool) && !SUBMITS.contains(&tool) {
+    if tool != "Bash" && !READERS.contains(&tool) {
         return Some(format!(
             "{tool} is not allowed: this session reads code and writes nothing."
         ));

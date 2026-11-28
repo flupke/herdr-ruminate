@@ -6,16 +6,11 @@ use super::{
 use herdr_client::protocol::{
     AgentPort, AgentStatus, AgentTarget, HerdrEvent, HerdrReader, HerdrWriter,
 };
-use review_mcp::Endpoint;
+use review_api::Endpoint;
 use review_source::{AnchorKind, DiffRangeAnchor};
 use review_store::ReviewStore;
 use review_thread_service::{Command, Event, Worker};
 use review_threads::{Post, ThreadCommand, ThreadId};
-use rmcp::{
-    Peer, RoleClient, ServiceExt,
-    model::{CallToolRequestParams, CallToolResult, ClientInfo},
-    transport::StreamableHttpClientTransport,
-};
 use serde_json::{Value, json};
 
 #[path = "mcp/session.tests.rs"]
@@ -149,7 +144,7 @@ impl ConversationFixture {
 
     fn access(&self, wakeups: usize) -> String {
         self.wait_for_wakeups(wakeups)
-            .rsplit("review access value `")
+            .rsplit("get-new-messages --review ")
             .next()
             .unwrap()
             .split('`')
@@ -324,7 +319,7 @@ impl ConversationFixture {
     }
 
     fn settled_wakeups(&self) -> usize {
-        self.settled_prompts().matches("get_new_messages").count()
+        self.settled_prompts().matches("get-new-messages").count()
     }
 
     fn wait_for_wakeups(&self, count: usize) -> String {
@@ -333,7 +328,7 @@ impl ConversationFixture {
             |prompts| {
                 prompts
                     .iter()
-                    .map(|prompt| prompt.matches("get_new_messages").count())
+                    .map(|prompt| prompt.matches("get-new-messages").count())
                     .sum::<usize>()
                     >= count
             },
@@ -422,19 +417,38 @@ fn mcp_posts_notify_a_working_focused_agent_without_recognizing_its_composer(age
     assert_eq!(fixture.settled_wakeups(), 2);
 }
 
-async fn call(client: &Peer<RoleClient>, tool: &'static str, arguments: Value) -> CallToolResult {
-    client
-        .call_tool(
-            CallToolRequestParams::new(tool).with_arguments(arguments.as_object().unwrap().clone()),
-        )
-        .await
-        .unwrap()
+fn call(endpoint: Endpoint, tool: &'static str, mut arguments: Value) -> Result<Value, String> {
+    let access = arguments
+        .as_object_mut()
+        .and_then(|map| map.remove("review"))
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default();
+    let mut payload = arguments.as_object().cloned().unwrap_or_default();
+    payload.insert("access".into(), access.into());
+    payload.insert("tool".into(), tool.into());
+    let request: review_api::WireRequest =
+        serde_json::from_value(Value::Object(payload)).map_err(|error| error.to_string())?;
+    review_api::call(endpoint, &request)
 }
 
-async fn value(client: &Peer<RoleClient>, tool: &'static str, arguments: Value) -> Value {
-    let result = call(client, tool, arguments).await;
-    assert_ne!(result.is_error, Some(true), "{result:?}");
-    serde_json::from_str(&result.content[0].as_text().unwrap().text).unwrap()
+fn value(endpoint: Endpoint, tool: &'static str, arguments: Value) -> Value {
+    call(endpoint, tool, arguments).unwrap()
+}
+
+fn reply_json(
+    access: &str,
+    thread_id: &ThreadId,
+    message_id: &str,
+    text: &str,
+    in_reply_to: &Value,
+) -> Value {
+    json!({
+        "review": access,
+        "thread_id": thread_id,
+        "message_id": message_id,
+        "text": text,
+        "in_reply_to": in_reply_to,
+    })
 }
 
 #[test_case::test_case("codex"; "codex")]
@@ -444,74 +458,174 @@ fn mcp_threads_exchange_through_an_isolated_herdr_agent(agent: &str) {
     let first = fixture.new_thread("review", "gone.rs", "First question");
     let prompts = fixture.wait_for_wakeups(1);
     let access = prompts
-        .split("review access value `")
+        .split("get-new-messages --review ")
         .nth(1)
         .unwrap()
         .split('`')
         .next()
         .unwrap();
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    runtime.block_on(async {
-        let client = ClientInfo::default().serve(StreamableHttpClientTransport::from_uri(fixture.endpoint.url())).await.unwrap();
-        let mut names = client.list_all_tools().await.unwrap().into_iter().map(|tool| tool.name.into_owned()).collect::<Vec<_>>();
-        names.sort();
-        assert_eq!(names, ["get_new_messages", "get_thread", "list_threads", "reply", "revise_question", "submit_conclusion", "submit_question"]);
-        assert_eq!(call(&client, "list_threads", json!({"review": "invalid"})).await.is_error, Some(true));
-        fixture.status(AgentStatus::Working);
-        let second = fixture.new_thread("review", "another.rs", "Second question");
-        let listed = value(&client, "list_threads", json!({"review": access})).await;
-        assert_eq!(listed["threads"].as_array().unwrap().len(), 2);
-        let updated = value(&client, "get_new_messages", json!({"review": access})).await;
-        assert_eq!(updated["threads"].as_array().unwrap().len(), 2);
-        assert_eq!(updated["threads"][0]["code_context"], "+original");
-        assert_eq!(updated["threads"][0]["source_checkpoint"], "original");
-        assert!(!updated.to_string().contains("new_content"));
-        assert_eq!(fixture.wait_for_wakeups(2).matches("get_new_messages").count(), 2);
+    let endpoint = fixture.endpoint;
+    assert!(call(endpoint, "list_threads", json!({"review": "invalid"})).is_err());
+    fixture.status(AgentStatus::Working);
+    let second = fixture.new_thread("review", "another.rs", "Second question");
+    let listed = value(endpoint, "list_threads", json!({"review": access}));
+    assert_eq!(listed["threads"].as_array().unwrap().len(), 2);
+    let updated = value(endpoint, "get_new_messages", json!({"review": access}));
+    assert_eq!(updated["threads"].as_array().unwrap().len(), 2);
+    assert_eq!(updated["threads"][0]["code_context"], "+original");
+    assert_eq!(updated["threads"][0]["source_checkpoint"], "original");
+    assert!(!updated.to_string().contains("new_content"));
+    assert_eq!(
+        fixture
+            .wait_for_wakeups(2)
+            .matches("get-new-messages")
+            .count(),
+        2
+    );
 
-        let reply = json!({"review": access, "thread_id": first, "message_id": "d2b82f52-39d7-4a37-a6ca-28d6f8be17db", "text": "Agent answer", "in_reply_to": updated["threads"][0]["in_reply_to"]});
-        assert_eq!(value(&client, "reply", reply.clone()).await, value(&client, "reply", reply).await);
-        value(&client, "reply", json!({"review": access, "thread_id": second, "message_id": "8a1ee0a6-9c99-43a6-8127-97a5e18bf139", "text": "Second answer", "in_reply_to": updated["threads"][1]["in_reply_to"]})).await;
-        fixture.worker.as_ref().unwrap().send(Command::Thread(ThreadCommand::MarkRepliesRead {
+    let reply = reply_json(
+        access,
+        &first,
+        "d2b82f52-39d7-4a37-a6ca-28d6f8be17db",
+        "Agent answer",
+        &updated["threads"][0]["in_reply_to"],
+    );
+    assert_eq!(
+        value(endpoint, "reply", reply.clone()),
+        value(endpoint, "reply", reply)
+    );
+    value(
+        endpoint,
+        "reply",
+        reply_json(
+            access,
+            &second,
+            "8a1ee0a6-9c99-43a6-8127-97a5e18bf139",
+            "Second answer",
+            &updated["threads"][1]["in_reply_to"],
+        ),
+    );
+    fixture
+        .worker
+        .as_ref()
+        .unwrap()
+        .send(Command::Thread(ThreadCommand::MarkRepliesRead {
             review_unit: "review".into(),
-            messages: vec![review_threads::MessageId::parse("d2b82f52-39d7-4a37-a6ca-28d6f8be17db").unwrap()],
+            messages: vec![
+                review_threads::MessageId::parse("d2b82f52-39d7-4a37-a6ca-28d6f8be17db").unwrap(),
+            ],
         }));
-        value(&client, "list_threads", json!({"review": access})).await;
-        assert!(!fixture.store.load_threads(&"review".into()).unwrap().thread(&first).unwrap().has_unread_replies());
-        fixture.post("review", Post::reply(first.clone(), "One more detail".into()));
-        let updated = value(&client, "get_new_messages", json!({"review": access})).await;
-        assert_eq!(updated["threads"].as_array().unwrap().len(), 1);
-        let messages = updated["threads"][0]["messages"].as_array().unwrap();
-        assert_eq!(messages.iter().map(|m| m["text"].as_str().unwrap()).collect::<Vec<_>>(), ["First question", "Agent answer", "One more detail"]);
-        assert_eq!(messages[1]["author"], "agent");
-        value(&client, "reply", json!({"review": access, "thread_id": first, "message_id": "4e5c6c51-606c-4f26-8a01-7875cf4c1a40", "text": "Follow-up answer", "in_reply_to": updated["threads"][0]["in_reply_to"]})).await;
-        assert!(value(&client, "get_new_messages", json!({"review": access})).await["threads"].as_array().unwrap().is_empty());
+    value(endpoint, "list_threads", json!({"review": access}));
+    assert!(
+        !fixture
+            .store
+            .load_threads(&"review".into())
+            .unwrap()
+            .thread(&first)
+            .unwrap()
+            .has_unread_replies()
+    );
+    assert_follow_up_exchange(&mut fixture, endpoint, access, &first);
+    assert_other_review_isolated(&mut fixture, endpoint, access, &first, &second, agent);
+}
 
-        fixture.post("review", Post::reply(first.clone(), "After the final read".into()));
-        fixture.status(AgentStatus::Idle);
-        fixture.wait_for_wakeups(4);
-        value(&client, "get_new_messages", json!({"review": access})).await;
-        assert_eq!(fixture.settled_wakeups(), 4);
+fn assert_follow_up_exchange(
+    fixture: &mut ConversationFixture,
+    endpoint: Endpoint,
+    access: &str,
+    first: &ThreadId,
+) {
+    fixture.post(
+        "review",
+        Post::reply(first.clone(), "One more detail".into()),
+    );
+    let updated = value(endpoint, "get_new_messages", json!({"review": access}));
+    assert_eq!(updated["threads"].as_array().unwrap().len(), 1);
+    let messages = updated["threads"][0]["messages"].as_array().unwrap();
+    assert_eq!(
+        messages
+            .iter()
+            .map(|m| m["text"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["First question", "Agent answer", "One more detail"]
+    );
+    assert_eq!(messages[1]["author"], "agent");
+    value(
+        endpoint,
+        "reply",
+        reply_json(
+            access,
+            first,
+            "4e5c6c51-606c-4f26-8a01-7875cf4c1a40",
+            "Follow-up answer",
+            &updated["threads"][0]["in_reply_to"],
+        ),
+    );
+    assert!(
+        value(endpoint, "get_new_messages", json!({"review": access}))["threads"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    fixture.post(
+        "review",
+        Post::reply(first.clone(), "After the final read".into()),
+    );
+    fixture.status(AgentStatus::Idle);
+    fixture.wait_for_wakeups(4);
+    value(endpoint, "get_new_messages", json!({"review": access}));
+    assert_eq!(fixture.settled_wakeups(), 4);
+}
 
-        fixture.status(AgentStatus::Working);
-        let other = fixture.new_thread("other-review", "private.rs", "Different logical review");
-        let listed = value(&client, "list_threads", json!({"review": access})).await;
-        assert_eq!(listed["threads"].as_array().unwrap().len(), 2);
-        assert_eq!(call(&client, "get_thread", json!({"review": access, "thread_id": other})).await.is_error, Some(true));
-        assert_eq!(value(&client, "get_thread", json!({"review": access, "thread_id": second})).await["threads"][0]["path"], "another.rs");
-        let persisted = fixture.store.load_threads(&"review".into()).unwrap();
-        assert_eq!(persisted.thread(&first).unwrap().messages.len(), 5);
-        assert_eq!(persisted.reply_count(), 3);
-        fixture.server.release_agent();
-        fixture.worker.as_ref().unwrap().send(Command::Observe(HerdrEvent::AgentDetected {
-            pane_id: fixture.server.pane_id.clone(), workspace_id: fixture.server.workspace_id.clone(),
-            agent: Some(agent.into()), released: true, final_status: None,
+fn assert_other_review_isolated(
+    fixture: &mut ConversationFixture,
+    endpoint: Endpoint,
+    access: &str,
+    first: &ThreadId,
+    second: &ThreadId,
+    agent: &str,
+) {
+    fixture.status(AgentStatus::Working);
+    let other = fixture.new_thread("other-review", "private.rs", "Different logical review");
+    assert_eq!(
+        value(endpoint, "list_threads", json!({"review": access}))["threads"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert!(
+        call(
+            endpoint,
+            "get_thread",
+            json!({"review": access, "thread_id": other})
+        )
+        .is_err()
+    );
+    assert_eq!(
+        value(
+            endpoint,
+            "get_thread",
+            json!({"review": access, "thread_id": second})
+        )["threads"][0]["path"],
+        "another.rs"
+    );
+    let persisted = fixture.store.load_threads(&"review".into()).unwrap();
+    assert_eq!(persisted.thread(first).unwrap().messages.len(), 5);
+    assert_eq!(persisted.reply_count(), 3);
+    fixture.server.release_agent();
+    fixture
+        .worker
+        .as_ref()
+        .unwrap()
+        .send(Command::Observe(HerdrEvent::AgentDetected {
+            pane_id: fixture.server.pane_id.clone(),
+            workspace_id: fixture.server.workspace_id.clone(),
+            agent: Some(agent.into()),
+            released: true,
+            final_status: None,
         }));
-        value(&client, "list_threads", json!({"review": access})).await;
-        client.cancel().await.unwrap();
-    });
+    value(endpoint, "list_threads", json!({"review": access}));
     drop(fixture.worker.take());
     assert!(std::net::TcpStream::connect(fixture.endpoint.address()).is_err());
 }
@@ -526,19 +640,16 @@ fn mcp_reopening_sends_fresh_access_only_for_unread_comments(agent: &str) {
     fixture.reopen("review");
     let access = fixture.access(2);
     assert_ne!(access, expired);
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    runtime.block_on(async {
-        let client = ClientInfo::default().serve(StreamableHttpClientTransport::from_uri(fixture.endpoint.url())).await.unwrap();
-        assert_eq!(call(&client, "get_new_messages", json!({"review": expired})).await.is_error, Some(true));
-        fixture.status(AgentStatus::Working);
-        let updated = value(&client, "get_new_messages", json!({"review": access})).await;
-        assert_eq!(updated["threads"][0]["thread_id"], json!(first));
-        value(&client, "reply", json!({"review": access, "thread_id": first, "message_id": "7b3e9e91-334b-410d-96e9-71c0d82f742a", "text": "Answer after reconnect", "in_reply_to": updated["threads"][0]["in_reply_to"]})).await;
-        client.cancel().await.unwrap();
-    });
+    let endpoint = fixture.endpoint;
+    assert!(call(endpoint, "get_new_messages", json!({"review": expired})).is_err());
+    fixture.status(AgentStatus::Working);
+    let updated = value(endpoint, "get_new_messages", json!({"review": access}));
+    assert_eq!(updated["threads"][0]["thread_id"], json!(first));
+    value(
+        endpoint,
+        "reply",
+        json!({"review": access, "thread_id": first, "message_id": "7b3e9e91-334b-410d-96e9-71c0d82f742a", "text": "Answer after reconnect", "in_reply_to": updated["threads"][0]["in_reply_to"]}),
+    );
     fixture.reopen("review");
     fixture.status(AgentStatus::Idle);
     assert_eq!(
@@ -611,43 +722,31 @@ fn mcp_agent_detection_does_not_reassign_retrieved_comments() {
     let fixture = ConversationFixture::start("codex");
     fixture.new_thread("review", "file.rs", "Question for the first agent");
     let access = fixture.access(1);
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    runtime.block_on(async {
-        let client = ClientInfo::default()
-            .serve(StreamableHttpClientTransport::from_uri(
-                fixture.endpoint.url(),
-            ))
-            .await
-            .unwrap();
-        value(&client, "get_new_messages", json!({"review": access})).await;
-        let second = fixture.second_agent();
-        let worker = fixture.worker.as_ref().unwrap();
-        worker.send(Command::Observe(HerdrEvent::AgentDetected {
-            pane_id: second.pane_id.clone(),
-            workspace_id: second.workspace_id.clone(),
-            agent: second.agent.clone(),
-            released: false,
-            final_status: None,
-        }));
-        value(&client, "list_threads", json!({"review": access})).await;
-        let prompts = fixture.settled_second_prompts(&second);
-        assert!(
-            prompts.is_empty(),
-            "agent detection reassigned old comments: {prompts:?}"
-        );
-        assert_eq!(
-            value(&client, "get_new_messages", json!({"review": access})).await["threads"]
-                .as_array()
-                .unwrap()
-                .len(),
-            1,
-            "reading must not consume the original agent's pending work"
-        );
-        client.cancel().await.unwrap();
-    });
+    let endpoint = fixture.endpoint;
+    value(endpoint, "get_new_messages", json!({"review": access}));
+    let second = fixture.second_agent();
+    let worker = fixture.worker.as_ref().unwrap();
+    worker.send(Command::Observe(HerdrEvent::AgentDetected {
+        pane_id: second.pane_id.clone(),
+        workspace_id: second.workspace_id.clone(),
+        agent: second.agent.clone(),
+        released: false,
+        final_status: None,
+    }));
+    value(endpoint, "list_threads", json!({"review": access}));
+    let prompts = fixture.settled_second_prompts(&second);
+    assert!(
+        prompts.is_empty(),
+        "agent detection reassigned old comments: {prompts:?}"
+    );
+    assert_eq!(
+        value(endpoint, "get_new_messages", json!({"review": access}))["threads"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1,
+        "reading must not consume the original agent's pending work"
+    );
 }
 
 #[path = "mcp/binding.tests.rs"]

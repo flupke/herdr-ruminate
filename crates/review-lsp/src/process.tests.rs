@@ -25,6 +25,7 @@ impl Fixture {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("project with spaces");
         fs::create_dir(&root).unwrap();
+        let root = fs::canonicalize(&root).unwrap_or(root);
         executable(
             &directory.path().join("expert"),
             "#!/bin/sh\nprintf '%s|%s|%s' \"$PWD\" \"$1\" \"${PROJECT_ENV-unset}\"\n",
@@ -136,17 +137,9 @@ fn missing_direnv_launches_the_server_directly() {
     let (direnv, stdout, stderr, success) = fixture.output();
     assert!(!direnv);
     assert!(success, "{stderr}");
-    assert_eq!(
-        stdout,
-        format!(
-            "{}|--stdio|unset",
-            fixture
-                .directory
-                .path()
-                .join("project with spaces")
-                .display()
-        )
-    );
+    let root = fixture.directory.path().join("project with spaces");
+    let root = fs::canonicalize(&root).unwrap_or(root);
+    assert_eq!(stdout, format!("{}|--stdio|unset", root.display()));
 }
 
 #[test]

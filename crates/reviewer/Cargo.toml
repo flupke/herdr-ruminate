@@ -50,8 +50,7 @@ review-state = { path = "../review-state" }
 review-threads = { path = "../review-threads" }
 review-thread-service = { path = "../review-thread-service" }
 review-words-bus = { path = "../review-words-bus" }
-review-mcp = { path = "../review-mcp" }
-review-mcp-config = { path = "../review-mcp-config" }
+review-api = { path = "../review-api" }
 review-state-migration = { path = "../review-state-migration" }
 review-store = { path = "../review-store" }
 review-types = { path = "../review-types" }
@@ -67,6 +66,8 @@ reqwest.workspace = true
 sha2.workspace = true
 signal-hook.workspace = true
 syntax-highlighting = { path = "../syntax-highlighting" }
+tempfile.workspace = true
+toml_edit.workspace = true
 serde = { workspace = true, optional = true }
 tiktoken-rs = "0.12"
 
@@ -80,7 +81,6 @@ review-thread-service = { path = "../review-thread-service", features = ["flush"
 review-explore-round-settings = { path = "../review-explore-round-settings" }
 review-round-conversation = { path = "../review-round-conversation" }
 uuid.workspace = true
-rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 tokio.workspace = true
 review-test-support = { path = "../review-test-support" }
 # The tests run its program in the agent's pane, which `make test` builds, and drive it through

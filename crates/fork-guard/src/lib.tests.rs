@@ -202,3 +202,49 @@ fn sed_prints_lines_and_does_nothing_else() {
         assert!(command_refusal(refused).is_some(), "{refused}");
     }
 }
+
+#[test]
+fn a_fork_may_run_reviewer_control_submit_and_help_commands_only() {
+    let heredoc = "reviewer-control submit-question --review tok <<'EOF'\n{\"instance\": \"r\", \"note\": \"$(rm -rf /)\"}\nEOF\n";
+    let conclusion_heredoc = "reviewer-control submit-conclusion --review tok <<'JSON'\n{}\nJSON";
+    for allowed in [
+        "reviewer-control --help",
+        "reviewer-control agents",
+        "reviewer-control submit-question --help",
+        "reviewer-control submit-question --schema",
+        "reviewer-control submit-question --review tok --json '{}'",
+        "reviewer-control submit-conclusion --review tok --file /tmp/in.json",
+        heredoc,
+        conclusion_heredoc,
+    ] {
+        assert_eq!(command_refusal(allowed), None, "{allowed}");
+    }
+    assert!(is_submit_command(heredoc));
+    assert!(is_submit_command(conclusion_heredoc));
+    assert!(is_submit_command(
+        "reviewer-control submit-question --review tok --json '{}'"
+    ));
+    assert!(!is_submit_command(
+        "reviewer-control submit-question --help"
+    ));
+    assert!(!is_submit_command(
+        "reviewer-control submit-question --schema"
+    ));
+    assert!(!is_submit_command("reviewer-control agents"));
+
+    for refused in [
+        "reviewer-control reply --review tok --thread-id t",
+        "reviewer-control revise-question --review tok",
+        "reviewer-control open",
+        "reviewer-control codex-plugin install",
+        "./reviewer-control submit-question --review tok",
+        "reviewer-control submit-question --review tok | cat",
+        "reviewer-control submit-question --review tok <<EOF\n{}\nEOF",
+        "reviewer-control submit-question --review tok <<'EOF'; rm -rf /\n{}\nEOF",
+        "reviewer-control submit-question --review tok <<'EOF'\n{}\nEOF\nrm -rf /",
+        "cat <<'EOF'\nhello\nEOF",
+    ] {
+        assert!(command_refusal(refused).is_some(), "{refused}");
+        assert!(!is_submit_command(refused), "{refused}");
+    }
+}

@@ -6,7 +6,6 @@ use agent_fork::{Exit, ForkOutput};
 use review_run_ahead::{ForkEnd, TokenUsage};
 use serde_json::Value;
 
-use crate::guard::SUBMITS;
 use crate::settings::GUARD_MARK;
 
 pub(crate) struct StreamTally {
@@ -131,13 +130,7 @@ impl ForkOutput for StreamTally {
         match event.get("type").and_then(serde_json::Value::as_str) {
             Some("assistant") => {
                 let submits = Self::blocks(&event)
-                    .filter(|block| {
-                        block.get("type").and_then(Value::as_str) == Some("tool_use")
-                            && block
-                                .get("name")
-                                .and_then(Value::as_str)
-                                .is_some_and(|name| SUBMITS.contains(&name))
-                    })
+                    .filter(|block| is_submit_tool(block))
                     .filter_map(|block| block.get("id").and_then(Value::as_str));
                 self.submits.extend(submits.map(str::to_owned));
                 let id = event
@@ -203,6 +196,23 @@ impl ForkOutput for StreamTally {
         };
         (self.ended)(end);
     }
+}
+
+fn is_submit_tool(block: &Value) -> bool {
+    if block.get("type").and_then(Value::as_str) != Some("tool_use") {
+        return false;
+    }
+    let Some(name) = block.get("name").and_then(Value::as_str) else {
+        return false;
+    };
+    if name == "Bash" {
+        return block
+            .pointer("/input/command")
+            .and_then(Value::as_str)
+            .is_some_and(fork_guard::is_submit_command);
+    }
+    // The fake agent's `CallTool` carries only a tool name, with no `input`.
+    fork_guard::is_submit_command(name)
 }
 
 #[cfg(test)]

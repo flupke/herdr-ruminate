@@ -34,6 +34,12 @@ impl ThreadId {
     }
 }
 
+impl From<String> for ThreadId {
+    fn from(value: String) -> Self {
+        Self(value)
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ReviewThread {
     pub id: ThreadId,

@@ -602,7 +602,7 @@ struct ReviewFlowFixture {
     runtime: EffectsFixture,
     herdr: IsolatedHerdrServer,
     review_unit: ReviewUnit,
-    endpoint: review_mcp::Endpoint,
+    endpoint: review_api::Endpoint,
     _port: review_test_support::TestPort,
 }
 
@@ -637,7 +637,7 @@ impl ReviewFlowFixture {
         adjust: impl FnOnce(&mut effects::Setup, &IsolatedHerdrServer),
     ) -> Self {
         let endpoint =
-            review_mcp::Endpoint::for_repository(repository_files.root(), Some(port.number()))
+            review_api::Endpoint::for_repository(repository_files.root(), Some(port.number()))
                 .unwrap();
         if !herdr.real_agent {
             herdr.show_idle();

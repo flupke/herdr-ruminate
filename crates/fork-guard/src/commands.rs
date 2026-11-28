@@ -1,7 +1,7 @@
 use super::sed;
 use super::shell::Word;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Refusal {
     NotReading,
     // Without `--ignore-working-copy`, jj snapshots the working copy and records an operation.
@@ -93,6 +93,69 @@ pub(super) fn refusal(words: &[Word]) -> Option<Refusal> {
         name => PLAIN.contains(&name),
     };
     (!reads).then_some(Refusal::NotReading)
+}
+
+const REVIEWER_CONTROL: &str = "reviewer-control";
+const REVIEWER_SUBMITS: &[&str] = &["submit-question", "submit-conclusion"];
+const REVIEWER_SUBMIT_VALUED: &[&str] = &["--review", "--port", "--file", "--json"];
+const REVIEWER_SUBMIT_FLAGS: &[&str] = &["--schema", "--help", "-h"];
+
+pub(super) fn is_reviewer_allowed(words: &[Word]) -> bool {
+    if is_reviewer_submit_subcommand(words) {
+        return true;
+    }
+    let Some((name, arguments)) = words.split_first() else {
+        return false;
+    };
+    if name.text != REVIEWER_CONTROL {
+        return false;
+    }
+    match arguments.first().map(|word| word.text.as_str()) {
+        Some("-h" | "--help" | "help") => arguments.len() == 1,
+        Some("agents") => {
+            arguments.len() == 1
+                || (arguments.len() == 2 && matches!(arguments[1].text.as_str(), "-h" | "--help"))
+        }
+        _ => false,
+    }
+}
+
+pub(super) fn is_reviewer_submit_subcommand(words: &[Word]) -> bool {
+    let Some((name, arguments)) = words.split_first() else {
+        return false;
+    };
+    name.text == REVIEWER_CONTROL
+        && arguments
+            .first()
+            .is_some_and(|sub| REVIEWER_SUBMITS.contains(&sub.text.as_str()))
+        && valid_submit_args(&arguments[1..])
+}
+
+pub(super) fn is_reviewer_submit_invocation(words: &[Word]) -> bool {
+    is_reviewer_submit_subcommand(words)
+        && !words[2..]
+            .iter()
+            .any(|word| REVIEWER_SUBMIT_FLAGS.contains(&word.text.as_str()))
+}
+
+fn valid_submit_args(arguments: &[Word]) -> bool {
+    let mut index = 0;
+    while let Some(word) = arguments.get(index) {
+        if word.globs {
+            return false;
+        }
+        if REVIEWER_SUBMIT_FLAGS.contains(&word.text.as_str()) {
+            index += 1;
+        } else if REVIEWER_SUBMIT_VALUED.contains(&word.text.as_str()) {
+            if arguments.get(index + 1).is_none_or(|value| value.globs) {
+                return false;
+            }
+            index += 2;
+        } else {
+            return false;
+        }
+    }
+    true
 }
 
 fn writes(word: &str) -> bool {

@@ -32,7 +32,7 @@ its settings (`claude-fork`'s `arguments.rs`, `pane.rs`, `host.rs`, `settings.rs
 ```sh
 claude setup-token   # once: a token of the account whose subscription pays
 export CLAUDE_CODE_OAUTH_TOKEN=<the token>
-cargo build -p reviewer --bin reviewer-control -p review-mcp-config --bin reviewer-mcp -p reviewer-fake-agent
+cargo build -p reviewer --bin reviewer-control -p reviewer-fake-agent
 cargo nextest run -p reviewer real_claude_code --run-ignored only
 ```
 
@@ -67,14 +67,15 @@ herdr-core 0.1.20.
 ## The Antigravity contract check under herdr-core
 
 `crates/reviewer/tests/antigravity_under_hc.rs` checks that real Antigravity CLI (`agy`) takes
-the reviewer's prompts through herdr-core, receives wakeups and replies through `reviewer-mcp`,
-publishes user words on `herdr-bus`, and respects typed text and cursor-hidden panels (`/help`).
-It registers `reviewer-mcp` in a scratch `HOME`'s `.gemini/config/mcp_config.json` (leaving the
-owner's `~/.gemini/config` untouched) and authenticates through the owner's system keyring on a
-private herdr-core. Three low-effort Gemini turns on the user's Google AI Pro subscription.
+the reviewer's prompts through herdr-core, receives wakeups and replies through
+`reviewer-control`, publishes user words on `herdr-bus`, and respects typed text and
+cursor-hidden panels (`/help`). It puts this build's `reviewer-control` on `PATH` with no MCP
+server registered, runs in a scratch `HOME` (leaving the owner's `~/.gemini/config` untouched)
+and authenticates through the owner's system keyring on a private herdr-core. Three low-effort
+Gemini turns on the user's Google AI Pro subscription.
 
 ```sh
-scripts/dev-shell cargo build -p review-mcp-config --bin reviewer-mcp
+scripts/dev-shell cargo build -p reviewer --bin reviewer-control
 scripts/dev-shell cargo nextest run -p reviewer --test antigravity_under_hc --run-ignored only
 ```
 
@@ -143,7 +144,7 @@ a few Sonnet ones on the account's subscription.
 ## A Codex TUI in a test
 
 These run a real Codex TUI but call no model API, so they are free and run in `make test`:
-`crates/review-mcp-config/tests/codex_daemon.rs`, `crates/reviewer/tests/codex_hooks.rs` and the
+`crates/reviewer/tests/codex_daemon.rs`, `crates/reviewer/tests/codex_hooks.rs` and the
 run-ahead tests of `crates/reviewer/src/runtime/run_ahead/codex.tests.rs`. Each runs the TUI in a
 private Herdr server, on an unmanaged app server and a scratch home, with a local model fixture
 (`review_test_support::codex`). They need `codex` on the `PATH`. Codex needs no contract check:

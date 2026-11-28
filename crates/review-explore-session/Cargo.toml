@@ -24,7 +24,7 @@ review-explore-round-settings = { path = "../review-explore-round-settings" }
 review-run-ahead = { path = "../review-run-ahead" }
 agent-fork = { path = "../agent-fork" }
 review-hunks = { path = "../review-hunks" }
-review-mcp = { path = "../review-mcp" }
+review-api = { path = "../review-api" }
 review-repository = { path = "../review-repository" }
 review-source = { path = "../review-source" }
 review-state = { path = "../review-state" }

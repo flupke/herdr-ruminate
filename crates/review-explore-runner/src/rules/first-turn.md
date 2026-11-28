@@ -12,7 +12,7 @@
    builds on, or on its largest or riskiest area.
 5. List in not_relevant the diff rows you read that hold no decision (see Not relevant in the
    index).
-6. Call submit_question with the identity, `design`, the topics and the question (plus `glossary`
-   only for terms from the repository's glossary that need a reminder). A change that raises no
-   question gets submit_conclusion instead (see `conclusion.md`), its summary carrying the
-   design.
+6. Run `reviewer-control submit-question` with the identity, `design`, the topics and the
+   question (plus `glossary` only for terms from the repository's glossary that need a
+   reminder). A change that raises no question gets `reviewer-control submit-conclusion` instead
+   (see `conclusion.md`), its summary carrying the design.

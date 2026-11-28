@@ -49,22 +49,26 @@ fn mcp_notifies_agents_without_native_sessions_and_retries_with_the_same_access(
         }));
     assert_eq!(fixture.access(2), access);
     fixture.server.report_session("resumed-session");
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    runtime.block_on(async {
-        let client = ClientInfo::default()
-            .serve(StreamableHttpClientTransport::from_uri(fixture.endpoint.url()))
-            .await.unwrap();
-        let updated = value(&client, "get_new_messages", json!({"review": access})).await;
-        assert_eq!(updated["threads"][0]["thread_id"], json!(first));
-        let reply = json!({"review": access, "thread_id": first,
-            "message_id": "507f0ec2-c44e-4ac9-8382-097367b63203", "text": "Answer after session detection", "in_reply_to": updated["threads"][0]["in_reply_to"]});
-        assert_eq!(value(&client, "reply", reply.clone()).await, value(&client, "reply", reply).await);
-        assert!(value(&client, "get_new_messages", json!({"review": access})).await["threads"].as_array().unwrap().is_empty());
-        client.cancel().await.unwrap();
+    let endpoint = fixture.endpoint;
+    let updated = value(endpoint, "get_new_messages", json!({"review": access}));
+    assert_eq!(updated["threads"][0]["thread_id"], json!(first));
+    let reply = json!({
+        "review": access,
+        "thread_id": first,
+        "message_id": "507f0ec2-c44e-4ac9-8382-097367b63203",
+        "text": "Answer after session detection",
+        "in_reply_to": updated["threads"][0]["in_reply_to"],
     });
+    assert_eq!(
+        value(endpoint, "reply", reply.clone()),
+        value(endpoint, "reply", reply)
+    );
+    assert!(
+        value(endpoint, "get_new_messages", json!({"review": access}))["threads"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
     assert!(fixture.settled_second_prompts(&second).is_empty());
     assert_eq!(fixture.settled_wakeups(), 2);
 }
@@ -85,32 +89,15 @@ fn a_restarted_agent_without_a_native_session_gets_new_access() {
         }));
     let access = fixture.access(2);
     assert_ne!(access, expired);
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(async {
-            let client = ClientInfo::default()
-                .serve(StreamableHttpClientTransport::from_uri(
-                    fixture.endpoint.url(),
-                ))
-                .await
-                .unwrap();
-            assert_eq!(
-                call(&client, "get_new_messages", json!({"review": expired}))
-                    .await
-                    .is_error,
-                Some(true)
-            );
-            assert_eq!(
-                value(&client, "get_new_messages", json!({"review": access})).await["threads"]
-                    .as_array()
-                    .unwrap()
-                    .len(),
-                1
-            );
-            client.cancel().await.unwrap();
-        });
+    let endpoint = fixture.endpoint;
+    assert!(call(endpoint, "get_new_messages", json!({"review": expired})).is_err());
+    assert_eq!(
+        value(endpoint, "get_new_messages", json!({"review": access}))["threads"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
 }
 
 #[test]
@@ -127,54 +114,40 @@ fn mcp_retry_uses_the_active_session_without_repeating_a_failed_notification() {
     );
 
     fixture.replace_session("replacement-session");
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    runtime.block_on(async {
-        let client = ClientInfo::default()
-            .serve(StreamableHttpClientTransport::from_uri(
-                fixture.endpoint.url(),
-            ))
-            .await
-            .unwrap();
-        assert_eq!(
-            call(&client, "get_new_messages", json!({"review": expired}))
-                .await
-                .is_error,
-            Some(true)
-        );
+    let endpoint = fixture.endpoint;
+    assert!(call(endpoint, "get_new_messages", json!({"review": expired})).is_err());
+    fixture
+        .worker
+        .as_ref()
+        .unwrap()
+        .send(Command::Thread(ThreadCommand::Retry {
+            review_unit: "review".into(),
+            thread_id: first.clone(),
+        }));
+    let access = fixture.access(2);
+    assert_ne!(access, expired);
+    let updated = value(endpoint, "get_new_messages", json!({"review": access}));
+    assert_eq!(updated["threads"][0]["thread_id"], json!(first));
+    assert!(
+        call(
+            endpoint,
+            "reply",
+            json!({
+                "review": expired,
+                "thread_id": first,
+                "message_id": "7370f6d5-14aa-48cf-8a76-31b22c644fb5",
+                "text": "Wrong session",
+                "in_reply_to": updated["threads"][0]["in_reply_to"],
+            }),
+        )
+        .is_err()
+    );
+    assert_eq!(
         fixture
-            .worker
-            .as_ref()
+            .store
+            .load_threads(&"review".into())
             .unwrap()
-            .send(Command::Thread(ThreadCommand::Retry {
-                review_unit: "review".into(),
-                thread_id: first.clone(),
-            }));
-        let access = fixture.access(2);
-        assert_ne!(access, expired);
-        let updated = value(&client, "get_new_messages", json!({"review": access})).await;
-        assert_eq!(updated["threads"][0]["thread_id"], json!(first));
-        assert_eq!(
-            call(
-                &client,
-                "reply",
-                json!({"review": expired, "thread_id": first,
-            "message_id": "7370f6d5-14aa-48cf-8a76-31b22c644fb5", "text": "Wrong session", "in_reply_to": updated["threads"][0]["in_reply_to"]})
-            )
-            .await
-            .is_error,
-            Some(true)
-        );
-        assert_eq!(
-            fixture
-                .store
-                .load_threads(&"review".into())
-                .unwrap()
-                .reply_count(),
-            0
-        );
-        client.cancel().await.unwrap();
-    });
+            .reply_count(),
+        0
+    );
 }

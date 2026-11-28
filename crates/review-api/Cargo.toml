@@ -1,16 +1,17 @@
 [package]
-name = "review-mcp"
+name = "review-api"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-review-explore = { path = "../review-explore" }
 axum.workspace = true
+reqwest.workspace = true
+review-explore = { path = "../review-explore" }
 review-threads = { path = "../review-threads" }
 review-types = { path = "../review-types" }
-rmcp = { workspace = true, features = ["client", "transport-io", "transport-streamable-http-client-reqwest"] }
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -19,7 +20,6 @@ tokio.workspace = true
 [dev-dependencies]
 review-source = { path = "../review-source" }
 review-test-support = { path = "../review-test-support" }
-rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 tempfile.workspace = true
 
 [lints]

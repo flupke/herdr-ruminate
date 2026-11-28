@@ -10,7 +10,7 @@ use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
 
 use herdr_client::protocol::{AgentPort, AgentTarget, HerdrEvent};
-use review_mcp::Endpoint;
+use review_api::Endpoint;
 use review_store::ReviewStore;
 use review_threads::{MessageId, ThreadCommand, WakeupNotice};
 use review_types::ReviewUnit;
@@ -31,7 +31,7 @@ pub enum Command {
 
 enum Input {
     Ui(Command),
-    Mcp(review_mcp::Request),
+    Api(review_api::Request),
     Prompt(delivery::PromptRequest),
     #[cfg(any(test, feature = "flush"))]
     Flush(Sender<()>),
@@ -101,7 +101,7 @@ impl Worker {
         hooks: Option<std::sync::Arc<agent_hooks::AgentHooks>>,
         target: AgentTarget,
         endpoint: Result<Endpoint, String>,
-        explore: impl Fn(review_mcp::Request) -> Result<(), String> + Send + Sync + 'static,
+        explore: impl Fn(review_api::Request) -> Result<(), String> + Send + Sync + 'static,
         publish: impl Fn(Event) + Send + 'static,
     ) -> Self {
         let (sender, receiver) = mpsc::channel();
@@ -111,12 +111,12 @@ impl Worker {
         let courier_gate = gate.clone();
         let thread = thread::spawn(move || {
             let server = endpoint.and_then(|endpoint| {
-                review_mcp::Server::start(endpoint, move |request| {
+                review_api::Server::start(endpoint, move |request| {
                     if request.operation.belongs_to_explore() {
                         return explore(request);
                     }
                     requests
-                        .send(Input::Mcp(request))
+                        .send(Input::Api(request))
                         .map_err(|_| "The reviewer is closed".into())
                 })
             });

@@ -32,7 +32,7 @@ fn each_fork_shows_its_choice_and_how_far_it_got() {
             fork("a"),
             Event::Obeyed {
                 command: Command::CallTool {
-                    name: "mcp__herdr_reviewer__submit_question".into(),
+                    name: "reviewer-control submit-question".into(),
                 },
             },
         ),

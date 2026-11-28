@@ -355,7 +355,7 @@ impl ForkHost for CodexForks {
                     &fork,
                     &json!({
                         "approvalPolicy": "on-request",
-                        "sandboxPolicy": {"type": "readOnly"},
+                        "sandboxPolicy": {"type": "readOnly", "networkAccess": true},
                         "approvalsReviewer": "user",
                     }),
                 )

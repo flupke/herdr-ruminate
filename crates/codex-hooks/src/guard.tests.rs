@@ -4,19 +4,14 @@ use super::*;
 
 #[test]
 fn a_fork_reads_and_submits_and_does_nothing_else() {
-    for allowed in [
-        "mcp__herdr_reviewer__submit_question",
-        "mcp__herdr_reviewer__submit_conclusion",
-        "view_image",
-    ] {
-        assert_eq!(refusal(allowed, &json!({})), None, "{allowed}");
-    }
+    assert_eq!(refusal("view_image", &json!({})), None);
     for refused in [
         "apply_patch",
         "create_goal",
         "collaborationspawn_agent",
         "read_mcp_resource",
         "mcp__slack__send_message",
+        "mcp__herdr_reviewer__submit_question",
         "mcp__herdr_reviewer__reply",
     ] {
         assert!(refusal(refused, &json!({})).is_some(), "{refused}");
@@ -24,9 +19,16 @@ fn a_fork_reads_and_submits_and_does_nothing_else() {
 }
 
 #[test]
-fn a_fork_s_shell_command_runs_only_when_it_reads() {
+fn a_fork_s_shell_command_runs_only_when_it_reads_or_submits() {
     assert_eq!(
         refusal("Bash", &json!({"command": "rg -n policy src"})),
+        None
+    );
+    assert_eq!(
+        refusal(
+            "Bash",
+            &json!({"command": "reviewer-control submit-question --review tok <<'EOF'\n{}\nEOF"})
+        ),
         None
     );
     let reason = refusal("Bash", &json!({"command": "jj log"})).unwrap();

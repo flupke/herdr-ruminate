@@ -1,11 +1,12 @@
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::path::Path;
 use std::process::Command;
 use std::sync::mpsc;
 
 use agent_hooks::{AgentHooks, Heard, HookDirectory, HookedAgent, OtherPrompts};
 use herdr_client::protocol::{AgentPort as _, PaneId};
-use review_mcp::{Endpoint, Response, Server};
+use review_api::{Endpoint, Response, Server};
 use review_test_support::codex::{
     AppServer, CodexHome, Provider, new_session, prompt, wait_output,
 };
@@ -19,21 +20,17 @@ fn the_codex_plugin_s_hook_hears_a_typed_prompt_and_blocks_text_left_in_the_inpu
     let port = TestPort::new();
     let endpoint = Endpoint::for_repository(&codex.workspace(), Some(port.number())).unwrap();
     let (named, sessions) = mpsc::channel();
-    let _mcp = Server::start(endpoint, move |request| {
+    let _api = Server::start(endpoint, move |request| {
         let _ = named.send(request.agent_session.clone());
         request.respond(Ok(Response::Threads(Vec::new())));
         Ok(())
     })
     .unwrap();
-    let provider = Provider::start(
-        &codex,
-        &format!(
-            "[mcp_servers.herdr_reviewer]\nurl = \"{}\"\n",
-            endpoint.url()
-        ),
-    );
+    let provider = Provider::start(&codex);
     plugin(&codex, "install");
     let runtime = tempfile::tempdir().unwrap();
+    let path = path_with_control();
+    let port_str = port.number().to_string();
     let _daemon = AppServer::start(
         &codex,
         &provider,
@@ -42,6 +39,8 @@ fn the_codex_plugin_s_hook_hears_a_typed_prompt_and_blocks_text_left_in_the_inpu
             ("HERDR_PANE_ID", OsStr::new("w:elsewhere")),
             ("HERDR_SOCKET_PATH", OsStr::new("/run/other-herdr.sock")),
             ("SHELL", OsStr::new("/bin/sh")),
+            ("PATH", path.as_os_str()),
+            (review_api::PORT_ENV, OsStr::new(&port_str)),
         ],
     );
     let herdr = PrivateHerdrServer::start(&codex.workspace());
@@ -127,6 +126,18 @@ fn assert_uninstalled(codex: &CodexHome) {
             && !without_workspace.contains("herdr-progressive-reviewer"),
         "the plugin, its marketplace and its trust are gone:\n{config}"
     );
+}
+
+fn path_with_control() -> OsString {
+    let control_dir = Path::new(env!("CARGO_BIN_EXE_reviewer-control"))
+        .parent()
+        .unwrap();
+    let mut path = OsString::from(control_dir);
+    if let Some(inherited) = std::env::var_os("PATH") {
+        path.push(":");
+        path.push(inherited);
+    }
+    path
 }
 
 fn leave_in_input_box(herdr: &PrivateHerdrServer, pane: &PaneId, text: &str) {

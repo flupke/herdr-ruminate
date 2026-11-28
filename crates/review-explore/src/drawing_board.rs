@@ -11,7 +11,8 @@ impl Exploration {
         }
         let Some(conclusion) = &update.conclusion else {
             eyre::bail!(
-                "The reviewer sent you back to the drawing board: conclude with submit_conclusion"
+                "The reviewer sent you back to the drawing board: conclude with \
+                 `reviewer-control submit-conclusion`"
             );
         };
         eyre::ensure!(

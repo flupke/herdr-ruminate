@@ -1,5 +1,5 @@
+use review_api::{Operation, Request, Response};
 use review_explore::InterviewUpdate;
-use review_mcp::{Operation, Request, Response};
 
 use super::{RoundKey, TakenFork};
 use crate::ExploreSession;
@@ -24,7 +24,7 @@ impl ExploreSession {
             return Some(request);
         };
         let result = if matches!(request.operation, Operation::ReviseQuestion(_)) {
-            Err("A fork answers its prompt with submit_question or submit_conclusion; it revises no question".into())
+            Err("A fork answers its prompt with submit-question or submit-conclusion; it revises no question".into())
         } else {
             crate::submission::update_of(&request.operation)
                 .and_then(|update| self.keep_fork_turn(&fork, &round, update, &request.operation))

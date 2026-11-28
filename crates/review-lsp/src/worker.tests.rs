@@ -110,20 +110,21 @@ fn worker_waits_for_an_open_document_before_starting_rust_analyzer() {
 #[test]
 fn rust_analyzer_finds_definitions_and_type_definitions() {
     let directory = tempfile::tempdir().unwrap();
-    fs::create_dir(directory.path().join("src")).unwrap();
+    let root = fs::canonicalize(directory.path()).unwrap();
+    fs::create_dir(root.join("src")).unwrap();
     fs::write(
-        directory.path().join("Cargo.toml"),
+        root.join("Cargo.toml"),
         "[package]\nname = \"lsp-smoke\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
     )
     .unwrap();
-    let source = directory.path().join("src/lib.rs");
+    let source = root.join("src/lib.rs");
     fs::write(
         &source,
         "struct Answer;\nfn answer() -> Answer { Answer }\npub fn use_it() { let value = answer(); }\n",
     )
     .unwrap();
     let timeout = Duration::from_secs(30);
-    let worker = Worker::start(directory.path().to_owned());
+    let worker = Worker::start(root);
     worker.open_document(source.clone()).unwrap();
     assert!(matches!(
         worker.events.recv_timeout(timeout),

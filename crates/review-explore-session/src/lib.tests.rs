@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 use component_core::EventEnvelope;
 use herdr_client::memory::InMemoryAgents;
 use herdr_client::protocol::{Agent, AgentSession, AgentStatus, PaneId, TabId, WorkspaceId};
+use review_api::{Operation, Request, Response};
 use review_explore::{AnswerInput, Exploration, InterviewUpdate, TurnRequest};
-use review_mcp::{Operation, Request, Response};
 use review_repository::repository::RepoType;
 use review_test_support::{
     ReviewRepositoryFixture, complete_repository_snapshot, repository_fixture,

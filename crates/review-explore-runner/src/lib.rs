@@ -66,7 +66,6 @@ impl TurnInstructions {
         &self.files
     }
 
-    // Claude Code and Codex show MCP tools only under names that hold their server's name.
     pub fn prompt(&self, directory: &Path) -> String {
         let model = self
             .models
@@ -74,11 +73,11 @@ impl TurnInstructions {
             .map(|models| format!("{}\n", models.round_line()))
             .unwrap_or_default();
         format!(
-            "Explore round {}: read {} and follow it. The turn ends in one call to submit_question \
-             or submit_conclusion, tools of the {} MCP server.\n{model}",
+            "Explore round {}: read {} and follow it. The turn ends in one \
+             `reviewer-control submit-question` or `reviewer-control submit-conclusion` call \
+             (run `reviewer-control agents` for the tool guide).\n{model}",
             self.instance,
             directory.join(INDEX).display(),
-            review_types::MCP_SERVER,
         )
     }
 }

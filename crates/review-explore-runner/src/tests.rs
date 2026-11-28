@@ -591,10 +591,13 @@ fn the_prompt_names_the_round_its_index_and_the_tools_that_end_the_turn_with_the
 
     assert!(prompt.contains(&request.instance), "{prompt}");
     assert!(prompt.contains("/run/turn-7/index.md"), "{prompt}");
-    for tool in ["submit_question", "submit_conclusion"] {
-        assert!(prompt.contains(tool), "{prompt}");
+    for part in [
+        "reviewer-control submit-question",
+        "reviewer-control submit-conclusion",
+        "reviewer-control agents",
+    ] {
+        assert!(prompt.contains(part), "{prompt}");
     }
-    assert!(prompt.contains(review_types::MCP_SERVER), "{prompt}");
     assert!(!prompt.contains("fresh-access"), "the access is in turn.md");
     assert!(!prompt.contains("Explore runs on"), "no model: {prompt}");
 }

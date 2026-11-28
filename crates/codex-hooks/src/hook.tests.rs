@@ -152,8 +152,10 @@ fn a_fork_s_session_is_denied_every_tool_but_reading_and_submitting() {
             &root,
             tool_use(
                 "fork-1",
-                "mcp__herdr_reviewer__submit_question",
-                &serde_json::json!({})
+                "Bash",
+                &serde_json::json!({
+                    "command": "reviewer-control submit-question --review tok <<'EOF'\n{}\nEOF"
+                })
             )
             .as_bytes()
         ),

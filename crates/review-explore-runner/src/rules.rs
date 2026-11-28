@@ -118,7 +118,7 @@ fn rules(request: &TurnRequest) -> Vec<Rule> {
     rules.push(Rule::new(
         "conversation.md",
         include_str!("rules/conversation.md"),
-        When::On("when get_new_messages returns this round's conversation"),
+        When::On("when `reviewer-control get-new-messages` returns this round's conversation"),
     ));
     rules
 }

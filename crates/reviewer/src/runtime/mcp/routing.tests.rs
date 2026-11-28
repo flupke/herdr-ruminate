@@ -56,48 +56,42 @@ fn mcp_receives_ui_posts_before_and_after_the_final_fetch() {
             .send(Command::Thread(command)),
         action => panic!("unexpected action {action:?}"),
     };
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(async {
-            let client = ClientInfo::default()
-                .serve(StreamableHttpClientTransport::from_uri(
-                    fixture.endpoint.url(),
-                ))
-                .await
-                .unwrap();
-            fixture.status(AgentStatus::Working);
-            let initial = value(&client, "get_new_messages", json!({"review": access})).await;
-            assert_eq!(initial["threads"].as_array().unwrap().len(), 1);
-            let reply = Post::reply(thread.clone(), "Posted before the final fetch".into());
-            post(Action::Thread(ThreadCommand::Post {
-                review_unit: "review".into(),
-                post: reply,
-            }));
-            let updated = value(&client, "get_new_messages", json!({"review": access})).await;
-            assert_eq!(
-                updated["threads"][0]["messages"][1]["text"],
-                "Posted before the final fetch"
-            );
-            assert_eq!(updated["threads"][0]["code_context"], "+original");
-            value(&client, "reply", json!({
-                "review": access, "thread_id": thread,
-                "message_id": "a4e1528e-1ef2-48e8-8c8e-2bcd80d421cf", "text": "Answer to both comments",
-                "in_reply_to": updated["threads"][0]["in_reply_to"]
-            })).await;
-            let empty = value(&client, "get_new_messages", json!({"review": access})).await;
-            assert_eq!(empty["threads"], json!([]));
-            fixture.status(AgentStatus::Idle);
-            for action in fixture.reply_from_threads("Posted after the final fetch") {
-                post(action);
-            }
-            fixture.wait_for_wakeups(2);
-            let late = value(&client, "get_new_messages", json!({"review": access})).await;
-            assert_eq!(
-                late["threads"][0]["messages"][3]["text"],
-                "Posted after the final fetch"
-            );
-            client.cancel().await.unwrap();
-        });
+    let endpoint = fixture.endpoint;
+    fixture.status(AgentStatus::Working);
+    let initial = value(endpoint, "get_new_messages", json!({"review": access}));
+    assert_eq!(initial["threads"].as_array().unwrap().len(), 1);
+    let reply = Post::reply(thread.clone(), "Posted before the final fetch".into());
+    post(Action::Thread(ThreadCommand::Post {
+        review_unit: "review".into(),
+        post: reply,
+    }));
+    let updated = value(endpoint, "get_new_messages", json!({"review": access}));
+    assert_eq!(
+        updated["threads"][0]["messages"][1]["text"],
+        "Posted before the final fetch"
+    );
+    assert_eq!(updated["threads"][0]["code_context"], "+original");
+    value(
+        endpoint,
+        "reply",
+        json!({
+            "review": access,
+            "thread_id": thread,
+            "message_id": "a4e1528e-1ef2-48e8-8c8e-2bcd80d421cf",
+            "text": "Answer to both comments",
+            "in_reply_to": updated["threads"][0]["in_reply_to"],
+        }),
+    );
+    let empty = value(endpoint, "get_new_messages", json!({"review": access}));
+    assert_eq!(empty["threads"], json!([]));
+    fixture.status(AgentStatus::Idle);
+    for action in fixture.reply_from_threads("Posted after the final fetch") {
+        post(action);
+    }
+    fixture.wait_for_wakeups(2);
+    let late = value(endpoint, "get_new_messages", json!({"review": access}));
+    assert_eq!(
+        late["threads"][0]["messages"][3]["text"],
+        "Posted after the final fetch"
+    );
 }

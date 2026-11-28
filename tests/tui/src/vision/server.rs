@@ -85,7 +85,7 @@ struct TurnInput {
     timeout_ms: Option<u64>,
 }
 
-/// A tool of the reviewer's MCP endpoint that the fake agent calls.
+/// A tool of the reviewer's API endpoint that the fake agent calls.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum AgentTool {
@@ -117,9 +117,9 @@ impl AgentTool {
 struct ReplyInput {
     /// The turn to answer, which must be the latest one.
     turn: u64,
-    /// The reviewer's MCP tool to call as the fake agent.
+    /// The reviewer's API tool to call as the fake agent.
     tool: AgentTool,
-    /// The tool's arguments, as the reviewer's MCP tool takes them (examples in
+    /// The tool's arguments, as the reviewer's API tool takes them (examples in
     /// tests/tui/examples). The turn's access value (`review`), and its `instance`, `request` and
     /// `checkpoint` (inside `update` for `submit_question`) are filled in unless given;
     /// `revise_question`, answering a comments turn, takes the access value, round and
@@ -140,7 +140,7 @@ struct ForksInput {
     timeout_ms: Option<u64>,
 }
 
-/// A tool of the reviewer's MCP endpoint that a fork submits its turn with.
+/// A tool of the reviewer's API endpoint that a fork submits its turn with.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum ForkTool {
@@ -196,7 +196,7 @@ struct AgentPromptInput {
 struct ForkSubmitInput {
     /// The fork's session, as forks lists it.
     session: String,
-    /// The reviewer's MCP tool the fork submits its turn with.
+    /// The reviewer's API tool the fork submits its turn with.
     tool: ForkTool,
     /// The tool's arguments, as for reply: the access value, `instance`, `request`, `checkpoint`
     /// and the interpretation's `answer` are filled in from the fork's prompt unless given.
@@ -430,7 +430,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Answer the latest turn as the fake agent: call one of the reviewer's MCP tools on its real endpoint (submit_question or submit_conclusion for Explore; get_new_messages, then reply, for a comments turn). Returns the tool's result as `reply`, and the reviewer's screen once it has shown it. A turn that is not the latest is an error, so a script never answers a prompt the reviewer replaced; the reviewer's own validation errors come back in `reply`."
+        description = "Answer the latest turn as the fake agent: call one of the reviewer's API tools on its real endpoint (submit_question or submit_conclusion for Explore; get_new_messages, then reply, for a comments turn). Returns the tool's result as `reply`, and the reviewer's screen once it has shown it. A turn that is not the latest is an error, so a script never answers a prompt the reviewer replaced; the reviewer's own validation errors come back in `reply`."
     )]
     async fn reply(
         &self,

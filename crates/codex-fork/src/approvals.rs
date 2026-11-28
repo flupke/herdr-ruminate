@@ -1,4 +1,4 @@
-use fork_guard::{SUBMITS, command_refusal};
+use fork_guard::command_refusal;
 use serde_json::{Value, json};
 
 pub(crate) struct Answer {
@@ -58,32 +58,21 @@ pub(crate) fn answer(method: &str, params: &Value) -> Answer {
     }
 }
 
-// Codex asks its client an elicitation before an MCP tool call.
 fn elicitation(params: &Value) -> Answer {
     let server = params
         .get("serverName")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let tool_call = params
-        .pointer("/_meta/codex_approval_kind")
-        .and_then(Value::as_str)
-        == Some("mcp_tool_call");
-    // Codex 0.162.1 names the tool in the message alone: `... to run tool "<tool>"?`.
     let tool = params
         .get("message")
         .and_then(Value::as_str)
         .and_then(|message| message.split_once("run tool \""))
         .and_then(|(_, rest)| rest.split_once('"'))
         .map(|(tool, _)| format!("mcp__{server}__{tool}"));
-    match tool {
-        Some(tool) if tool_call && SUBMITS.contains(&tool.as_str()) => {
-            Answer::allowed(json!({"action": "accept", "content": {}}))
-        }
-        tool => Answer::declined(
-            json!({"action": "decline", "content": null}),
-            tool.unwrap_or_else(|| format!("an elicitation of {server}")),
-        ),
-    }
+    Answer::declined(
+        json!({"action": "decline", "content": null}),
+        tool.unwrap_or_else(|| format!("an elicitation of {server}")),
+    )
 }
 
 #[cfg(test)]

@@ -96,10 +96,10 @@ fn a_watcher_hears_only_the_kinds_it_asked_for() {
 #[test]
 fn a_relative_pattern_matches_from_its_base() {
     let directory = tempfile::tempdir().unwrap();
-    let root = directory.path();
+    let root = std::fs::canonicalize(directory.path()).unwrap();
     let base = root.join("apps/web");
     std::fs::create_dir_all(&base).unwrap();
-    let mut watched = WatchedFiles::new(root);
+    let mut watched = WatchedFiles::new(&root);
     watched.register(registration(
         "1",
         serde_json::json!([{
@@ -112,7 +112,7 @@ fn a_relative_pattern_matches_from_its_base() {
         change(&root.join("lib/page.ex"), FileChangeKind::Changed),
     ];
     assert_eq!(
-        events(&watched, root, &changes),
+        events(&watched, &root, &changes),
         [("/apps/web/lib/page.ex".to_owned(), FileChangeType::CHANGED)]
     );
 }

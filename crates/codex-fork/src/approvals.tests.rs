@@ -20,18 +20,10 @@ fn action(answer: &Answer) -> &str {
 }
 
 #[test]
-fn a_fork_may_call_the_two_submits_and_no_other_mcp_tool() {
-    for tool in ["submit_question", "submit_conclusion"] {
-        let answer = answer(
-            "mcpServer/elicitation/request",
-            &tool_approval("herdr_reviewer", tool),
-        );
-        assert_eq!(action(&answer), "accept", "{tool}");
-        assert_eq!(answer.declined, None);
-    }
+fn a_fork_declines_every_mcp_elicitation() {
     for (server, tool) in [
+        ("herdr_reviewer", "submit_question"),
         ("herdr_reviewer", "reply"),
-        ("slack", "submit_question"),
         ("slack", "send_message"),
     ] {
         let answer = answer(
@@ -41,13 +33,8 @@ fn a_fork_may_call_the_two_submits_and_no_other_mcp_tool() {
         assert_eq!(action(&answer), "decline", "{server} {tool}");
         assert_eq!(answer.declined, Some(format!("mcp__{server}__{tool}")));
     }
-}
-
-#[test]
-fn an_elicitation_that_is_no_tool_approval_is_declined() {
-    let mut form = tool_approval("herdr_reviewer", "submit_question");
+    let mut form = tool_approval("slack", "send_message");
     form["_meta"] = json!(null);
-
     assert_eq!(
         action(&answer("mcpServer/elicitation/request", &form)),
         "decline"
@@ -55,7 +42,7 @@ fn an_elicitation_that_is_no_tool_approval_is_declined() {
 }
 
 #[test]
-fn a_fork_runs_a_command_outside_its_sandbox_only_when_it_reads() {
+fn a_fork_runs_a_command_outside_its_sandbox_only_when_it_reads_or_submits() {
     let decision = |command: &str| {
         answer(
             "item/commandExecution/requestApproval",
@@ -67,6 +54,11 @@ fn a_fork_runs_a_command_outside_its_sandbox_only_when_it_reads() {
     };
 
     assert_eq!(decision("rg -n policy src"), "accept");
+    assert_eq!(
+        decision("reviewer-control submit-question --review tok <<'EOF'\n{}\nEOF"),
+        "accept"
+    );
+    assert_eq!(decision("reviewer-control reply --review tok"), "decline");
     assert_eq!(decision("rm -rf src"), "decline");
 }
 

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use review_api::{Operation, Request, Response};
 use review_explore::ExploreRound;
-use review_mcp::{Operation, Request, Response};
 
 use crate::ExploreSession;
 
@@ -235,6 +235,6 @@ pub(crate) fn update_of(operation: &Operation) -> Result<review_explore::Intervi
             Ok((**update).clone())
         }
         Operation::SubmitConclusion(conclusion) => Ok((**conclusion).clone().into_update()),
-        _ => Err("submit_question requires one question; use submit_conclusion to finish".into()),
+        _ => Err("submit-question requires one question; use submit-conclusion to finish".into()),
     }
 }

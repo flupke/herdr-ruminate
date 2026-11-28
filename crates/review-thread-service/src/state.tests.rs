@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use herdr_client::memory::{InMemoryAgents, SentPrompt};
 use herdr_client::protocol::{AgentSession, AgentStatus, PromptWait, TabId, WorkspaceId};
-use review_mcp::{Operation, Response};
+use review_api::{Operation, Response};
 use review_source::{AnchorKind, DiffRangeAnchor};
 use review_threads::{
     AskedUnder, MessageId, ReviewThread, ThreadId, WakeupFailure, WakeupNotice, WakeupWait,
@@ -237,8 +237,8 @@ fn only_wakeup(prompts: &[SentPrompt]) -> (String, String) {
     };
     let access = prompt
         .text
-        .split('`')
-        .nth(1)
+        .split_once("--review ")
+        .and_then(|(_, rest)| rest.split('`').next())
         .expect("the wakeup carries a review access value");
     (prompt.pane_id.0.clone(), access.to_owned())
 }
@@ -621,10 +621,14 @@ fn a_wakeup_names_the_review_and_its_access_and_leaves_the_comments_to_get_new_m
     let prompts = service.poll();
     let (_, access) = only_wakeup(&prompts);
     let prompt = &prompts[0].text;
-    assert!(prompt.contains(review_types::MCP_SERVER), "{prompt}");
+    assert!(
+        prompt.contains("reviewer-control get-new-messages"),
+        "{prompt}"
+    );
+    assert!(prompt.contains("reviewer-control agents"), "{prompt}");
     assert!(
         !prompt.contains("Rename this"),
-        "the comment comes from get_new_messages: {prompt}"
+        "the comment comes from get-new-messages: {prompt}"
     );
     assert_eq!(
         service.fetch(&access).unwrap()[0].messages[0].text,
@@ -781,7 +785,7 @@ fn a_vision_turn_log_records_each_comments_wakeup_with_its_access_value() {
         turn["text"]
             .as_str()
             .unwrap()
-            .contains(&format!("`{access}`")),
+            .contains(&format!("--review {access}")),
         "{turn}"
     );
 }

@@ -14,7 +14,6 @@ use review_run_ahead::{
 };
 
 use crate::fields;
-use crate::guard::SUBMITS;
 use crate::pane::PaneClaude;
 use crate::settings::{AgentSettings, SettingsFile};
 use crate::stream::StreamTally;
@@ -280,9 +279,9 @@ impl ForkHost for ClaudeForks {
                 "--settings",
                 &settings.path().to_string_lossy(),
                 "--allowedTools",
+                "Bash(reviewer-control:*)",
             ]
             .into_iter()
-            .chain(SUBMITS.iter().copied())
             .map(OsString::from),
         );
         if let Some(model) = &point.model {

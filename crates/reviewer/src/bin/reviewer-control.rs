@@ -10,10 +10,14 @@ use reviewer::control::{PaneAction, PaneActions};
 
 #[path = "reviewer-control/explore_page.rs"]
 mod explore_page;
-#[path = "reviewer-control/mcp_config.rs"]
-mod mcp_config;
+#[path = "reviewer-control/help.rs"]
+mod help;
+#[path = "reviewer-control/mcp_cleanup.rs"]
+mod mcp_cleanup;
 #[path = "reviewer-control/stats.rs"]
 mod stats;
+#[path = "reviewer-control/tools.rs"]
+mod tools;
 
 #[derive(Debug)]
 struct Control {
@@ -24,17 +28,7 @@ struct Control {
 }
 
 impl Control {
-    fn from_env() -> eyre::Result<Self> {
-        let action = match env::args().nth(1).as_deref() {
-            Some("open") => PaneAction::Open,
-            Some("close") => PaneAction::Close,
-            Some("toggle") => PaneAction::Toggle,
-            _ => {
-                eyre::bail!(
-                    "usage: reviewer-control <open|close|toggle|explore-page|explore-page-address|explore-page-wait|open-url|mcp-install [codex|claude|antigravity]|codex-plugin <install|uninstall>|stats>"
-                );
-            }
-        };
+    fn from_env(action: PaneAction) -> eyre::Result<Self> {
         let context = serde_json::from_str(
             &env::var("HERDR_PLUGIN_CONTEXT_JSON")
                 .map_err(|_| eyre::eyre!("HERDR_PLUGIN_CONTEXT_JSON is not set"))?,
@@ -65,36 +59,116 @@ impl Control {
     }
 }
 
-fn codex_plugin() -> eyre::Result<()> {
+fn codex_plugin(args: &[String]) -> eyre::Result<()> {
     let control = env::current_exe()?;
-    match env::args().nth(2).as_deref() {
-        Some("install") => codex_hooks::install(&control),
-        Some("uninstall") => codex_hooks::uninstall(&control),
+    match args.first().map(String::as_str) {
+        Some("install") if args.len() == 1 => codex_hooks::install(&control),
+        Some("uninstall") if args.len() == 1 => codex_hooks::uninstall(&control),
         _ => Err(eyre::eyre!(
             "usage: reviewer-control codex-plugin <install|uninstall>"
         )),
     }
 }
 
-fn main() -> eyre::Result<()> {
-    match env::args().nth(1).as_deref() {
-        Some("mcp-install") => mcp_config::install(),
-        Some("stats") => stats::Stats::from_args(env::args().skip(2))?.run(),
-        Some("explore-page") => explore_page::OpenExplorePage::from_env()?.run(),
-        Some(command @ ("explore-page-address" | "explore-page-wait" | "open-url")) => {
-            explore_page::run_page_key_command(command, env::args().skip(2))
-        }
-        Some("fork-exec") => Err(agent_fork::run_wrapper(env::args_os().skip(2)).into()),
-        Some("fork-guard") => std::process::exit(claude_fork::run_guard()),
-        Some(claude_hooks::SUBCOMMAND) => {
-            claude_hooks::run_hook();
-            Ok(())
-        }
-        Some(codex_hooks::SUBCOMMAND) => {
-            codex_hooks::run_hook();
-            Ok(())
-        }
-        Some("codex-plugin") => codex_plugin(),
-        _ => Control::from_env()?.run(),
+fn agents_guide(args: &[String]) -> eyre::Result<()> {
+    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
+        print!("{}", help::AGENTS_HELP);
+        return Ok(());
     }
+    if !args.is_empty() {
+        eyre::bail!("usage: reviewer-control agents");
+    }
+    print!("{}", help::AGENTS);
+    Ok(())
+}
+
+fn pane_action(command: &str) -> Option<PaneAction> {
+    match command {
+        "open" => Some(PaneAction::Open),
+        "close" => Some(PaneAction::Close),
+        "toggle" => Some(PaneAction::Toggle),
+        _ => None,
+    }
+}
+
+fn dispatch_hook(command: &str) -> Option<eyre::Result<()>> {
+    match command {
+        "fork-exec" => Some(Err(agent_fork::run_wrapper(env::args_os().skip(2)).into())),
+        "fork-guard" => std::process::exit(claude_fork::run_guard()),
+        claude_hooks::SUBCOMMAND => {
+            claude_hooks::run_hook();
+            Some(Ok(()))
+        }
+        codex_hooks::SUBCOMMAND => {
+            codex_hooks::run_hook();
+            Some(Ok(()))
+        }
+        _ => None,
+    }
+}
+
+fn dispatch_admin(command: &str, rest: &[String]) -> eyre::Result<()> {
+    if let Some(action) = pane_action(command) {
+        return Control::from_env(action)?.run();
+    }
+    if let Some(result) = dispatch_hook(command) {
+        return result;
+    }
+    match command {
+        "mcp-cleanup" => mcp_cleanup::run(rest),
+        "stats" => stats::Stats::from_args(rest.iter().cloned())?.run(),
+        "explore-page" => explore_page::OpenExplorePage::from_env()?.run(),
+        "explore-page-address" | "explore-page-wait" | "open-url" => {
+            explore_page::run_page_key_command(command, rest.iter().cloned())
+        }
+        "codex-plugin" => codex_plugin(rest),
+        other => Err(eyre::eyre!(
+            "unknown command `{other}`; run `reviewer-control --help`"
+        )),
+    }
+}
+
+fn main() -> eyre::Result<()> {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let Some((command, rest)) = args.split_first() else {
+        print!("{}", help::MAIN);
+        return Ok(());
+    };
+    if matches!(command.as_str(), "-h" | "--help") {
+        print!("{}", help::MAIN);
+        return Ok(());
+    }
+    if command == "help" {
+        return run_help(rest);
+    }
+    dispatch_command(command, rest)
+}
+
+fn run_help(rest: &[String]) -> eyre::Result<()> {
+    match rest {
+        [] => {
+            print!("{}", help::MAIN);
+            Ok(())
+        }
+        [target] => match help::for_command(target) {
+            Some(text) => {
+                print!("{text}");
+                Ok(())
+            }
+            None => Err(eyre::eyre!(
+                "no help page for `{target}`; run `reviewer-control --help`"
+            )),
+        },
+        _ => Err(eyre::eyre!("usage: reviewer-control help [command]")),
+    }
+}
+
+fn dispatch_command(command: &str, rest: &[String]) -> eyre::Result<()> {
+    if command == "agents" {
+        return agents_guide(rest);
+    }
+    if let Some(result) = tools::dispatch(command, rest) {
+        return result;
+    }
+    dispatch_admin(command, rest)
 }

@@ -42,7 +42,7 @@ use review_types::ReviewUnit;
 #[derive(Debug)]
 pub enum Input {
     Command(Command),
-    Submission(Box<review_mcp::Request>),
+    Submission(Box<review_api::Request>),
     PromptFinished {
         event: Box<ui_events::ExploreFinished>,
         attempt: String,

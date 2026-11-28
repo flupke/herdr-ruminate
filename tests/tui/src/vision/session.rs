@@ -26,9 +26,6 @@ pub(crate) const AGENT: &str = "agent";
 // Linux limits a Unix socket's path to 107 bytes.
 const EVENTS_SOCKET: &str = "fake-agent.sock";
 
-// Claude Code names an MCP tool `mcp__<server>__<tool>`.
-const MCP_TOOL_PREFIX: &str = "mcp__herdr_reviewer__";
-
 pub(crate) struct StartOptions {
     pub(crate) repository: RepoType,
     pub(crate) seed: Seed,
@@ -70,7 +67,7 @@ impl Session {
             },
         )
         .map_err(from_eyre)?;
-        for port in [scratch.mcp_port(), scratch.page_port()] {
+        for port in [scratch.api_port(), scratch.page_port()] {
             sandbox.forward(port).map_err(from_eyre)?;
         }
         let events = Events::listen(&sandbox.directory().join(EVENTS_SOCKET))?;
@@ -86,7 +83,7 @@ impl Session {
         let terminals = open_terminals(&vision, &scratch, &reviewer, options.agent_hooks, &events)?;
         // herdr-app opens a new space with a shell in its first tab.
         do_command(&vision, "tab.close", &json!({"id": string(&space["tab"])?}))?;
-        let agent = ScriptedAgent::new(scratch.turns(), scratch.mcp_port());
+        let agent = ScriptedAgent::new(scratch.turns(), scratch.api_port());
         let session = Self {
             space: string(&space["space"])?,
             terminals,
@@ -223,7 +220,7 @@ impl Session {
         self.obey(
             &Role::fork(session),
             &Command::CallTool {
-                name: format!("{MCP_TOOL_PREFIX}{tool}"),
+                name: format!("reviewer-control {}", tool.replace('_', "-")),
             },
         )?;
         Ok((result, self.settle(vision)?))

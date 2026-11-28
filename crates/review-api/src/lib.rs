@@ -1,15 +1,18 @@
-mod bridge;
+mod client;
 mod endpoint;
-mod handler;
 mod instructions;
+mod schema;
 mod server;
+mod wire;
 
 use review_threads::{MessageId, Post, ReviewThread, ThreadId};
 use tokio::sync::oneshot;
 
-pub use bridge::serve_stdio;
-pub use endpoint::Endpoint;
+pub use client::call;
+pub use endpoint::{Endpoint, PORT_ENV};
+pub use schema::{SchemaKind, schema_for};
 pub use server::Server;
+pub use wire::{WireOperation, WireRequest};
 
 #[derive(Debug)]
 pub enum Operation {
@@ -26,7 +29,7 @@ pub enum Operation {
 pub struct Request {
     pub access: String,
     pub operation: Operation,
-    // Codex names its session in `_meta.threadId`; Claude Code names none.
+    // Codex names its session in `CODEX_THREAD_ID`; Claude Code names none.
     pub agent_session: Option<String>,
     response: oneshot::Sender<Result<Response, String>>,
 }

@@ -77,7 +77,10 @@ fn the_agent_at_the_drawing_board_concludes_with_the_changes_and_nothing_else() 
         response.conclusion = None;
         response.next = Some(question(2));
     });
-    assert!(asks.contains("conclude with submit_conclusion"), "{asks}");
+    assert!(
+        asks.contains("conclude with `reviewer-control submit-conclusion`"),
+        "{asks}"
+    );
     let no_changes = refused(&|response| {
         response.conclusion.as_mut().unwrap().to_be_implemented = " ".into();
     });
@@ -135,7 +138,7 @@ fn a_reply_to_the_conclusion_at_the_drawing_board_stays_there() {
     asks.conclusion = None;
     let refused = exploration.clone().apply(asks).unwrap_err().to_string();
     assert!(
-        refused.contains("conclude with submit_conclusion"),
+        refused.contains("conclude with `reviewer-control submit-conclusion`"),
         "{refused}"
     );
     assert!(exploration.apply(changes(&request)).unwrap());

@@ -1,11 +1,11 @@
-use fork_guard::{SUBMITS, command_refusal};
+use fork_guard::command_refusal;
 use serde_json::Value;
 
 // The names Codex 0.162.1 gives these tools in a hook's event.
 const READERS: &[&str] = &["view_image", "get_goal", "clockcurr_time", "clocksleep"];
 
 pub(crate) fn refusal(tool: &str, input: &Value) -> Option<String> {
-    if SUBMITS.contains(&tool) || READERS.contains(&tool) {
+    if READERS.contains(&tool) {
         return None;
     }
     if tool == "Bash" {
@@ -16,7 +16,10 @@ pub(crate) fn refusal(tool: &str, input: &Value) -> Option<String> {
         return command_refusal(command);
     }
     Some(if tool.starts_with("mcp__") {
-        format!("{tool} is not allowed here: only submit_question and submit_conclusion.")
+        format!(
+            "{tool} is not allowed here: submit with `reviewer-control submit-question` or \
+             `reviewer-control submit-conclusion`."
+        )
     } else {
         format!("{tool} is not allowed: this session reads code and writes nothing.")
     })

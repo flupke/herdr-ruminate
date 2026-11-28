@@ -40,7 +40,7 @@ pub(super) struct Setup {
     pub(super) store: ReviewStore,
     pub(super) target: AgentTarget,
     pub(super) agents: Arc<dyn AgentHost>,
-    pub(super) endpoint: Result<review_mcp::Endpoint, String>,
+    pub(super) endpoint: Result<review_api::Endpoint, String>,
     pub(super) theme: Theme,
     pub(super) jev: JevClassifier,
     pub(super) linear: Option<LinearSettings>,
@@ -452,7 +452,7 @@ fn start_comments(
     agents: Arc<dyn AgentHost>,
     hooks: Option<Arc<AgentHooks>>,
     target: AgentTarget,
-    endpoint: Result<review_mcp::Endpoint, String>,
+    endpoint: Result<review_api::Endpoint, String>,
     commands: &Sender<WorkerCommand>,
     events: impl Fn(comments::Event) + Send + 'static,
 ) -> comments::Worker {

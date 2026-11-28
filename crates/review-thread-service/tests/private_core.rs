@@ -76,7 +76,7 @@ fn text_left_in_one_agents_line_holds_its_prompt_but_not_a_wakeup_to_another_age
             .unwrap();
     let port = review_test_support::TestPort::new();
     let endpoint =
-        review_mcp::Endpoint::for_repository(store_folder.path(), Some(port.number())).unwrap();
+        review_api::Endpoint::for_repository(store_folder.path(), Some(port.number())).unwrap();
     let worker = Worker::start(
         store,
         client.clone(),
@@ -102,7 +102,7 @@ fn text_left_in_one_agents_line_holds_its_prompt_but_not_a_wakeup_to_another_age
     }));
 
     while b_statuses.recv().unwrap() != AgentStatus::Working {}
-    assert_eq!(lines_with(folder_b.path(), "get_new_messages").len(), 1);
+    assert_eq!(lines_with(folder_b.path(), "get-new-messages").len(), 1);
     assert_eq!(written(folder_a.path(), "lines"), "");
     person.presses_enter();
     to_a.wait().unwrap();
@@ -111,7 +111,7 @@ fn text_left_in_one_agents_line_holds_its_prompt_but_not_a_wakeup_to_another_age
         "my own\nExplore the change\n"
     );
     assert_eq!(
-        lines_with(folder_b.path(), "get_new_messages").len(),
+        lines_with(folder_b.path(), "get-new-messages").len(),
         1,
         "the wakeup reached B twice"
     );

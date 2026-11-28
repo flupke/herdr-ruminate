@@ -128,24 +128,33 @@ impl ScriptedAgent {
     }
 
     fn call(&self, tool: &str, arguments: &Value) -> Result<Value> {
-        self.post(&json!({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {"name": tool, "arguments": arguments},
-        }))
+        let mut map = arguments.as_object().cloned().unwrap_or_default();
+        let access = map
+            .remove("review")
+            .unwrap_or_else(|| Value::String(String::new()));
+        let body = if tool == "submit_conclusion" {
+            json!({
+                "access": access,
+                "tool": tool,
+                "conclusion": Value::Object(map),
+            })
+        } else {
+            map.insert("access".into(), access);
+            map.insert("tool".into(), Value::String(tool.to_owned()));
+            Value::Object(map)
+        };
+        self.post(&body)
     }
 
     fn post(&self, body: &Value) -> Result<Value> {
         let body = serde_json::to_vec(body)?;
         let mut stream = TcpStream::connect(("127.0.0.1", self.port))
-            .context("the reviewer's MCP endpoint is not listening")?;
+            .context("the reviewer's API endpoint is not listening")?;
         stream.set_read_timeout(Some(Duration::from_secs(30)))?;
         write!(
             stream,
-            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Type: application/json\r\n\
-             Accept: application/json, text/event-stream\r\nContent-Length: {}\r\n\
-             Connection: close\r\n\r\n",
+            "POST /call HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Type: application/json\r\n\
+             Content-Length: {}\r\nConnection: close\r\n\r\n",
             self.port,
             body.len()
         )?;
@@ -154,14 +163,26 @@ impl ScriptedAgent {
         stream.read_to_string(&mut response)?;
         let (head, payload) = response
             .split_once("\r\n\r\n")
-            .context("the MCP endpoint sent no HTTP body")?;
+            .context("the API endpoint sent no HTTP body")?;
         let status = head.lines().next().unwrap_or_default();
         if !status.contains(" 200 ") {
-            bail!("MCP call failed: {status}: {payload}");
+            bail!("API call failed: {status}: {payload}");
         }
         let reply: Value = serde_json::from_str(payload.trim())
-            .with_context(|| format!("unexpected MCP reply: {payload}"))?;
-        Ok(reply.get("result").cloned().unwrap_or(reply))
+            .with_context(|| format!("unexpected API reply: {payload}"))?;
+        if let Some(ok) = reply.get("ok") {
+            Ok(json!({
+                "isError": false,
+                "content": [{"type": "text", "text": ok.to_string()}],
+            }))
+        } else if let Some(error) = reply.get("error").and_then(Value::as_str) {
+            Ok(json!({
+                "isError": true,
+                "content": [{"type": "text", "text": error}],
+            }))
+        } else {
+            Ok(reply)
+        }
     }
 }
 

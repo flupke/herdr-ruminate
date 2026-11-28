@@ -4,8 +4,8 @@ This round has a challenger: a subagent with fresh context that reviews the same
 the implementer, the agent the reviewer's prompts go to. The implementer knows why each line is
 there, which makes its own assumptions invisible to it. The challenger sees only what the
 description, the diffs and the code say, as the reviewer will. Each turn still ends in one
-submit_question or submit_conclusion call, made by the implementer, and its question is one
-both views have shaped.
+`reviewer-control submit-question` or `reviewer-control submit-conclusion` call, made by the
+implementer, and its question is one both views have shaped.
 
 Both agents read this file. The implementer starts the challenger on the first turn by sending it
 the path of the turn's `index.md`, headed "For the challenger": the challenger reads the files it
@@ -62,7 +62,7 @@ corrects only a statement the source contradicts. The rest of the call is the im
 identity, reply, agenda, interpretation and marks. It leaves unmarked the lines the challenger
 objected to.
 
-The implementer also writes the `design` of the first submit_question and the `quiz` of the
+The implementer also writes the `design` of the first `reviewer-control submit-question` and the `quiz` of the
 conclusion, as in a round without a challenger, and sends each to the challenger with its
 outline. The challenger may propose corrections to them like any other proposal; the
 implementer applies those the source confirms.

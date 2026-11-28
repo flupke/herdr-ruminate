@@ -24,7 +24,7 @@ Use it to see the review pane as herdr-app draws it, outside the vision server.
 - `hc run` finds no `env` on the sandbox's `PATH` (herdr-app 0.1.13): give `/usr/bin/env`.
 - The sandbox's `hc keys` sends an upper-case letter as its lower-case key (`H` presses `h`):
   shortcuts on upper-case letters (Past rounds) are out of reach.
-- The reviewers it starts share the checkout's MCP port: all but the first show a toast that
+- The reviewers it starts share the checkout's API port: all but the first show a toast that
   the port is in use.
 
 ## Open and drive the review pane

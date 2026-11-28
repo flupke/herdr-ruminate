@@ -61,7 +61,7 @@ the forks spent.
 On Linux or macOS, install herdr-app, Rust, a C compiler, Make, Git, jq, and Claude Code's
 `claude` command, which `make install` runs. For jj repositories, use jj 0.43.0 or later.
 Codex is optional: without `codex` on your `PATH`, `make install` skips the reviewer's Codex
-plugin and its MCP registration, and says so.
+plugin, and says so.
 
 ```sh
 git clone https://github.com/flupke/herdr-progressive-reviewer.git
@@ -69,7 +69,8 @@ cd herdr-progressive-reviewer
 make install
 ```
 
-Keep the checkout in place, and restart your agent to load the reviewer's tools. The install
+Keep the checkout in place, and restart your agent to load the reviewer's hooks plugin. The install
+links `reviewer-control` into `~/.local/bin`, removes any legacy `herdr_reviewer` MCP entries,
 adds the reviewer's mods to herdr-app, and binds `ctrl-b d`, which opens the review pane, and
 `ctrl-b o`, which opens its Explore page, in `~/.config/herdr-app/keys.json`;
 `make install REVIEW_KEY=<key> REVIEW_PAGE_KEY=<key>` binds others. herdr-app then takes that
