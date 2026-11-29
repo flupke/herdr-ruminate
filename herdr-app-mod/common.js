@@ -56,7 +56,7 @@ export async function reviewerOn(machine) {
   const reviewer = result.stdout.trim();
   if (result.code === 0 && reviewer) return reviewer;
   const where = machine ?? "this computer";
-  const hint = machine ? "Run make install in a checkout there." : "Run make install in a checkout here.";
+  const hint = machine ? "Run make install, which installs there too." : "Run make install in a checkout here.";
   if (result.code === NOT_INSTALLED) fail(hint, `No reviewer on ${where}`);
   else fail(result.stderr.trim() || `exit ${result.code}`, machine ? `Cannot ask ${machine} for its reviewer` : "Cannot find the reviewer on this computer");
   return null;

@@ -68,6 +68,7 @@
               (pkgs.rust-bin.stable."1.90.0".default.override { extensions = [ "rust-analyzer" ]; })
               pkgs.cargo-nextest
               pkgs.cargo-mutants
+              pkgs.cargo-zigbuild
               pkgs.jq
               rustComplexityAnalyzer
               # The e2e tests of the Explore page (tests/explore-page) need Node 22.12 or later.
@@ -96,6 +97,9 @@
           # What the app sandbox runs (herdr-common's `app_sandbox::Programs::pinned`), Linux
           # only, off PATH as Herdr is: `herdr-app` and `hc` there stay the installed ones.
           // pkgs.lib.optionalAttrs isLinux {
+            # zig 0.16 leaves the bundled SQLite's symbols undefined at glibc 2.28; 0.15 links
+            # it (herdr-bowtie's dev shell).
+            CARGO_ZIGBUILD_ZIG_PATH = "${pkgs.zig_0_15}/bin/zig";
             TEST_HERDR_APP_BIN_PATH = "${pinned.herdr-app}/bin/herdr-app";
             TEST_HC_BIN_PATH = "${pinned.hc}/bin/hc";
             # The app sandbox's display: a headless Weston, which starts its Xwayland.

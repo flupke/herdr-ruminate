@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+
+# `hc exec --stdin` takes at most 8 MB.
+CHUNK=7000000
+FILES=(bin/reviewer bin/reviewer-control crates/claude-hooks/.claude-plugin crates/claude-hooks/plugin herdr-app-mod scripts/herdr-app-mod scripts/install-here)
+
+case "${1:-all}" in
+  none) exit 0 ;;
+  all) wanted=() ;;
+  *) wanted=("$@") ;;
+esac
+
+if ! command -v hc >/dev/null 2>&1; then
+  echo "No hc on PATH: installed on this machine only."
+  exit 0
+fi
+command -v jq >/dev/null 2>&1 || { echo "install-machines needs jq" >&2; exit 2; }
+
+keys=()
+for key in REVIEW_KEY REVIEW_PAGE_KEY; do
+  [ -z "${!key:-}" ] || keys+=(--env "$key=${!key}")
+done
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+# Each install's own files on a machine, so that two installs at once do not mix theirs.
+id="$(basename "$tmp")"
+
+# A login shell, for the PATH where the machine's user installed claude, codex and agy. What
+# its profile prints comes before the marker, and is dropped.
+on() {
+  local machine=$1 timeout=$2 script=$3
+  shift 3
+  hc exec --on "$machine" --timeout "$timeout" ${keys[@]+"${keys[@]}"} -- bash -lc "echo @@start; $script" bash "$@" | awk 'started; /^@@start$/ { started = 1 }'
+}
+
+answer() {
+  sed -n "s/^@@$1 //p"
+}
+
+PROBE='
+echo "@@system $(uname -sm)"
+for agent in claude codex agy; do command -v "$agent" >/dev/null 2>&1 && echo "@@agent $agent"; done
+[ -d "${HERDR_APP_HOME:-$HOME/.config/herdr-app}" ] && echo "@@app yes"
+echo "@@data ${XDG_DATA_HOME:-$HOME/.local/share}/herdr-progressive-reviewer"
+true'
+
+REPLACE_ONCE_IT_RUNS='set -eu
+data=$1 sum=$2 id=$3
+part="$data/build.$id.tar.gz"
+new="$data/build.$id.new"
+old="$data/build.$id.old"
+if [ "$(cksum <"$part")" != "$sum" ]; then
+  rm -f "$part"
+  echo "the build arrived damaged"
+  exit 1
+fi
+lock="$data/build.lock"
+find "$lock" -maxdepth 0 -mmin +15 -exec rmdir {} \; 2>/dev/null || true
+tries=0
+until mkdir "$lock" 2>/dev/null; do
+  tries=$((tries + 1))
+  if [ "$tries" -ge 300 ]; then
+    rm -f "$part"
+    echo "another install holds $lock"
+    exit 1
+  fi
+  sleep 1
+done
+trap '\''rm -rf "$new"; rmdir "$lock"'\'' EXIT
+mkdir "$new"
+tar -xzf "$part" -C "$new"
+rm -f "$part"
+if ! "$new/bin/reviewer-control" --help >/dev/null; then
+  rm -rf "$new"
+  echo "this build does not run on $(uname -sm): run make install through scripts/dev-shell, for a portable build"
+  exit 1
+fi
+[ ! -e "$data/build" ] || mv "$data/build" "$old"
+mv "$new" "$data/build"
+rm -rf "$old"
+"$data/build/scripts/install-here"'
+
+send_reviewer() {
+  local machine=$1 data=$2 chunk
+  hc exec --on "$machine" -- sh -c 'mkdir -p "$1" && find "$1" -maxdepth 1 -name "build.*" ! -name build.lock -mmin +60 -exec rm -rf {} +' sh "$data" >/dev/null
+  for chunk in "$tmp"/chunk.*; do
+    hc exec --on "$machine" --timeout 300 --stdin -- sh -c 'cat >>"$1"' sh "$data/build.$id.tar.gz" <"$chunk" >/dev/null
+  done
+  on "$machine" 600 "$REPLACE_ONCE_IT_RUNS" "$data" "$(cksum <"$tmp/build.tar.gz")" "$id"
+}
+
+send_mods() {
+  "$root/bin/reviewer-control" herdr-app-mod script | hc exec --on "$1" --timeout 120 ${keys[@]+"${keys[@]}"} --stdin -- bash
+}
+
+install_on() {
+  local machine=$1 probe system agents app data
+  probe="$(on "$machine" 60 "$PROBE")"
+  system="$(answer system <<<"$probe")"
+  agents="$(answer agent <<<"$probe" | paste -sd, -)"
+  app="$(answer app <<<"$probe")"
+  data="$(answer data <<<"$probe")"
+  if [ -z "$agents" ] && [ -z "$app" ]; then
+    echo "nothing to install: it runs no agent and no herdr-app"
+  elif [ -n "$agents" ] && [ "$system" = "$(uname -sm)" ]; then
+    echo "installing the reviewer, for its agents ($agents)${app:+, with the herdr-app mods}"
+    send_reviewer "$machine" "$data"
+  elif [ -n "$app" ]; then
+    [ -z "$agents" ] || echo "its agents take no reviewer: it runs $system, and this build is for $(uname -sm)"
+    echo "installing the herdr-app mods, for its herdr-app"
+    send_mods "$machine"
+  else
+    echo "skipped: it runs $system, and this build is for $(uname -sm)"
+  fi
+}
+
+listed="$(hc machine ls --json | jq -r '.machines[] | [.name, .state] | @tsv')"
+for machine in ${wanted[@]+"${wanted[@]}"}; do
+  if ! grep -qxF "$machine" <(cut -f1 <<<"$listed"); then
+    echo "No machine $machine in hc machine ls" >&2
+    exit 2
+  fi
+done
+
+tar -C "$root" -czf "$tmp/build.tar.gz" "${FILES[@]}"
+split -b "$CHUNK" "$tmp/build.tar.gz" "$tmp/chunk."
+
+machines=()
+while IFS=$'\t' read -r machine state; do
+  [ -n "$machine" ] || continue
+  if [ "${#wanted[@]}" -gt 0 ] && [[ " ${wanted[*]} " != *" $machine "* ]]; then
+    continue
+  fi
+  machines+=("$machine")
+  if [ "$state" != connected ]; then
+    echo "skipped, it is $state: run make install-machines MACHINES=$machine once it is back" >"$tmp/$machine.log"
+    echo 0 >"$tmp/$machine.status"
+    continue
+  fi
+  # errexit holds in the subshell only outside a condition.
+  (
+    set +e
+    (
+      set -e
+      install_on "$machine"
+    ) </dev/null >"$tmp/$machine.log" 2>&1
+    echo $? >"$tmp/$machine.status"
+  ) &
+done <<<"$listed"
+wait
+
+failed=()
+for machine in ${machines[@]+"${machines[@]}"}; do
+  echo "== $machine"
+  sed "s/^/$machine: /" "$tmp/$machine.log"
+  [ "$(cat "$tmp/$machine.status")" = 0 ] || failed+=("$machine")
+done
+
+if [ "${#failed[@]}" -gt 0 ]; then
+  echo "The install failed on: ${failed[*]}" >&2
+  exit 1
+fi

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+data="${XDG_DATA_HOME:-$HOME/.local/share}/herdr-progressive-reviewer"
+control="$root/bin/reviewer-control"
+mkdir -p "$data" "$HOME/.local/bin"
+ln -sfn "$root/bin/reviewer" "$data/reviewer"
+ln -sfn "$control" "$HOME/.local/bin/reviewer-control"
+"$control" mcp-cleanup
+"$root/scripts/herdr-app-mod" install
+if command -v claude >/dev/null 2>&1; then
+  claude plugin marketplace add "$root/crates/claude-hooks"
+  claude plugin install progressive-reviewer@herdr-progressive-reviewer --config control="$control"
+else
+  echo "No claude on PATH: skipped the reviewer's Claude Code plugin."
+fi
+"$control" codex-plugin install

@@ -35,7 +35,7 @@ async function pageAddress(control, place, machine) {
   const where = machine ? ` on ${machine}` : "";
   const why = result.stderr.trim() || `exit ${result.code}`;
   if (result.code === NO_PAGE) fail("Wait for the review pane to start.", `No Explore page${where}`);
-  else if (why.includes("usage:")) fail("Run make install in a checkout there.", `Update the reviewer${where}`);
+  else if (why.includes("usage:")) fail("Run make install, which installs there too.", `Update the reviewer${where}`);
   else fail(why, `Cannot find the Explore page${where}`);
   return null;
 }

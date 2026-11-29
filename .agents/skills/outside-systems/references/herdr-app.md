@@ -98,3 +98,4 @@ herdr-app is the window; herdr-core (`hc`) is its core, which runs the terminals
 - `terminal.attach` with `observe: true` watches a terminal without typing or resizing, on a framed connection; its credit window is 256 KiB (hc 0.1.21).
 - A new watcher gets a whole paint at the terminal's own size, whatever size it names: CAN and `ESC [!p`, tab stops, then each row ended by CR LF with SGR styles (hc 0.1.21).
 - The paint comes in 16 KiB frames but its last (185 KiB in 12 frames within 1 ms), so a frame shorter than 16 KiB ends it; a print right after the paint, even 6 ms later, is a frame of its own, and a watcher that waits for a gap takes it for paint (hc 0.1.21).
+- `hc exec --stdin` takes at most 8 MB piped in, and refuses more with `invalid_params` (`at most 8 MB piped in`); below that, it passes binary bytes unchanged (hc 0.1.22).

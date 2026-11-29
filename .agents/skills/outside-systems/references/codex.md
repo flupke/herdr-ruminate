@@ -100,3 +100,4 @@ What Codex and its app-server daemon were seen to do, with the version seen on.
 - Codex runs a plugin hook's command as `$SHELL -lc <command>`, with `PLUGIN_ROOT` and `PLUGIN_DATA` set (0.162.1).
 - Under `TMPDIR`, Codex warns that it refuses to create its helper binaries there, and goes on (0.162.1).
 - `codex exec fork <id> <prompt>` runs one process per fork (0.162.1).
+- Codex 0.143.0 fails every command, `plugin marketplace` too, on a `config.toml` with a `[features.<name>]` table, such as the `[features.context_management]` that 0.166.0 reads (`invalid type: map, expected a boolean in features`) (0.143.0).

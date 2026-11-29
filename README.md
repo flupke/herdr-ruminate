@@ -77,11 +77,26 @@ o`, which opens its Explore page, in `~/.config/herdr-app/keys.json`;
 `make install REVIEW_KEY=<key> REVIEW_PAGE_KEY=<key>` binds others. herdr-app then takes that
 file as yours, and stops adding its new default shortcuts to it.
 
-For agents on another machine that your herdr-app reaches (`hc machine ls`), run `make install`
-in a checkout on that machine too, from its own build: the review pane of an agent runs on the
-agent's machine, beside its repository, and shows in your window. On a client computer (such as a
-laptop) that only views agents on other machines and needs no local Rust build, install the
-herdr-app mods straight from any machine where the reviewer is installed:
+The review pane of an agent runs on the agent's machine, beside its repository, and shows in
+your window. So `make install` also installs its build on every other machine that `hc machine ls`
+lists, each with what it needs:
+
+- a machine that runs agents, with `claude`, `codex` or `agy` on its `PATH`, takes the reviewer,
+  its agents' plugins and, with a herdr-app home, the mods, in
+  `~/.local/share/herdr-progressive-reviewer/build`;
+- a machine that runs only herdr-app, such as a laptop that views agents on other machines,
+  takes the mods;
+- a machine with neither takes nothing.
+
+The machines need no checkout and no Rust: with the Nix dev shell (`scripts/dev-shell make
+install`), the build links against glibc 2.28 and runs on any Linux of the same architecture.
+A machine that is not connected is skipped, and says so: `make install-machines
+MACHINES=<machine>` installs on it once it is back. `MACHINES=none` installs on this machine
+only, and `MACHINES="<machine> <machine>"` on those machines only. `make uninstall` uninstalls
+on this machine only.
+
+On a client computer that cannot be reached from where you install, install the herdr-app mods
+straight from any machine where the reviewer is installed:
 
 ```sh
 hc exec --on <machine> -- sh -c '$HOME/.local/bin/reviewer-control herdr-app-mod script' | bash

@@ -1,10 +1,18 @@
-.PHONY: build check check-changed check-with-e2e complexity fmt lint test e2e-tui e2e-explore explore-client-check e2e-explore-deps explore-gallery explore-page explore-script explore-types vision install install-mods mutants uninstall
+.PHONY: build check check-changed check-with-e2e complexity fmt lint test e2e-tui e2e-explore explore-client-check e2e-explore-deps explore-gallery explore-page explore-script explore-types vision install install-machines install-mods mutants uninstall
 
 build:
-	cargo build --release --locked -p reviewer --bins
-	mkdir -p bin
+	set -e; \
+	if [ "$$(uname -s)" = Linux ] && cargo zigbuild --help >/dev/null 2>&1; then \
+		target="$$(uname -m)-unknown-linux-gnu"; \
+		cargo zigbuild --release --locked -p reviewer --bins --target "$$target.2.28"; \
+		out="target/$$target/release"; \
+	else \
+		cargo build --release --locked -p reviewer --bins; \
+		out=target/release; \
+	fi; \
+	mkdir -p bin; \
 	for binary in reviewer reviewer-control; do \
-		cp "target/release/$$binary" "bin/$$binary.new"; \
+		cp "$$out/$$binary" "bin/$$binary.new"; \
 		mv -f "bin/$$binary.new" "bin/$$binary"; \
 	done
 	rm -f bin/reviewer-mcp
@@ -134,8 +142,9 @@ mutants:
 	cargo mutants --workspace --test-workspace=true --test-tool=nextest
 
 # The reviewer's Claude Code plugin (crates/claude-hooks), whose hooks tell run-ahead what the
-# agent does: its marketplace is a directory of this checkout, and its hooks run this checkout's
-# reviewer-control. An agent started before the install runs without them until it restarts.
+# agent does: its marketplace is a directory of the installed folder (this checkout, or the
+# build that another machine took from it), and its hooks run that folder's reviewer-control.
+# An agent started before the install runs without them until it restarts.
 # The reviewer's Codex plugin (crates/codex-hooks) is written in bin/codex-plugin, its hook
 # trusted in the Codex home's config.toml; a Codex session loaded before the install runs
 # without it until Codex's daemon loads it again.
@@ -143,7 +152,7 @@ mutants:
 # REVIEW_KEY names another, and its Explore page on ctrl-b o unless REVIEW_PAGE_KEY does
 # (scripts/herdr-app-mod). The uninstall also unlinks the Herdr plugin that installs before
 # herdr-app linked, when Herdr is there.
-# REVIEWER_LINK points to this checkout's reviewer, so that a window on another computer can open
+# REVIEWER_LINK points to the installed reviewer, so that a window on another computer can open
 # the review pane beside an agent of this machine, and its page (herdr-app-mod/common.js,
 # LINKED_REVIEWER).
 # On a machine without `codex` on PATH, reviewer-control skips Codex's plugin, with a note (the
@@ -156,16 +165,15 @@ CLAUDE_MARKETPLACE = herdr-progressive-reviewer
 CLAUDE_PLUGIN = progressive-reviewer@$(CLAUDE_MARKETPLACE)
 REVIEWER_LINK = $${XDG_DATA_HOME:-$$HOME/.local/share}/herdr-progressive-reviewer/reviewer
 CONTROL_LINK = $$HOME/.local/bin/reviewer-control
+MACHINES ?= all
 
 # Builds and installs without running the checks: run the gate (AGENTS.md, step 5) first.
 install: build
-	link="$(REVIEWER_LINK)"; mkdir -p "$$(dirname "$$link")" && ln -sfn "$(CURDIR)/bin/reviewer" "$$link"
-	control="$(CONTROL_LINK)"; mkdir -p "$$(dirname "$$control")" && ln -sfn "$(CURDIR)/bin/reviewer-control" "$$control"
-	bin/reviewer-control mcp-cleanup
-	claude plugin marketplace add "$(CURDIR)/crates/claude-hooks"
-	claude plugin install $(CLAUDE_PLUGIN) --config control="$(CURDIR)/bin/reviewer-control"
-	bin/reviewer-control codex-plugin install
-	scripts/herdr-app-mod install
+	scripts/install-here
+	scripts/install-machines $(MACHINES)
+
+install-machines: build
+	scripts/install-machines $(MACHINES)
 
 # Installs only the herdr-app mods without building the Rust binaries, for client computers
 # viewing review panes on other machines.
