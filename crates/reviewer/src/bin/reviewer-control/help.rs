@@ -109,9 +109,9 @@ and `Checkpoint`).
 
 Each Explore turn ends in one call to either:
 
-- `reviewer-control submit-question --review <access>` — submit the next question (and `design`
-  on the first turn, `interpretation`/`reviewed`/`reopened` after an answer, `not_relevant`,
-  `glossary`, `topics`, and `challenger_proposals` when a challenger runs).
+- `reviewer-control submit-question --review <access>` — submit the next single-choice question
+  (and `design` on the first turn, `interpretation`/`reviewed`/`reopened` after an answer,
+  `not_relevant`, `glossary`, `topics`, and `challenger_proposals` when a challenger runs).
 - `reviewer-control submit-conclusion --review <access>` — conclude the round with `summary`,
   `to_be_implemented`, `future_work`, `quiz` (or `quiz_empty_reason`), and the final answer's
   interpretation and marks.
@@ -260,14 +260,16 @@ Examples:
 ";
 
 pub(super) const SUBMIT_QUESTION: &str = "\
-Submit the next Explore question. On the first turn, design explains the design of the
-change before that question. After a human answer, reviewed and reopened mark or reopen
-the changed lines it settled. On any turn, not_relevant marks the lines read that hold no
-decision, each with its reason and, for tested_mechanics, the test that covers it. In a
-round with a challenger, challenger_proposals reports what became of each question it
-proposed. Returns shown_as, the question's number on the reviewer's screens, and
-applied: false for an identical retry of an accepted turn. Once it is accepted, end your
-turn: the reviewer's answer comes with a new prompt.
+Submit the next Explore question. Each question takes a single answer from two to five mutually
+exclusive choices (or the automatic None of the above), plus an optional comment; do not bundle
+independent decisions into one question or invite picking multiple options. On the first turn,
+design explains the design of the change before that question. After a human answer, reviewed
+and reopened mark or reopen the changed lines it settled. On any turn, not_relevant marks the
+lines read that hold no decision, each with its reason and, for tested_mechanics, the test that
+covers it. In a round with a challenger, challenger_proposals reports what became of each
+question it proposed. Returns shown_as, the question's number on the reviewer's screens, and
+applied: false for an identical retry of an accepted turn. Once it is accepted, end your turn:
+the reviewer's answer comes with a new prompt.
 
 Usage: reviewer-control submit-question --review <access> [--file <path> | --json <json>] [--port <port>]
        reviewer-control submit-question --schema
@@ -294,7 +296,7 @@ Payload fields (JSON object, deny_unknown_fields; run --schema for exact types):
   glossary              {term: definition} (optional; terms from the repository's glossary only, never code names)
   agenda                [...] (optional)
   topics                [{id, title, entries, prompt?, prerequisites?, rank?}] (required)
-  next                  {id, version, topic, text, rationale, visual, alternatives, evidence, assessments} (required)
+  next                  {id, version, topic, text, rationale, visual, alternatives, evidence, assessments} (required; single-choice question with mutually exclusive alternatives)
   limitations           [string] (required)
   findings              [string] (required)
 
@@ -332,7 +334,7 @@ Payload fields (JSON object, deny_unknown_fields; run --schema for exact types):
   checkpoint  {review_unit, checkpoint} (required): from turn.md
   message     string (required): ID of the round conversation message that made it wrong
   reason      string (required): what changed in the question and why
-  question    {id, version, topic, text, rationale, visual, alternatives, evidence, assessments} (required)
+  question    {id, version, topic, text, rationale, visual, alternatives, evidence, assessments} (required; single-choice question with mutually exclusive alternatives)
   glossary    {term: definition} (optional; terms from the repository's glossary only, never code names)
 
 Output (JSON):

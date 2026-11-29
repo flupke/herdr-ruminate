@@ -62,6 +62,7 @@ pub struct Topic {
     pub rank: u32,
 }
 
+/// One mutually exclusive choice of a single-choice question.
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Alternative {
@@ -76,6 +77,7 @@ pub struct Alternative {
     pub recommendation: Option<String>,
 }
 
+/// One single-choice question about a single decision.
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Question {
@@ -87,8 +89,9 @@ pub struct Question {
     pub version: u32,
     /// ID of an active topic in this round.
     pub topic: String,
-    /// The decision, in one sentence, using the repository's glossary (if any) or plain words
-    /// and universal concepts, with no code names.
+    /// One single decision, in one sentence, using the repository's glossary (if any) or plain
+    /// words and universal concepts, with no code names. Never invite the reviewer to pick more
+    /// than one option.
     pub text: String,
     /// Context section body: short summary paragraph, then optional Markdown explanation.
     /// Write for a reviewer who has not read the code and knows none of its implementation names:
@@ -98,7 +101,9 @@ pub struct Question {
     pub rationale: Option<String>,
     /// Optional simplified/proposed sketch appended to Context; use a fenced Markdown block.
     pub visual: Option<String>,
-    /// Distinct choices; the reviewer adds None of the above automatically.
+    /// Two to five distinct, mutually exclusive choices for a single answer. The reviewer can
+    /// pick only one option (or the automatic None of the above), plus an optional comment, not
+    /// multiple options at once. Do not bundle independent decisions into one question's choices.
     #[schemars(length(min = 2, max = 5))]
     pub alternatives: Vec<Alternative>,
     /// The lines the question is about, most decisive first, each with notes
@@ -210,8 +215,8 @@ pub struct InterviewUpdate {
     #[serde(default)]
     pub agenda: Vec<AgendaChange>,
     pub topics: Vec<Topic>,
-    /// Required for `reviewer-control submit-question`. Use `reviewer-control submit-conclusion`
-    /// to finish the interview.
+    /// Required for `reviewer-control submit-question`. One single-choice question; use
+    /// `reviewer-control submit-conclusion` to finish the interview.
     #[schemars(required)]
     pub next: Option<Question>,
     #[schemars(skip)]

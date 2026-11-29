@@ -13,8 +13,8 @@ pub struct QuestionRevision {
     pub checkpoint: ReviewCheckpoint,
     #[serde(flatten)]
     pub revision: Revision,
-    /// The open question, in full, with its ID, a higher version and its topic: every field
-    /// says what the question asks now.
+    /// The open single-choice question, in full, with its ID, a higher version and its topic:
+    /// every field says what the question asks now.
     pub question: Question,
     /// Optional. New terms from the repository's glossary and changed definitions, as
     /// `reviewer-control submit-question` takes them. Leave empty when none are needed.

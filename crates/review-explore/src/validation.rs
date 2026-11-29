@@ -233,7 +233,7 @@ impl Exploration {
                     && !option.text.trim().is_empty()
                     && ids.insert(&option.id)
                     && texts.insert(option.text.trim().to_lowercase())),
-            "Every question needs two to five distinct choices with unique IDs and text; None of the above is provided by the reviewer"
+            "Every question takes a single answer and needs two to five distinct, mutually exclusive choices with unique IDs and text; None of the above is provided by the reviewer"
         );
         if let Some((choice, mark)) = question
             .alternatives

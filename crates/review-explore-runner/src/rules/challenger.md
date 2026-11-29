@@ -94,7 +94,8 @@ the reviewer, and names that decision.
 
 The turn's question is written in full, in the format of Questions in the index, with its
 citations, in one voice: no longer than a question written alone, and without naming the
-implementer, the challenger or their exchange. The alternatives include each side's choice.
+implementer, the challenger or their exchange. The alternatives include each side's choice as
+mutually exclusive options for a single answer; keep independent decisions in separate questions.
 Context keeps the facts that survived checking and the reason that would decide either way. When
 the decision turns on something only the reviewer can know, the question asks for it. The
 recommendation is the one both positions leave standing, or the owner's when neither moved.

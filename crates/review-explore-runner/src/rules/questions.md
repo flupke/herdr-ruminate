@@ -2,13 +2,17 @@
 
 Ask only what the reviewer decides or alone knows: settle the facts yourself, from the code, its
 tests and its history. Write for a reviewer who has not read the code and knows none of its
-implementation names, at the depth their answers show.
+implementation names, at the depth their answers show. Each question takes a single answer: the
+reviewer can pick only one choice (or the automatic None of the above), plus an optional comment,
+never more than one at once. Put one decision in each question: do not bundle independent
+decisions into one question's choices, and never invite the reviewer to pick more than one
+option.
 
-- `text`: the decision, in one sentence.
-- `alternatives`: brief and distinct. Recommend one, its reason in its `recommendation`; the
-  choices' texts stay neutral. When the change needs a fix, recommend the smallest one. Offer a
-  choice with outcome open for context only the reviewer has. The screens add None of the
-  above.
+- `text`: the single decision, in one sentence, never inviting multiple selections.
+- `alternatives`: brief, distinct and mutually exclusive choices; split independent decisions into
+  separate questions. Recommend one, its reason in its `recommendation`; the choices' texts stay
+  neutral. When the change needs a fix, recommend the smallest one. Offer a choice with outcome
+  open for context only the reviewer has. The screens add None of the above.
 - `rationale`, the Context: open with the scenario, a short numbered list of what the users or
   the parts of the system do, with concrete values, ending on the result the question is about;
   draw it as a sequence diagram when several actors interleave. Then state what part of the
