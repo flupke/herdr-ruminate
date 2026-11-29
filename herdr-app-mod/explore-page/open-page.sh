@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Bash, for its /dev/tcp.
 set -u
-control=$1
-url=$2
-shift 2
+url=$1
+shift
 
 answers() {
   (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
@@ -11,9 +10,7 @@ answers() {
 
 # herdr-app's exec waits for the script's streams to close. macOS has no setsid.
 start_forward() {
-  local detach=()
-  command -v setsid >/dev/null && detach=(setsid)
-  "${detach[@]}" bash -c '
+  local script='
     record=$1 app=$2
     shift 2
     echo $$ >"$record.new" && mv -f "$record.new" "$record"
@@ -21,7 +18,12 @@ start_forward() {
     ssh=$!
     while kill -0 "$ssh" 2>/dev/null && kill -0 "$app" 2>/dev/null; do sleep 1; done
     kill "$ssh" 2>/dev/null
-    [ "$(cat "$record" 2>/dev/null)" = "$$" ] && rm -f "$record"' bash "$@" </dev/null >/dev/null 2>&1 &
+    [ "$(cat "$record" 2>/dev/null)" = "$$" ] && rm -f "$record"'
+  if command -v setsid >/dev/null; then
+    setsid bash -c "$script" bash "$@" </dev/null >/dev/null 2>&1 &
+  else
+    bash -c "$script" bash "$@" </dev/null >/dev/null 2>&1 &
+  fi
 }
 
 forward() {
@@ -67,9 +69,24 @@ forward() {
 
 # A browser may stay in the foreground: one still running after 3 s has opened the page.
 open_url() {
+  local -a cmd=()
+  if [ -n "${BROWSER:-}" ]; then
+    read -r -a cmd <<<"$BROWSER"
+  fi
+  if [ -z "${cmd[0]:-}" ]; then
+    if [ "$(uname -s)" = Darwin ]; then
+      cmd=(open)
+    else
+      cmd=(xdg-open)
+    fi
+  fi
+  if ! command -v "${cmd[0]}" >/dev/null 2>&1; then
+    printf '%s did not start: not found\n' "${cmd[0]##*/}" >&2
+    return 127
+  fi
   local log browser tries status
   log=$(mktemp)
-  "$control" open-url "$url" </dev/null >/dev/null 2>"$log" &
+  "${cmd[@]}" "$url" </dev/null >/dev/null 2>"$log" &
   browser=$!
   tries=0
   while kill -0 "$browser" 2>/dev/null; do
@@ -82,7 +99,13 @@ open_url() {
   done
   wait "$browser"
   status=$?
-  [ "$status" -ne 0 ] && sed 's/^Error: //' "$log" >&2
+  if [ "$status" -ne 0 ]; then
+    if [ -s "$log" ]; then
+      cat "$log" >&2
+    else
+      printf '%s failed (exit %d)\n' "${cmd[0]##*/}" "$status" >&2
+    fi
+  fi
   rm -f "$log"
   return "$status"
 }

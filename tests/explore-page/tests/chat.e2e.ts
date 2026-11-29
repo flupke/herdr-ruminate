@@ -132,6 +132,7 @@ test('a wide reply widens the chat beside the page; the width the reviewer sets 
   const chat = screen.getByRole('complementary', CHAT);
   await chat.getByRole('textbox', 'Message to the agent').fill('Who calls flush?');
   await chat.getByRole('button', 'Send').tap();
+  await expect(chat.getByRole('status')).toContainText('The agent is answering');
   await explore.agentRepliesWide();
   await expect(chat.getByRole('table')).toBeVisible();
 

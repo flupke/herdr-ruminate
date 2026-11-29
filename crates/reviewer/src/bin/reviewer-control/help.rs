@@ -21,6 +21,7 @@ Pane & page
 
 Setup
   codex-plugin <install|uninstall>           manage the reviewer's Codex hooks plugin
+  herdr-app-mod script                       print a self-contained herdr-app mod installer
   mcp-cleanup [codex|claude|antigravity]     remove legacy herdr_reviewer MCP registrations
 
 Options: --port <port> (or HERDR_REVIEWER_PORT), -h --help
@@ -394,6 +395,17 @@ Example:
   EOF
 ";
 
+pub(super) const HERDR_APP_MOD: &str = "\
+Print a self-contained bash script that installs the reviewer's herdr-app mods on a client
+computer without a local checkout or Rust build. Pipe it to `bash` to install, or to
+`bash -s uninstall` to remove the mods and their keybindings.
+
+Usage: reviewer-control herdr-app-mod script
+
+Example:
+  hc exec --on <machine> -- sh -c '$HOME/.local/bin/reviewer-control herdr-app-mod script' | bash
+";
+
 pub(super) const MCP_CLEANUP: &str = "\
 Remove legacy herdr_reviewer MCP server registrations from Codex, Claude Code, and
 Antigravity user configurations when present. Leaves missing files and other servers alone.
@@ -411,6 +423,7 @@ const COMMAND_HELP: &[(&str, &str)] = &[
     ("submit-question", SUBMIT_QUESTION),
     ("revise-question", REVISE_QUESTION),
     ("submit-conclusion", SUBMIT_CONCLUSION),
+    ("herdr-app-mod", HERDR_APP_MOD),
     ("mcp-cleanup", MCP_CLEANUP),
 ];
 

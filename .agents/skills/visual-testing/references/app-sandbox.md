@@ -91,6 +91,6 @@ namespaces). So run the machine on the host:
 3. An ssh config there (`ProxyCommand socat - UNIX-CONNECT:<socket>`, its own key and
    `UserKnownHostsFile`) reaches it from the sandbox: `hc <name> machine add --via 'ssh -F
    <config> <host>' --name rs --install`.
-4. The sandbox's herdr-app has `BROWSER=true`. Run `herdr-app-mod/explore-page/open-page.sh`
+4. The sandbox's herdr-app has `BROWSER=true`. Run `herdr-app-mod/explore-page/open-page.sh <url>`
    with `env -u BROWSER` (`app-sandbox run`) to see the address its `xdg-open` stand-in logs in
    the sandbox's `/tmp/opened.log`.

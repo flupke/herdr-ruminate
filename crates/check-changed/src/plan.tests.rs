@@ -173,6 +173,30 @@ fn a_manifest_or_an_unmapped_file_runs_every_check() {
 }
 
 #[test]
+fn herdr_app_mod_files_belong_to_reviewer_while_other_scripts_reach_nothing() {
+    let mut workspace = workspace();
+    workspace.members.insert("reviewer".into());
+    workspace
+        .built
+        .get_mut(&Suite::Pane)
+        .expect("pane suite")
+        .insert("reviewer".into());
+
+    for path in ["herdr-app-mod/launcher/main.js", "scripts/herdr-app-mod"] {
+        assert_eq!(
+            workspace.plan(&changes(&[path])).checks,
+            [
+                Check::Lint,
+                Check::UnitTests(set(&["reviewer"])),
+                Check::EndToEnd(Suite::Pane),
+            ],
+            "{path}"
+        );
+    }
+    assert_eq!(workspace.plan(&changes(&["scripts/dev-shell"])).checks, []);
+}
+
+#[test]
 fn the_map_check_names_the_tracked_files_no_table_maps() {
     let tracked = [
         "crates/ui/src/lib.rs".to_owned(),

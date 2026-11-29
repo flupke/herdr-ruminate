@@ -3,7 +3,7 @@
 import { View, div } from "gpui-kit";
 import { closeOverlay, exec, notify, panes, props, terminals } from "herdr";
 
-export const REVIEWER = "@REVIEWER@";
+export const REVIEWER = null;
 
 export const FOCUSED_TERMINAL = "--focused-terminal";
 
@@ -55,8 +55,10 @@ export async function reviewerOn(machine) {
   const result = await run("sh", ["-c", LINKED_REVIEWER], { machine });
   const reviewer = result.stdout.trim();
   if (result.code === 0 && reviewer) return reviewer;
-  if (result.code === NOT_INSTALLED) fail("Run make install in a checkout there.", `No reviewer on ${machine}`);
-  else fail(result.stderr.trim() || `exit ${result.code}`, `Cannot ask ${machine} for its reviewer`);
+  const where = machine ?? "this computer";
+  const hint = machine ? "Run make install in a checkout there." : "Run make install in a checkout here.";
+  if (result.code === NOT_INSTALLED) fail(hint, `No reviewer on ${where}`);
+  else fail(result.stderr.trim() || `exit ${result.code}`, machine ? `Cannot ask ${machine} for its reviewer` : "Cannot find the reviewer on this computer");
   return null;
 }
 

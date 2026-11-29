@@ -20,17 +20,16 @@ async function toggle(close) {
   const wide = terminal && terminal.cols >= WIDE * terminal.rows;
   // herdr-app runs a split on the machine of the terminal it splits, whatever its space's.
   const machine = machineOf(at.terminal);
+  const reviewer = (!machine && REVIEWER) || (await reviewerOn(machine));
+  close();
+  if (!reviewer) return;
   if (!machine) {
-    close();
     return runCommand("terminal.open", {
-      argv: [REVIEWER, FOCUSED_TERMINAL, at.terminal, HERDR_APP_HOME, appHome()],
+      argv: [reviewer, FOCUSED_TERMINAL, at.terminal, HERDR_APP_HOME, appHome()],
       folder: at.cwd ?? terminal?.cwd,
       place: wide ? "right" : "down",
     });
   }
-  const reviewer = await reviewerOn(machine);
-  close();
-  if (!reviewer) return;
   runCommand("pane.split", {
     pane: at.pane,
     direction: wide ? "right" : "down",

@@ -12,6 +12,8 @@ use reviewer::control::{PaneAction, PaneActions};
 mod explore_page;
 #[path = "reviewer-control/help.rs"]
 mod help;
+#[path = "reviewer-control/herdr_app_mod.rs"]
+mod herdr_app_mod;
 #[path = "reviewer-control/mcp_cleanup.rs"]
 mod mcp_cleanup;
 #[path = "reviewer-control/stats.rs"]
@@ -122,6 +124,7 @@ fn dispatch_admin(command: &str, rest: &[String]) -> eyre::Result<()> {
             explore_page::run_page_key_command(command, rest.iter().cloned())
         }
         "codex-plugin" => codex_plugin(rest),
+        "herdr-app-mod" => herdr_app_mod::run(rest),
         other => Err(eyre::eyre!(
             "unknown command `{other}`; run `reviewer-control --help`"
         )),

@@ -1,4 +1,4 @@
-.PHONY: build check check-changed check-with-e2e complexity fmt lint test e2e-tui e2e-explore explore-client-check e2e-explore-deps explore-gallery explore-page explore-script explore-types vision install mutants uninstall
+.PHONY: build check check-changed check-with-e2e complexity fmt lint test e2e-tui e2e-explore explore-client-check e2e-explore-deps explore-gallery explore-page explore-script explore-types vision install install-mods mutants uninstall
 
 build:
 	cargo build --release --locked -p reviewer --bins
@@ -163,6 +163,11 @@ install: build
 	claude plugin marketplace add "$(CURDIR)/crates/claude-hooks"
 	claude plugin install $(CLAUDE_PLUGIN) --config control="$(CURDIR)/bin/reviewer-control"
 	bin/reviewer-control codex-plugin install
+	scripts/herdr-app-mod install
+
+# Installs only the herdr-app mods without building the Rust binaries, for client computers
+# viewing review panes on other machines.
+install-mods:
 	scripts/herdr-app-mod install
 
 uninstall:

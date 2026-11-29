@@ -14,13 +14,13 @@ async function openPage() {
   if (!review) return fail("Open one with its key first.", "No review pane in this tab");
   const machine = machineOf(review.address);
   const place = [review.labels["herdr.space"], review.labels["herdr.tab"]];
-  const reviewer = machine ? await reviewerOn(machine) : REVIEWER;
+  const reviewer = machine ? await reviewerOn(machine) : REVIEWER ?? review.argv[0];
   if (!reviewer) return;
   const url = await pageAddress(controlOf(reviewer), place, machine);
   if (!url) return;
   const forward = machine ? await sshForward(machine, url, controlOf(reviewer)) : [];
   if (!forward) return;
-  const result = await run("bash", [OPEN_PAGE, controlOf(REVIEWER), url, ...forward], { timeout: OPEN_TIMEOUT_MS });
+  const result = await run("bash", [OPEN_PAGE, url, ...forward], { timeout: OPEN_TIMEOUT_MS });
   if (result.code !== 0) fail(result.stderr.trim() || `exit ${result.code}`, "Cannot open the Explore page");
 }
 

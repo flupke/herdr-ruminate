@@ -68,6 +68,13 @@ A run after a partial install is safe: what is already registered says so.
 The install writes no `bin/codex-plugin`. One that an earlier install with Codex wrote stays
 until `make uninstall`.
 
+## Client-only mods (no local Rust build)
+
+`make install-mods` (or `scripts/herdr-app-mod install` without `bin/reviewer`) and
+`reviewer-control herdr-app-mod script | bash` install only the two herdr-app mods with
+`REVIEWER = null` so a client computer can open review panes and Explore pages on other machines
+without a local Rust build. Test them in a scratch `HERDR_APP_HOME`, never the user's home.
+
 ## Uninstall
 
 `make uninstall` also runs `herdr plugin unlink` when `herdr` is on `PATH`, which may reach the

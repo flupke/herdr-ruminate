@@ -69,6 +69,11 @@ const SUITES: &[(&str, Suite)] = &[
     ("tests/explore-page/", Suite::Page),
 ];
 
+const PACKAGE_FILES: &[(&str, &str)] = &[
+    ("herdr-app-mod/", "reviewer"),
+    ("scripts/herdr-app-mod", "reviewer"),
+];
+
 const NOTHING: &[&str] = &[
     "docs/",
     ".agents/",
@@ -79,7 +84,6 @@ const NOTHING: &[&str] = &[
     ".envrc",
     ".mcp.json",
     "herdr-plugin.toml",
-    "herdr-app-mod/",
 ];
 
 #[derive(Debug, Default)]
@@ -156,6 +160,12 @@ impl Workspace {
             .max_by_key(|(directory, _)| directory.len());
         if let Some((_, name)) = package {
             return Owner::Package(name.clone());
+        }
+        if let Some((_, name)) = PACKAGE_FILES
+            .iter()
+            .find(|(rule, _)| matches_rule(path, rule))
+        {
+            return Owner::Package((*name).to_owned());
         }
         if NOTHING.iter().any(|rule| matches_rule(path, rule)) {
             return Owner::Nothing;

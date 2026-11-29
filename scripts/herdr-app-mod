@@ -19,13 +19,28 @@ edit_keys() {
   mv -f "$new" "$target"
 }
 
+encode_reviewer_path() {
+  local path="$1" escaped
+  if command -v jq >/dev/null 2>&1; then
+    jq -rn --arg path "$path" '$path | tojson'
+  else
+    escaped="${path//\\/\\\\}"
+    escaped="${escaped//\"/\\\"}"
+    printf '"%s"' "$escaped"
+  fi
+}
+
 install_mod() {
   local folder="$root/herdr-app-mod/$1" mod="$home/mods/$2" key=$3 what=$4 action="mod.open:$2" file reviewer bound
   mkdir -p "$mod"
-  reviewer="$(jq -rn --arg path "$root/bin/reviewer" '$path | tojson' | sed 's/[\\|&]/\\&/g')"
   # herdr-app reloads a mod as soon as one of its files is saved, and a mod imports nothing
   # from outside its folder.
-  sed "s|\"@REVIEWER@\"|$reviewer|" "$root/herdr-app-mod/common.js" >"$mod/.common.js.new"
+  if [ -x "$root/bin/reviewer" ]; then
+    reviewer="$(encode_reviewer_path "$root/bin/reviewer" | sed 's/[\\|&]/\\&/g')"
+    sed "s|export const REVIEWER = null;|export const REVIEWER = $reviewer;|" "$root/herdr-app-mod/common.js" >"$mod/.common.js.new"
+  else
+    cp -p "$root/herdr-app-mod/common.js" "$mod/.common.js.new"
+  fi
   mv -f "$mod/.common.js.new" "$mod/common.js"
   for file in "$folder"/*; do
     [ "$(basename "$file")" = main.js ] && continue
@@ -36,6 +51,10 @@ install_mod() {
   mv -f "$mod/.main.js.new" "$mod/main.js"
   if [ ! -f "$keys" ]; then
     echo "No $keys: bind a key to \"$action\" in its \"global\" section $what."
+    return
+  fi
+  if ! command -v jq >/dev/null 2>&1; then
+    echo "No jq: bind \"$key\" to \"$action\" in $keys's \"global\" section $what."
     return
   fi
   bound="$(jq -r --arg key "$key" '.global[$key] // empty' "$keys")"
@@ -49,7 +68,14 @@ install_mod() {
 uninstall_mod() {
   local action="mod.open:$1"
   rm -rf "${home:?}/mods/$1"
-  if [ -f "$keys" ] && jq -e --arg action "$action" '[.global[]?] | index($action)' "$keys" >/dev/null; then
+  if [ ! -f "$keys" ]; then
+    return
+  fi
+  if ! command -v jq >/dev/null 2>&1; then
+    echo "No jq: remove \"$action\" from $keys manually."
+    return
+  fi
+  if jq -e --arg action "$action" '[.global[]?] | index($action)' "$keys" >/dev/null; then
     edit_keys '.global |= with_entries(select(.value != $action))' "" "$action"
   fi
 }

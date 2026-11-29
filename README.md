@@ -78,7 +78,18 @@ file as yours, and stops adding its new default shortcuts to it.
 
 For agents on another machine that your herdr-app reaches (`hc machine ls`), run `make install`
 in a checkout on that machine too, from its own build: the review pane of an agent runs on the
-agent's machine, beside its repository, and shows in your window. There, it does not follow
+agent's machine, beside its repository, and shows in your window. On a client computer (such as a
+laptop) that only views agents on other machines and needs no local Rust build, install the
+herdr-app mods straight from any machine where the reviewer is installed:
+
+```sh
+hc exec --on <machine> -- sh -c '$HOME/.local/bin/reviewer-control herdr-app-mod script' | bash
+```
+
+(or `make install-mods` / `scripts/herdr-app-mod install` in a checkout without building). To
+remove those client-only mods later, pipe the same command to `bash -s uninstall`.
+
+On another machine, the review pane does not follow
 your window's focus: it stays on the agent it opened beside, unless a herdr-app runs on that
 machine too, whose focus it then follows. The pane itself opens the Explore page only in a
 browser of that machine: press `ctrl-b o` in its tab to open the page in your browser, through
