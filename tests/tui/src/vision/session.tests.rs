@@ -70,7 +70,7 @@ impl Fixture {
             .reply(
                 &mut self.vision,
                 kickoff["turn"].as_u64().unwrap(),
-                "submit_question",
+                "submit-question",
                 question["arguments"].clone(),
             )
             .unwrap();
@@ -278,7 +278,7 @@ fn the_fake_agent_answers_a_review_comment_in_the_threads_tab() {
     assert_eq!(wakeup["kind"], "comments", "{wakeup}");
     let turn = wakeup["turn"].as_u64().unwrap();
     let (fetched, _) = session
-        .reply(vision, turn, "get_new_messages", serde_json::json!({}))
+        .reply(vision, turn, "get-new-messages", serde_json::json!({}))
         .unwrap();
     let thread = &tool_json(&fetched)["threads"][0];
     let (replied, _) = session
@@ -318,7 +318,7 @@ fn the_fake_agent_revises_the_open_question_in_the_pane() {
         .reply(
             &mut fixture.vision,
             1,
-            "revise_question",
+            "revise-question",
             serde_json::json!({"revision": {
                 "message": "message-1", "reason": "You said only positive input reaches them.",
                 "question": revised,
@@ -383,7 +383,7 @@ fn fork_submit_plays_a_fork_and_a_bare_answer_continues_as_it() {
         .fork_submit(
             &mut fixture.vision,
             &keep,
-            "submit_conclusion",
+            "submit-conclusion",
             conclusion["arguments"].clone(),
         )
         .unwrap();
@@ -456,7 +456,7 @@ fn ask_again(fixture: &mut Fixture) -> Screen {
         .reply(
             &mut fixture.vision,
             wakeup["turn"].as_u64().unwrap(),
-            "submit_question",
+            "submit-question",
             arguments,
         )
         .unwrap();
@@ -672,7 +672,7 @@ fn submit_conclusion(fixture: &mut Fixture, session: &str) {
         .fork_submit(
             &mut fixture.vision,
             session,
-            "submit_conclusion",
+            "submit-conclusion",
             conclusion["arguments"].clone(),
         )
         .unwrap();

@@ -149,7 +149,9 @@ mutants:
 # On a machine without `codex` on PATH, reviewer-control skips Codex's plugin, with a note (the
 # `install-check` skill).
 # CONTROL_LINK puts `reviewer-control` on PATH (~/.local/bin) so agents call it directly without
-# any MCP server registration, and `mcp-cleanup` removes legacy `herdr_reviewer` MCP entries.
+# any MCP server registration, and `mcp-cleanup` removes legacy `herdr_reviewer` MCP entries and
+# grants Antigravity reviewer-control's commands where it granted the old MCP tools; uninstall's
+# `mcp-cleanup --uninstall` removes both kinds of grants.
 CLAUDE_MARKETPLACE = herdr-progressive-reviewer
 CLAUDE_PLUGIN = progressive-reviewer@$(CLAUDE_MARKETPLACE)
 REVIEWER_LINK = $${XDG_DATA_HOME:-$$HOME/.local/share}/herdr-progressive-reviewer/reviewer
@@ -178,4 +180,4 @@ uninstall:
 	claude plugin uninstall $(CLAUDE_PLUGIN)
 	claude plugin marketplace remove $(CLAUDE_MARKETPLACE)
 	bin/reviewer-control codex-plugin uninstall
-	bin/reviewer-control mcp-cleanup
+	bin/reviewer-control mcp-cleanup --uninstall

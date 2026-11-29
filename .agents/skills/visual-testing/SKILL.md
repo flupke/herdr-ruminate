@@ -105,7 +105,7 @@ returns the wakeup. `reply` with `conclusion.json` shows "To be implemented".
 
 A review comment answered by the agent: `key` `tab`, `j` to a changed line, then `a`. `type`
 the comment, then `ctrl+enter` posts it. `turn` returns its `comments` wakeup. `reply` with
-`get_new_messages` and `{}` returns the threads. Then `reply` with `reply`, the fetched
+`get-new-messages` and `{}` returns the threads. Then `reply` with `reply`, the fetched
 `thread_id` and `in_reply_to`, a new `message_id` and the `text`. `key` `t` shows the answer in
 the Threads tab. `reply` fills in the access value from the latest turn: when that is an
 Explore turn, pass the `comments` turn's `access` as `review`.

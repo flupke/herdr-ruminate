@@ -70,3 +70,15 @@ fn a_replaced_or_exited_agent_invalidates_the_grant() {
         Some("The selected agent has exited".into())
     );
 }
+
+#[test]
+fn only_an_antigravity_agent_is_told_to_leave_its_sandbox() {
+    let port = InMemoryAgents::default();
+    port.set_process_group(&pane(), 42);
+    let mut antigravity = agent(None);
+    antigravity.agent = Some("antigravity".into());
+    let prompt = |agent| Access::new("review".into(), agent, &port).unwrap().prompt();
+
+    assert!(prompt(antigravity).contains("BypassSandbox"));
+    assert!(!prompt(agent(None)).contains("BypassSandbox"));
+}

@@ -5,6 +5,8 @@ use review_types::ReviewUnit;
 
 use crate::agent_identity::{AgentIdentity, IdentityError, IdentityRules, Verdict};
 
+const ANTIGRAVITY: &str = "antigravity";
+
 #[derive(Clone)]
 pub(super) struct Access {
     pub(super) token: String,
@@ -63,11 +65,16 @@ impl Access {
     }
 
     pub(super) fn prompt(&self) -> String {
+        let sandbox = if self.agent.agent.as_deref() == Some(ANTIGRAVITY) {
+            "Run reviewer-control from the repository's folder with BypassSandbox: true: the \
+             terminal sandbox hides the command and the reviewer's localhost port. "
+        } else {
+            ""
+        };
         format!(
             "Review comments for you in review {}: run `reviewer-control get-new-messages \
-             --review {}` and follow the instructions it returns. Run `reviewer-control agents` \
-             for the tool guide. If the reviewer is closed or the command is unavailable, say so \
-             and stop.\n",
+             --review {}` and follow the instructions it returns. {sandbox}If the reviewer is \
+             closed or the command is unavailable, say so and stop.\n",
             self.review_unit.as_str(),
             self.token,
         )

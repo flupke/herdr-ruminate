@@ -1,9 +1,11 @@
 use review_threads::ReviewThread;
 
 const THREADS: &str = "Address each thread's feedback, then answer it with \
-`reviewer-control reply`, copying its in_reply_to. One reply may address several comments of a \
-thread. A comment stays pending until a reply succeeds: when a reply call fails, retry it with \
-the same --message-id, text and --in-reply-to. The reviewer reads a reply later, without having \
+`reviewer-control reply --review <access> --thread-id <thread_id> --in-reply-to <in_reply_to> \
+--message-id <fresh UUID> --text '<reply>'`, with this call's access value and the thread's \
+thread_id and in_reply_to; pass multi-line Markdown with `--stdin <<'EOF'` instead of --text. \
+One reply may address several comments of a thread. A comment stays pending until a reply \
+succeeds: when a reply call fails, retry it with the same --message-id, text and --in-reply-to. The reviewer reads a reply later, without having \
 seen your tool calls, the files you opened or the code's internal names: open with what you did \
 or found, and describe each change with the repository's glossary (if any) or plain words and \
 universal concepts so that the reply makes sense without reading the code, putting a code name \

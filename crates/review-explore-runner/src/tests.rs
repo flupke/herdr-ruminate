@@ -581,7 +581,7 @@ fn the_index_names_every_other_file_once_and_sends_the_turns_data_and_steps_firs
 }
 
 #[test]
-fn the_prompt_names_the_round_its_index_and_the_tools_that_end_the_turn_with_their_server() {
+fn the_prompt_names_the_round_its_index_and_the_commands_that_end_the_turn() {
     let comparison = comparison();
     let mut exploration = Exploration::new(Arc::new(comparison.clone()));
     let request = exploration.request(None, None).unwrap();
@@ -594,7 +594,6 @@ fn the_prompt_names_the_round_its_index_and_the_tools_that_end_the_turn_with_the
     for part in [
         "reviewer-control submit-question",
         "reviewer-control submit-conclusion",
-        "reviewer-control agents",
     ] {
         assert!(prompt.contains(part), "{prompt}");
     }

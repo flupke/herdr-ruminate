@@ -625,7 +625,6 @@ fn a_wakeup_names_the_review_and_its_access_and_leaves_the_comments_to_get_new_m
         prompt.contains("reviewer-control get-new-messages"),
         "{prompt}"
     );
-    assert!(prompt.contains("reviewer-control agents"), "{prompt}");
     assert!(
         !prompt.contains("Rename this"),
         "the comment comes from get-new-messages: {prompt}"

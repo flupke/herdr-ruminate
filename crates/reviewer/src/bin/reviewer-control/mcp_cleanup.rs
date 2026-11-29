@@ -11,6 +11,18 @@ use super::help;
 
 const LEGACY_SERVER: &str = "herdr_reviewer";
 
+// herdr-bowtie's agy judge takes a user rule only when it names a subcommand.
+const GRANTED_COMMANDS: [&str; 8] = [
+    "get-new-messages",
+    "list-threads",
+    "get-thread",
+    "reply",
+    "submit-question",
+    "submit-conclusion",
+    "revise-question",
+    "agents",
+];
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Client {
     Codex,
@@ -18,17 +30,67 @@ enum Client {
     Antigravity,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Cleanup {
+    CodexMcpServer,
+    JsonMcpServer,
+    AntigravityGrants(Grants),
+}
+
+/// What becomes of Antigravity's grants of the reviewer's tools: an install grants
+/// reviewer-control's commands in place of the old MCP tools, an uninstall grants none.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Grants {
+    Install,
+    Uninstall,
+}
+
+impl Cleanup {
+    fn report(self) -> String {
+        match self {
+            Self::CodexMcpServer | Self::JsonMcpServer => {
+                format!("removed legacy {LEGACY_SERVER} MCP registration")
+            }
+            Self::AntigravityGrants(Grants::Install) => format!(
+                "replaced the legacy {LEGACY_SERVER} MCP tool grants with grants of \
+                 reviewer-control's commands"
+            ),
+            Self::AntigravityGrants(Grants::Uninstall) => {
+                "removed the grants of the reviewer's tools".to_owned()
+            }
+        }
+    }
+}
+
 impl Client {
     const ALL: [Self; 3] = [Self::Codex, Self::Claude, Self::Antigravity];
 
-    fn path(self) -> Result<PathBuf, String> {
-        match self {
-            Self::Codex => Ok(env_or_home("CODEX_HOME", ".codex")?.join("config.toml")),
-            Self::Claude => Ok(env_or_home("CLAUDE_CONFIG_DIR", "")?.join(".claude.json")),
-            Self::Antigravity => std::env::var_os("HOME")
-                .map(|home| PathBuf::from(home).join(".gemini/config/mcp_config.json"))
-                .ok_or_else(|| "HOME must be set".to_owned()),
-        }
+    fn cleanups(self, grants: Grants) -> Result<Vec<(PathBuf, Cleanup)>, String> {
+        Ok(match self {
+            Self::Codex => vec![(
+                env_or_home("CODEX_HOME", ".codex")?.join("config.toml"),
+                Cleanup::CodexMcpServer,
+            )],
+            Self::Claude => vec![(
+                env_or_home("CLAUDE_CONFIG_DIR", "")?.join(".claude.json"),
+                Cleanup::JsonMcpServer,
+            )],
+            Self::Antigravity => {
+                let home = std::env::var_os("HOME")
+                    .map(PathBuf::from)
+                    .ok_or_else(|| "HOME must be set".to_owned())?;
+                vec![
+                    (
+                        home.join(".gemini/config/mcp_config.json"),
+                        Cleanup::JsonMcpServer,
+                    ),
+                    (
+                        home.join(".gemini/antigravity-cli/settings.json"),
+                        Cleanup::AntigravityGrants(grants),
+                    ),
+                ]
+            }
+        })
     }
 }
 
@@ -50,34 +112,46 @@ pub(super) fn run(args: &[String]) -> eyre::Result<()> {
         print!("{}", help::MCP_CLEANUP);
         return Ok(());
     }
-    let clients = match args {
-        [] => Client::ALL.to_vec(),
-        [client] => vec![client.parse::<Client>().map_err(eyre::Report::msg)?],
-        _ => {
-            return Err(eyre::eyre!(
-                "usage: reviewer-control mcp-cleanup [codex|claude|antigravity]"
-            ));
-        }
-    };
+    let (grants, clients) = parse(args)?;
     let mut failed = false;
     for client in clients {
-        let path = client.path().map_err(eyre::Report::msg)?;
-        match remove_from(client, &path) {
-            Ok(true) => eprintln!(
-                "{}: removed legacy {LEGACY_SERVER} MCP registration",
-                path.display()
-            ),
-            Ok(false) => {}
-            Err(error) => {
-                failed = true;
-                eprintln!("MCP cleanup for {}: {error}", path.display());
-            }
+        for (path, cleanup) in client.cleanups(grants).map_err(eyre::Report::msg)? {
+            failed |= !clean_and_report(cleanup, &path);
         }
     }
     if failed {
         eyre::bail!("Some legacy MCP registrations could not be removed; see the errors above");
     }
     Ok(())
+}
+
+fn parse(args: &[String]) -> eyre::Result<(Grants, Vec<Client>)> {
+    let (grants, args) = match args {
+        [first, rest @ ..] if first == "--uninstall" => (Grants::Uninstall, rest),
+        _ => (Grants::Install, args),
+    };
+    let clients = match args {
+        [] => Client::ALL.to_vec(),
+        [client] => vec![client.parse::<Client>().map_err(eyre::Report::msg)?],
+        _ => {
+            return Err(eyre::eyre!(
+                "usage: reviewer-control mcp-cleanup [--uninstall] [codex|claude|antigravity]"
+            ));
+        }
+    };
+    Ok((grants, clients))
+}
+
+fn clean_and_report(cleanup: Cleanup, path: &Path) -> bool {
+    match clean(cleanup, path) {
+        Ok(true) => eprintln!("{}: {}", path.display(), cleanup.report()),
+        Ok(false) => {}
+        Err(error) => {
+            eprintln!("MCP cleanup for {}: {error}", path.display());
+            return false;
+        }
+    }
+    true
 }
 
 fn env_or_home(variable: &str, default: &str) -> Result<PathBuf, String> {
@@ -87,7 +161,7 @@ fn env_or_home(variable: &str, default: &str) -> Result<PathBuf, String> {
         .ok_or_else(|| format!("{variable} or HOME must be set"))
 }
 
-fn remove_from(client: Client, path: &Path) -> Result<bool, String> {
+fn clean(cleanup: Cleanup, path: &Path) -> Result<bool, String> {
     let Some(parent) = path.parent() else {
         return Ok(false);
     };
@@ -99,9 +173,10 @@ fn remove_from(client: Client, path: &Path) -> Result<bool, String> {
     let Some((original, permissions)) = read_if_exists(path)? else {
         return Ok(false);
     };
-    let updated = match client {
-        Client::Codex => remove_from_codex(&original)?,
-        Client::Claude | Client::Antigravity => remove_from_json(&original)?,
+    let updated = match cleanup {
+        Cleanup::CodexMcpServer => remove_from_codex(&original)?,
+        Cleanup::JsonMcpServer => remove_from_json(&original)?,
+        Cleanup::AntigravityGrants(grants) => replace_antigravity_grants(&original, grants)?,
     };
     let Some(updated) = updated else {
         return Ok(false);
@@ -141,19 +216,71 @@ fn remove_from_codex(original: &str) -> Result<Option<String>, String> {
 }
 
 fn remove_from_json(original: &str) -> Result<Option<String>, String> {
+    edit_json(original, |document| {
+        document
+            .as_object_mut()
+            .and_then(|root| root.get_mut("mcpServers"))
+            .and_then(Value::as_object_mut)
+            .is_some_and(|servers| servers.remove(LEGACY_SERVER).is_some())
+    })
+}
+
+fn replace_antigravity_grants(original: &str, grants: Grants) -> Result<Option<String>, String> {
+    edit_json(original, |document| {
+        let Some(allow) = document
+            .pointer_mut("/permissions/allow")
+            .and_then(Value::as_array_mut)
+        else {
+            return false;
+        };
+        let before = allow.len();
+        allow.retain(|rule| {
+            !rule.as_str().is_some_and(|rule| {
+                is_legacy_grant(rule) || grants == Grants::Uninstall && is_cli_grant(rule)
+            })
+        });
+        if allow.len() == before {
+            return false;
+        }
+        if grants == Grants::Uninstall {
+            return true;
+        }
+        for command in GRANTED_COMMANDS {
+            let grant = cli_grant(command);
+            if !allow.iter().any(|rule| rule.as_str() == Some(&grant)) {
+                allow.push(Value::String(grant));
+            }
+        }
+        true
+    })
+}
+
+fn cli_grant(command: &str) -> String {
+    format!("command(reviewer-control {command})")
+}
+
+fn is_cli_grant(rule: &str) -> bool {
+    GRANTED_COMMANDS
+        .iter()
+        .any(|command| rule == cli_grant(command))
+}
+
+fn is_legacy_grant(rule: &str) -> bool {
+    rule.strip_prefix("mcp(")
+        .and_then(|rest| rest.strip_prefix(LEGACY_SERVER))
+        .is_some_and(|rest| rest == ")" || rest.starts_with('/'))
+}
+
+fn edit_json(
+    original: &str,
+    edit: impl FnOnce(&mut Value) -> bool,
+) -> Result<Option<String>, String> {
     if original.trim().is_empty() {
         return Ok(None);
     }
     let mut document: Value = serde_json::from_str(original)
         .map_err(|_| "Invalid JSON; configuration was left unchanged")?;
-    let Some(servers) = document
-        .as_object_mut()
-        .and_then(|root| root.get_mut("mcpServers"))
-        .and_then(Value::as_object_mut)
-    else {
-        return Ok(None);
-    };
-    if servers.remove(LEGACY_SERVER).is_none() {
+    if !edit(&mut document) {
         return Ok(None);
     }
     Ok(Some(format!(

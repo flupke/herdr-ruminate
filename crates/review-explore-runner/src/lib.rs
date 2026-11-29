@@ -74,8 +74,7 @@ impl TurnInstructions {
             .unwrap_or_default();
         format!(
             "Explore round {}: read {} and follow it. The turn ends in one \
-             `reviewer-control submit-question` or `reviewer-control submit-conclusion` call \
-             (run `reviewer-control agents` for the tool guide).\n{model}",
+             `reviewer-control submit-question` or `reviewer-control submit-conclusion` call.\n{model}",
             self.instance,
             directory.join(INDEX).display(),
         )

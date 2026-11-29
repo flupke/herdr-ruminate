@@ -70,9 +70,10 @@ make install
 ```
 
 Keep the checkout in place, and restart your agent to load the reviewer's hooks plugin. The install
-links `reviewer-control` into `~/.local/bin`, removes any legacy `herdr_reviewer` MCP entries,
-adds the reviewer's mods to herdr-app, and binds `ctrl-b d`, which opens the review pane, and
-`ctrl-b o`, which opens its Explore page, in `~/.config/herdr-app/keys.json`;
+links `reviewer-control` into `~/.local/bin`, removes any legacy `herdr_reviewer` MCP entries
+(Antigravity's grants of the old tools become grants of `reviewer-control`'s commands), adds
+the reviewer's mods to herdr-app, and binds `ctrl-b d`, which opens the review pane, and `ctrl-b
+o`, which opens its Explore page, in `~/.config/herdr-app/keys.json`;
 `make install REVIEW_KEY=<key> REVIEW_PAGE_KEY=<key>` binds others. herdr-app then takes that
 file as yours, and stops adding its new default shortcuts to it.
 

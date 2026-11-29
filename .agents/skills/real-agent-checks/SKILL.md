@@ -79,7 +79,8 @@ scripts/dev-shell cargo build -p reviewer --bin reviewer-control
 scripts/dev-shell cargo nextest run -p reviewer --test antigravity_under_hc --run-ignored only
 ```
 
-It passed with Antigravity CLI 1.5.18 and herdr-core 0.1.20.
+It passed with Antigravity CLI 1.5.18 and herdr-core 0.1.20, and with Antigravity CLI 1.5.20 and
+herdr-core 0.1.22, where each `BypassSandbox` command waits for agy's own review of it.
 
 ## Run-ahead with real Claude Code under herdr-app
 

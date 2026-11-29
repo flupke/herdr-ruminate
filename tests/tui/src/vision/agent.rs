@@ -100,7 +100,7 @@ impl ScriptedAgent {
             "turn {turn} is stale; latest is {}",
             number(latest)
         );
-        let source = if tool == "revise_question" {
+        let source = if tool == "revise-question" {
             turns
                 .iter()
                 .rev()
@@ -128,19 +128,20 @@ impl ScriptedAgent {
     }
 
     fn call(&self, tool: &str, arguments: &Value) -> Result<Value> {
+        let wire_tag = tool.replace('-', "_");
         let mut map = arguments.as_object().cloned().unwrap_or_default();
         let access = map
             .remove("review")
             .unwrap_or_else(|| Value::String(String::new()));
-        let body = if tool == "submit_conclusion" {
+        let body = if tool == "submit-conclusion" {
             json!({
                 "access": access,
-                "tool": tool,
+                "tool": wire_tag,
                 "conclusion": Value::Object(map),
             })
         } else {
             map.insert("access".into(), access);
-            map.insert("tool".into(), Value::String(tool.to_owned()));
+            map.insert("tool".into(), Value::String(wire_tag));
             Value::Object(map)
         };
         self.post(&body)
@@ -247,18 +248,18 @@ impl Identity {
             .entry("review")
             .or_insert_with(|| self.access.clone());
         let fields = match tool {
-            "submit_question" => object
+            "submit-question" => object
                 .entry("update")
                 .or_insert_with(|| json!({}))
                 .as_object_mut()
-                .context("submit_question needs an update object")?,
-            "submit_conclusion" => object,
-            "revise_question" => {
+                .context("submit-question needs an update object")?,
+            "submit-conclusion" => object,
+            "revise-question" => {
                 let revision = object
                     .entry("revision")
                     .or_insert_with(|| json!({}))
                     .as_object_mut()
-                    .context("revise_question needs a revision object")?;
+                    .context("revise-question needs a revision object")?;
                 revision
                     .entry("instance")
                     .or_insert_with(|| self.round.clone());

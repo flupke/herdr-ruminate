@@ -45,12 +45,12 @@ def access_of(prompt):
 
 def cli_command(tool, arguments):
     access = shlex.quote(arguments["review"])
-    if tool == "list_threads":
+    if tool == "list-threads":
         return f"reviewer-control list-threads --review {access}"
-    if tool == "submit_question":
+    if tool == "submit-question":
         body = shlex.quote(json.dumps(arguments["update"]))
         return f"reviewer-control submit-question --review {access} --json {body}"
-    if tool == "submit_conclusion":
+    if tool == "submit-conclusion":
         body = shlex.quote(json.dumps({k: v for k, v in arguments.items() if k != "review"}))
         return f"reviewer-control submit-conclusion --review {access} --json {body}"
     raise ValueError(f"unsupported provider tool: {tool}")
@@ -125,7 +125,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
             cmd = cli_command(reply["tool"], {**reply["arguments"], "review": access})
             item = shell_call(tools, cmd, call_id)
         elif "call the reviewer" in prompt and not answered:
-            cmd = cli_command("list_threads", {"review": "codex-daemon-probe"})
+            cmd = cli_command("list-threads", {"review": "codex-daemon-probe"})
             item = shell_call(tools, cmd, call_id)
         else:
             item = {"id": f"message_{call_id}", "type": "message", "role": "assistant", "phase": "final_answer",

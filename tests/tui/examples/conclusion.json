@@ -1,6 +1,6 @@
 {
   "turn": 2,
-  "tool": "submit_conclusion",
+  "tool": "submit-conclusion",
   "arguments": {
     "interpretation": {
       "status": "accepted",

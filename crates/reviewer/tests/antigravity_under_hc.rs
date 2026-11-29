@@ -20,7 +20,8 @@ use review_thread_service::{Command as ThreadServiceCommand, Event, Worker};
 use review_threads::{Author, Post, ThreadCommand};
 
 const PACE: Duration = Duration::from_millis(150);
-const TURN_TIMEOUT: Duration = Duration::from_secs(60);
+// agy 1.5.20 reviews each BypassSandbox command before it runs it, a model call of its own.
+const TURN_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[test]
 #[ignore = "the contract check under herdr-core: real Antigravity CLI turns on the owner's Google AI Pro login; see the real-agent-checks skill"]

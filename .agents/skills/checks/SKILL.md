@@ -117,6 +117,9 @@ lacks what the user's computer has (seen 2026-11-15):
 - `make e2e-tui`'s `a_prompt_typed_to_the_agent_moves_its_conversation_past_the_forks` waits
   30 s for a turn and fails when the suite runs in parallel there, on main too. It passes alone,
   and with `-j 1`, most of the time (on key-drum it also failed alone, once in three runs).
+- `make test`'s `codex_hooks` test sometimes waits 30 s for Codex's "Where should the new
+  conversation run?" after `/new` and fails, on main too; it passes on a second run (Codex
+  0.166.0, seen 2026-11-29).
 - Other agents' work loads the machine (a load average over 20 on 16 CPUs): `make e2e-tui`'s
   vision sessions may then fail at their start with `herdr-app ls failed ... the window did not
   answer`. Run them again with `-j 1`.

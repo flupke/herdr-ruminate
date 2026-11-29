@@ -87,7 +87,7 @@ struct TurnInput {
 
 /// A tool of the reviewer's API endpoint that the fake agent calls.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "kebab-case")]
 enum AgentTool {
     SubmitQuestion,
     SubmitConclusion,
@@ -101,13 +101,13 @@ enum AgentTool {
 impl AgentTool {
     fn name(self) -> &'static str {
         match self {
-            Self::SubmitQuestion => "submit_question",
-            Self::SubmitConclusion => "submit_conclusion",
-            Self::ReviseQuestion => "revise_question",
+            Self::SubmitQuestion => "submit-question",
+            Self::SubmitConclusion => "submit-conclusion",
+            Self::ReviseQuestion => "revise-question",
             Self::Reply => "reply",
-            Self::GetThread => "get_thread",
-            Self::ListThreads => "list_threads",
-            Self::GetNewMessages => "get_new_messages",
+            Self::GetThread => "get-thread",
+            Self::ListThreads => "list-threads",
+            Self::GetNewMessages => "get-new-messages",
         }
     }
 }
@@ -121,8 +121,8 @@ struct ReplyInput {
     tool: AgentTool,
     /// The tool's arguments, as the reviewer's API tool takes them (examples in
     /// tests/tui/examples). The turn's access value (`review`), and its `instance`, `request` and
-    /// `checkpoint` (inside `update` for `submit_question`) are filled in unless given;
-    /// `revise_question`, answering a comments turn, takes the access value, round and
+    /// `checkpoint` (inside `update` for `submit-question`) are filled in unless given;
+    /// `revise-question`, answering a comments turn, takes the access value, round and
     /// checkpoint of the latest Explore turn, inside `revision`; an
     /// `interpretation` without an `answer` is about the answer the turn brought. Arguments with
     /// their own `review` are sent as they are, to check how the reviewer rejects them.
@@ -142,7 +142,7 @@ struct ForksInput {
 
 /// A tool of the reviewer's API endpoint that a fork submits its turn with.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "kebab-case")]
 enum ForkTool {
     SubmitQuestion,
     SubmitConclusion,
@@ -151,8 +151,8 @@ enum ForkTool {
 impl ForkTool {
     fn name(self) -> &'static str {
         match self {
-            Self::SubmitQuestion => "submit_question",
-            Self::SubmitConclusion => "submit_conclusion",
+            Self::SubmitQuestion => "submit-question",
+            Self::SubmitConclusion => "submit-conclusion",
         }
     }
 }
@@ -430,7 +430,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Answer the latest turn as the fake agent: call one of the reviewer's API tools on its real endpoint (submit_question or submit_conclusion for Explore; get_new_messages, then reply, for a comments turn). Returns the tool's result as `reply`, and the reviewer's screen once it has shown it. A turn that is not the latest is an error, so a script never answers a prompt the reviewer replaced; the reviewer's own validation errors come back in `reply`."
+        description = "Answer the latest turn as the fake agent: call one of the reviewer's API tools on its real endpoint (submit-question or submit-conclusion for Explore; get-new-messages, then reply, for a comments turn). Returns the tool's result as `reply`, and the reviewer's screen once it has shown it. A turn that is not the latest is an error, so a script never answers a prompt the reviewer replaced; the reviewer's own validation errors come back in `reply`."
     )]
     async fn reply(
         &self,
@@ -466,7 +466,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Submit a fork's turn as that fork: call submit_question or submit_conclusion on the reviewer's real endpoint with the fork's own access, then make the fork's output show the call and its result, as Claude Code's would. The reviewer keeps that turn, shown to nobody, until a bare answer with the fork's choice uses it. Returns the tool's result as `reply`, and the reviewer's screen once it has shown it; the reviewer's own validation errors come back in `reply`, and the fork is then not told."
+        description = "Submit a fork's turn as that fork: call submit-question or submit-conclusion on the reviewer's real endpoint with the fork's own access, then make the fork's output show the call and its result, as Claude Code's would. The reviewer keeps that turn, shown to nobody, until a bare answer with the fork's choice uses it. Returns the tool's result as `reply`, and the reviewer's screen once it has shown it; the reviewer's own validation errors come back in `reply`, and the fork is then not told."
     )]
     async fn fork_submit(
         &self,

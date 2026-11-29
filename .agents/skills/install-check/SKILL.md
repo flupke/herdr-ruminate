@@ -63,6 +63,9 @@ A run after a partial install is safe: what is already registered says so.
 - no `herdr_reviewer` MCP registration in `.claude.json`, `.codex/config.toml`, or
   `.gemini/config/mcp_config.json` (any pre-existing `herdr_reviewer` entry is removed without
   creating missing files);
+- in `.gemini/antigravity-cli/settings.json`, when it granted the old `herdr_reviewer` MCP tools
+  (`mcp(herdr_reviewer/...)`), one grant per agent command of `reviewer-control` in their place,
+  such as `command(reviewer-control reply)`;
 - no `.codex`.
 
 The install writes no `bin/codex-plugin`. One that an earlier install with Codex wrote stays
@@ -81,6 +84,9 @@ without a local Rust build. Test them in a scratch `HERDR_APP_HOME`, never the u
 user's Herdr. In the scratch home, run its steps one by one, such as
 `bin/reviewer-control codex-plugin uninstall`, or drop `herdr` from `PATH` too. Without
 `codex`, `codex-plugin uninstall` removes `bin/codex-plugin` and leaves Codex's home as it is.
+`bin/reviewer-control mcp-cleanup --uninstall` removes from
+`.gemini/antigravity-cli/settings.json` both the old `mcp(herdr_reviewer/...)` grants and the
+`command(reviewer-control ...)` grants, and adds none.
 
 ## A port conflict
 

@@ -1,7 +1,7 @@
 import type { Register } from 'claude-code'
 
 const ROUND_TURN =
-  /^Explore round \S+: read .+ and follow it\. The turn ends in one `reviewer-control submit-question` or `reviewer-control submit-conclusion` call \(run `reviewer-control agents` for the tool guide\)\.$/
+  /^Explore round \S+: read .+ and follow it\. The turn ends in one `reviewer-control submit-question` or `reviewer-control submit-conclusion` call\.$/
 const IMPLEMENT =
   "The reviewer clicked Implement on the Explore conclusion. Implement the edited task list below in this conversation, following the repository instructions and validating the changes. This action authorizes code edits and tests for these tasks. Summary and future-work items are not additional implementation scope. Do not submit another review question or mark files reviewed as part of this action. Close with a short report for a reader who did not watch you work, has not seen your tool calls and has not read the code: first what changed for each task, then how you checked it and what is left, in plain full sentences using the repository's glossary (if any) or plain words and universal concepts, with no term you made up during the work and a code name only where the reader must find the code."
 const POST_REVIEW =

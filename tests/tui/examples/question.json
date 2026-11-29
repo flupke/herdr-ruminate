@@ -1,6 +1,6 @@
 {
   "turn": 1,
-  "tool": "submit_question",
+  "tool": "submit-question",
   "arguments": {
     "update": {
       "interpretation": null,

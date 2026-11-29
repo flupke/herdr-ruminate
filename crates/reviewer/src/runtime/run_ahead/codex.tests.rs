@@ -128,7 +128,7 @@ impl CodexRunAhead {
         });
         self.provider.reply(
             &prompt.access,
-            "submit_question",
+            "submit-question",
             &serde_json::json!({"update": update}),
         );
         loop {
@@ -166,7 +166,7 @@ impl CodexRunAhead {
             let question = fork_question(&self.run.flow, &prompt.prompt);
             self.provider.reply(
                 &prompt.access,
-                "submit_question",
+                "submit-question",
                 &serde_json::json!({"update": question}),
             );
         }

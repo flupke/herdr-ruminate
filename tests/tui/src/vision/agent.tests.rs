@@ -59,7 +59,7 @@ fn a_reply_must_answer_the_latest_turn() {
     let (_directory, agent) = agent(&[sent(1, "kickoff"), sent(2, "wakeup")]);
 
     let error = agent
-        .reply(1, "submit_question", json!({}))
+        .reply(1, "submit-question", json!({}))
         .unwrap_err()
         .to_string();
 
@@ -73,7 +73,7 @@ fn undelivered_and_implement_turns_take_no_reply() {
     failed["error"] = "the pane is gone".into();
     let (_directory, undelivered) = agent(&[failed]);
     let error = undelivered
-        .reply(1, "submit_question", json!({}))
+        .reply(1, "submit-question", json!({}))
         .unwrap_err()
         .to_string();
     assert!(error.contains("was not delivered"), "{error}");
@@ -81,7 +81,7 @@ fn undelivered_and_implement_turns_take_no_reply() {
     let implement = json!({"turn": 1, "kind": "implement", "delivered": true, "text": "tasks"});
     let (_directory, implementing) = agent(&[implement]);
     let error = implementing
-        .reply(1, "submit_conclusion", json!({}))
+        .reply(1, "submit-conclusion", json!({}))
         .unwrap_err()
         .to_string();
     assert_eq!(error, "turn 1 is an implement prompt; it takes no reply");
@@ -93,7 +93,7 @@ fn a_turn_fills_the_identity_the_arguments_leave_out() {
     let checkpoint = json!({"review_unit": "unit", "checkpoint": "commit"});
 
     let mut question = json!({"update": {"request": "chosen"}});
-    identity.fill("submit_question", &mut question).unwrap();
+    identity.fill("submit-question", &mut question).unwrap();
     assert_eq!(
         question,
         json!({"review": "access-2", "update": {
@@ -102,7 +102,7 @@ fn a_turn_fills_the_identity_the_arguments_leave_out() {
     );
 
     let mut conclusion = json!({"summary": "Done"});
-    identity.fill("submit_conclusion", &mut conclusion).unwrap();
+    identity.fill("submit-conclusion", &mut conclusion).unwrap();
     assert_eq!(
         conclusion,
         json!({
@@ -117,7 +117,7 @@ fn a_revision_takes_the_round_and_checkpoint_of_the_turn() {
     let identity = Identity::of(&sent(2, "wakeup")).unwrap();
 
     let mut revision = json!({"revision": {"message": "m", "reason": "r", "question": {}}});
-    identity.fill("revise_question", &mut revision).unwrap();
+    identity.fill("revise-question", &mut revision).unwrap();
 
     assert_eq!(
         revision,
@@ -135,14 +135,14 @@ fn an_interpretation_is_about_the_turns_answer_unless_it_names_one() {
     let identity = Identity::of(&turn).unwrap();
 
     let mut conclusion = json!({"interpretation": {"status": "accepted"}});
-    identity.fill("submit_conclusion", &mut conclusion).unwrap();
+    identity.fill("submit-conclusion", &mut conclusion).unwrap();
     assert_eq!(conclusion["interpretation"]["answer"], "answer-1");
 
     let mut question = json!({"update": {"interpretation": {"answer": "chosen"}}});
-    identity.fill("submit_question", &mut question).unwrap();
+    identity.fill("submit-question", &mut question).unwrap();
     assert_eq!(question["update"]["interpretation"]["answer"], "chosen");
 
     let mut none = json!({"interpretation": null});
-    identity.fill("submit_conclusion", &mut none).unwrap();
+    identity.fill("submit-conclusion", &mut none).unwrap();
     assert_eq!(none["interpretation"], Value::Null);
 }

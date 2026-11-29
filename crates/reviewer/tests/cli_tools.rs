@@ -262,3 +262,82 @@ fn cli_subcommands_round_trip_through_the_api_server_and_forward_codex_session()
     .collect();
     assert_eq!(*recorded.lock().unwrap(), expected);
 }
+
+#[test]
+fn the_reply_command_line_that_get_new_messages_gives_posts_the_reply() {
+    let mut book = review_threads::ReviewThreads::new("change".into());
+    let anchor = review_source::DiffRangeAnchor {
+        source_checkpoint: "initial".into(),
+        old_path: None,
+        new_path: Some("lib.rs".into()),
+        old_lines: None,
+        new_lines: Some(0..1),
+        target_kind: review_source::AnchorKind::Lines,
+        source_hunk_count: 1,
+        old_content: None,
+        new_content: Some(b"original\n".to_vec()),
+        diff_hash: "hash".into(),
+    };
+    book.post(review_threads::Post::start(
+        anchor,
+        "+original".into(),
+        "Rename this".into(),
+    ))
+    .unwrap();
+    let pending = book.threads()[0].clone();
+    let dir = tempfile::tempdir().unwrap();
+    let reviewer = TestPort::new();
+    let endpoint = Endpoint::for_repository(dir.path(), Some(reviewer.number())).unwrap();
+    let replies = Arc::new(Mutex::new(Vec::new()));
+    let log = Arc::clone(&replies);
+    let _server = Server::start(endpoint, move |request| {
+        let response = match &request.operation {
+            Operation::GetNewMessages => Response::NewMessages(vec![pending.clone()]),
+            Operation::Reply(post) => {
+                log.lock().unwrap().push((
+                    request.access.clone(),
+                    post.thread_id().as_str().to_owned(),
+                    post.message().text.clone(),
+                ));
+                Response::Posted(post.message().id.clone())
+            }
+            other => panic!("unexpected {other:?}"),
+        };
+        request.respond(Ok(response));
+        Ok(())
+    })
+    .unwrap();
+    let port = reviewer.number().to_string();
+
+    let fetched = run_control_json(
+        &["get-new-messages", "--review", "tok", "--port", &port],
+        None,
+        &[],
+    );
+    let instructions = fetched["instructions"].as_str().unwrap();
+    let thread = &fetched["threads"][0];
+    let usage = instructions
+        .split("`reviewer-control reply ")
+        .nth(1)
+        .and_then(|rest| rest.split('`').next())
+        .unwrap_or_else(|| panic!("no reply command line in {instructions}"));
+    let line = usage
+        .replace("<access>", "tok")
+        .replace("<thread_id>", thread["thread_id"].as_str().unwrap())
+        .replace("<in_reply_to>", thread["in_reply_to"].as_str().unwrap())
+        .replace("<fresh UUID>", &uuid::Uuid::new_v4().to_string())
+        .replace("'<reply>'", "Renamed");
+    let mut args = vec!["reply"];
+    args.extend(line.split_whitespace());
+    args.extend(["--port", &port]);
+    run_control_json(&args, None, &[]);
+
+    assert_eq!(
+        *replies.lock().unwrap(),
+        [(
+            "tok".to_owned(),
+            thread["thread_id"].as_str().unwrap().to_owned(),
+            "Renamed".to_owned()
+        )]
+    );
+}
