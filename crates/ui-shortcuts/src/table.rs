@@ -630,27 +630,18 @@ pub(crate) const SHORTCUTS: &[ShortcutDefinition] = &[
         ],
     },
     ShortcutDefinition {
-        description: Some("Explore: start a round and open its page / with Challenger"),
-        bindings: &[
-            ShortcutBinding::one(Key::Char('s'), explore_start(ExploreStartShortcut::Start)),
-            ShortcutBinding::one(
-                Key::Char('S'),
-                explore_start(ExploreStartShortcut::StartWithChallenger),
-            ),
-        ],
+        description: Some("Explore: start a round and open its page"),
+        bindings: &[ShortcutBinding::one(
+            Key::Char('s'),
+            explore_start(ExploreStartShortcut::Start),
+        )],
     },
     ShortcutDefinition {
-        description: Some("Explore: start a round in the pane only / with Challenger"),
-        bindings: &[
-            ShortcutBinding::one(
-                Key::Char('p'),
-                explore_start(ExploreStartShortcut::StartInPane),
-            ),
-            ShortcutBinding::one(
-                Key::Char('P'),
-                explore_start(ExploreStartShortcut::StartInPaneWithChallenger),
-            ),
-        ],
+        description: Some("Explore: start a round in the pane only"),
+        bindings: &[ShortcutBinding::one(
+            Key::Char('p'),
+            explore_start(ExploreStartShortcut::StartInPane),
+        )],
     },
     ShortcutDefinition {
         description: Some("Explore: turn over whose change the next round reviews"),

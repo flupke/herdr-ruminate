@@ -1,5 +1,4 @@
 use herdr_client::protocol::Agent;
-use review_explore_model::ExploreModels;
 use review_thread_service::PinnedAgent;
 
 use crate::ExploreSession;
@@ -22,11 +21,6 @@ impl ExploreSession {
         let agent = PinnedAgent::for_selected_prompt(selected);
         self.state.agent = Some(agent.clone());
         Ok(agent)
-    }
-
-    pub(crate) fn round_models(&self) -> Option<ExploreModels> {
-        let agent = self.state.agent.as_ref()?.known_agent()?;
-        ExploreModels::of_agent(&*self.agents, &agent)
     }
 
     pub(crate) fn retry_agent(&mut self) -> eyre::Result<Agent> {

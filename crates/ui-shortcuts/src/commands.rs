@@ -146,9 +146,7 @@ pub enum ExploreTurnShortcut {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ExploreStartShortcut {
     Start,
-    StartWithChallenger,
     StartInPane,
-    StartInPaneWithChallenger,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

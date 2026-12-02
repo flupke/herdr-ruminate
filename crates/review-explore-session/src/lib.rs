@@ -2,6 +2,7 @@ mod agent;
 mod cancel;
 mod diagram;
 mod dispatch;
+mod fresh_agent;
 mod held_access;
 mod implementation;
 mod mark_tally;
@@ -23,15 +24,17 @@ mod unreviewed;
 mod unreviewed_diffs;
 mod words;
 
+pub use fresh_agent::FreshAgentInput;
 pub use past::{PastRoundsRefresh, SavedRoundsReader};
 pub use run_ahead::{RunAheadInput, TALK_QUIET};
 
 use std::sync::Arc;
 use vision_turns::TurnLog;
 
+use ::fresh_agent::{FreshAgents, HerdrBowtie, Waits as FreshAgentWaits};
 use component_core::ApplicationEventSender;
 use herdr_client::protocol::{AgentPort, AgentTarget};
-use review_explore::{Command, Comparison, Exploration, ExploreRound, TurnRequest, ViewSave};
+use review_explore::{Command, Comparison, ExploreRound, TurnRequest, ViewSave};
 use review_explore_page::{CommandRefusal, CommandReply, RoundPublisher};
 use review_repository::repository::Repository;
 use review_state::ReviewTracker;
@@ -53,6 +56,7 @@ pub enum Input {
         reply: review_explore_page::CommandReply,
     },
     RunAhead(RunAheadInput),
+    FreshAgent(FreshAgentInput),
     RoundMessage(review_thread_service::RoundMessage),
 }
 
@@ -83,6 +87,8 @@ pub struct Collaborators {
     pub forks: Arc<dyn review_run_ahead::ForkHost>,
     pub talk_quiet: std::time::Duration,
     pub hooks: Option<Arc<agent_hooks::AgentHooks>>,
+    pub herdr_bowtie: HerdrBowtie,
+    pub fresh_agent_waits: FreshAgentWaits,
     pub references: Option<change_references_finder::ReferencesFinder>,
 }
 
@@ -98,6 +104,7 @@ pub struct ExploreSession {
     turns: Option<TurnLog>,
     page: RoundPublisher,
     hooks: Option<Arc<agent_hooks::AgentHooks>>,
+    fresh_agents: FreshAgents,
     citations: page::PageCitations,
     earlier_citations: page::PageCitations,
     marks: review_explore_tally::ChangeMarks,
@@ -126,6 +133,8 @@ struct State {
     pending: Option<(String, String)>,
     dismissed: Option<String>,
     start: Start,
+    awaited_agent: Option<fresh_agent::AwaitedAgent>,
+    kept_conversation: Option<String>,
     agent: Option<PinnedAgent>,
     prompt: Option<PromptCancellation>,
     implementation: Option<implementation::SendingImplementation>,
@@ -133,9 +142,18 @@ struct State {
 
 #[derive(Debug)]
 enum Start {
-    Idle { offer: String },
-    Starting { start: String, started_at_ms: u64 },
-    Failed { failure: String, offer: String },
+    Idle {
+        offer: String,
+    },
+    Starting {
+        start: String,
+        started_at_ms: u64,
+        step: Option<String>,
+    },
+    Failed {
+        failure: String,
+        offer: String,
+    },
 }
 
 impl Default for Start {
@@ -166,6 +184,7 @@ impl Start {
             *self = Self::Starting {
                 start: offer.to_owned(),
                 started_at_ms: review_explore::now_ms(),
+                step: None,
             };
         }
     }
@@ -239,8 +258,17 @@ impl ExploreSession {
             forks,
             talk_quiet,
             hooks,
+            herdr_bowtie,
+            fresh_agent_waits,
             references,
         } = collaborators;
+        let fresh_agents = FreshAgents {
+            agents: Arc::clone(&agents),
+            hooks: hooks.clone(),
+            prompts: prompts.clone(),
+            herdr_bowtie,
+            waits: fresh_agent_waits,
+        };
         Self {
             repository,
             tracker,
@@ -264,6 +292,7 @@ impl ExploreSession {
             start_block: None,
             run_ahead: run_ahead::RunAheadState::new(forks, talk_quiet),
             hooks,
+            fresh_agents,
             state: State::default(),
         }
     }
@@ -276,6 +305,11 @@ impl ExploreSession {
             Input::StorageChanged => self.storage_changed(),
             Input::Page { command, reply } => self.page_command(command, reply),
             Input::RunAhead(input) => self.run_ahead_input(input),
+            Input::FreshAgent(input) => {
+                if let Some(kickoff) = self.fresh_agent(input) {
+                    let _ = self.deliver_turn(kickoff, None);
+                }
+            }
             Input::RoundMessage(message) => self.run_ahead_round_message(&message),
         }
         self.run_ahead_reconcile();
@@ -325,6 +359,7 @@ impl ExploreSession {
     fn stop_waiting(&mut self) {
         let waited = self.run_ahead_stop_waiting();
         self.cancel_record();
+        self.stop_awaiting_agent();
         self.state.start.settle();
         self.state.renew_access();
         self.state.prompt = None;
@@ -351,14 +386,11 @@ impl ExploreSession {
         self.state.prompt = None;
         self.state.implementation = None;
         self.state.pending = None;
-        let result = self.capture();
-        match &result {
-            Ok(comparison) => self.begin_start(comparison.clone()),
-            Err(error) => self.state.start_failed(error),
+        self.state.awaited_agent = None;
+        self.state.start.begin();
+        if let Err(error) = self.await_fresh_agent(fresh_agent::StartedFrom::Pane) {
+            self.captured(Err(error));
         }
-        let _ = self.events.send(ui_events::ExploreCaptured {
-            result: result.map_err(|error| error.to_string()),
-        });
     }
 
     pub fn start_from_page(
@@ -366,7 +398,7 @@ impl ExploreSession {
         choices: review_explore::RoundChoices,
         start: &str,
         reply: CommandReply,
-    ) -> Option<TurnRequest> {
+    ) {
         let refusal = if self.state.round.is_none() && self.state.start.starting() == Some(start) {
             Some(CommandRefusal::AlreadyApplied)
         } else if self.state.round.is_some() || self.state.start.offered() != Some(start) {
@@ -378,29 +410,15 @@ impl ExploreSession {
         };
         if let Some(refusal) = refusal {
             reply.send(Err(refusal));
-            return None;
+            return;
         }
         self.state.start.begin();
         self.publish_page();
         reply.send(Ok(()));
         let _ = self.events.send(ui_events::ExplorePageStart(Ok(())));
-        let kickoff = self.capture().and_then(|comparison| {
-            self.begin_start(comparison.clone());
-            let mut exploration = Exploration::new(comparison);
-            exploration.choose(choices);
-            exploration.writing = self.rounds.next_writing()?;
-            exploration.request(None, None)
-        });
-        match kickoff {
-            Ok(kickoff) => Some(kickoff),
-            Err(error) => {
-                let _ = self
-                    .events
-                    .send(ui_events::ExplorePageStart(Err(error.to_string())));
-                self.state.start_failed(&error);
-                self.publish_page();
-                None
-            }
+        if let Err(error) = self.await_fresh_agent(fresh_agent::StartedFrom::Page(choices)) {
+            self.page_start_failed(&error);
+            self.publish_page();
         }
     }
 
@@ -441,18 +459,6 @@ impl ExploreSession {
                 .events
                 .send(ui_events::ExploreStorageFailed(error.to_string()));
         }
-    }
-
-    fn capture(&mut self) -> eyre::Result<Arc<Comparison>> {
-        let review_repository::repository::PollResult::Complete(snapshot) =
-            self.repository.poll()?
-        else {
-            eyre::bail!("Repository comparison is not ready; retry Start");
-        };
-        if let Some(block) = self.refresh_start_block(&snapshot) {
-            eyre::bail!("{block}");
-        }
-        Ok(Arc::new(Comparison::prepare(&self.repository, &snapshot)?))
     }
 
     fn cancel_record(&mut self) -> bool {

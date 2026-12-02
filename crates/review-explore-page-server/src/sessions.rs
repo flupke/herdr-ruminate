@@ -147,7 +147,6 @@ pub(crate) struct PostedAnswer {
 
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct SentStart {
-    challenger: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     others: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -513,7 +512,7 @@ impl Session {
             request: self.turn_id(),
             sent_at_ms: self.sent_at_ms,
             finishing_since_ms: None,
-            not_prepared: None,
+            note: None,
             answer: self.turn_answer.clone(),
         }
     }
@@ -904,13 +903,13 @@ impl Session {
             }
             PageCommand::Start { choices, start } => {
                 self.starts.push(SentStart {
-                    challenger: choices.challenger,
                     others: choices.author == review_explore::ChangeAuthor::Other,
                     reviewer: choices.reviewer,
                 });
                 self.publish(RoundStage::Starting {
                     start,
                     started_at_ms: Some(self.clock.now_ms()),
+                    step: Some("Waiting for the agent beside the pane to finish its turn…".into()),
                 });
             }
             PageCommand::Implement(implement) => {
@@ -1079,7 +1078,7 @@ impl Sessions {
                 request: "turn-0".into(),
                 sent_at_ms: session.sent_at_ms,
                 finishing_since_ms: None,
-                not_prepared: None,
+                note: None,
                 answer: None,
             });
         session.publish(stage);

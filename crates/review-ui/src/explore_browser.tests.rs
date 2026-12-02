@@ -10,19 +10,11 @@ enum Trigger {
     Button(&'static str),
 }
 
-const STARTS: [(Trigger, bool, bool); 8] = [
-    (Trigger::Key('s'), false, true),
-    (Trigger::Key('S'), true, true),
-    (Trigger::Key('p'), false, false),
-    (Trigger::Key('P'), true, false),
-    (Trigger::Button(" Start  "), false, true),
-    (Trigger::Button(" Start with Challenger "), true, true),
-    (Trigger::Button(" Start in the pane "), false, false),
-    (
-        Trigger::Button(" Start in the pane with Challenger "),
-        true,
-        false,
-    ),
+const STARTS: [(Trigger, bool); 4] = [
+    (Trigger::Key('s'), true),
+    (Trigger::Key('p'), false),
+    (Trigger::Button(" Start  "), true),
+    (Trigger::Button(" Start in the pane "), false),
 ];
 
 fn opens_page(actions: &[Action]) -> bool {
@@ -45,8 +37,8 @@ impl ExploreUi {
 }
 
 #[test]
-fn only_start_and_start_with_challenger_open_the_page_once_the_change_is_captured() {
-    for (trigger, challenger, opens) in STARTS {
+fn only_start_opens_the_page_once_the_change_is_captured() {
+    for (trigger, opens) in STARTS {
         let mut fixture = ExploreUi::start_screen(BASE, POLICY);
 
         let (started, captured) = fixture.start_with(trigger);
@@ -57,8 +49,7 @@ fn only_start_and_start_with_challenger_open_the_page_once_the_change_is_capture
         );
         assert!(!opens_page(&started), "{trigger:?} waits for the capture");
         assert_eq!(opens_page(&captured), opens, "{trigger:?}");
-        let kickoff = ExploreUi::request(captured);
-        assert_eq!(kickoff.challenger, challenger, "{trigger:?}");
+        ExploreUi::request(captured);
     }
 }
 
@@ -96,11 +87,11 @@ fn a_reset_and_a_new_round_in_the_pane_open_nothing() {
 }
 
 #[test]
-fn the_footer_of_the_start_screen_shows_the_keys_of_the_four_starts() {
+fn the_footer_of_the_start_screen_shows_the_keys_of_the_starts() {
     let mut fixture = ExploreUi::start_screen(BASE, POLICY);
 
     let footer = fixture.footer();
-    for key in ["s ", "S ", "p ", "P "] {
+    for key in ["s start", "p in the pane"] {
         assert!(footer.contains(key), "{key:?} missing from {footer:?}");
     }
     assert!(footer.contains("? help"));

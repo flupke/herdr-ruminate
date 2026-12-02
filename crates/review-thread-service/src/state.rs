@@ -659,6 +659,9 @@ impl State {
 
     fn poll(&mut self) {
         self.prompts.poll(&*self.port, &self.courier);
+        if self.courier.awaits_fresh_agent() {
+            return;
+        }
         for unit in self.notifications.keys().cloned().collect::<Vec<_>>() {
             match self.prepare_notification(&unit) {
                 Ok(woken) => self.publish_comments(&unit, woken.as_ref()),

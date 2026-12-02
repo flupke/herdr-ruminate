@@ -51,7 +51,6 @@ mod tests {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RoundChoices {
-    pub challenger: bool,
     pub author: crate::ChangeAuthor,
     pub reviewer: Option<String>,
 }
@@ -59,7 +58,7 @@ pub struct RoundChoices {
 impl RoundChoices {
     pub const NAME_LENGTH: usize = 80;
 
-    pub fn new(challenger: bool, author: crate::ChangeAuthor, name: &str) -> Self {
+    pub fn new(author: crate::ChangeAuthor, name: &str) -> Self {
         let name: String = name
             .split(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'])
             .next()
@@ -72,7 +71,6 @@ impl RoundChoices {
             .take(Self::NAME_LENGTH)
             .collect();
         Self {
-            challenger,
             author,
             reviewer: (author == crate::ChangeAuthor::Other && !name.is_empty()).then_some(name),
         }
@@ -81,7 +79,6 @@ impl RoundChoices {
 
 impl crate::Exploration {
     pub fn choose(&mut self, choices: RoundChoices) {
-        self.challenger = choices.challenger;
         self.author = choices.author;
         self.reviewer = choices.reviewer;
     }

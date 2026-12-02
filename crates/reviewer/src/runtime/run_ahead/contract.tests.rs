@@ -70,25 +70,21 @@ struct ContractRun {
 
 impl ContractRun {
     fn start(agent: Agent, waits: review_run_ahead::ForkWaits) -> Self {
-        let (run, session) = match agent {
-            Agent::Fake => (
-                RunAheadFlow::start_with(FakeAgent::Forkable, waits),
-                "session".into(),
-            ),
+        let run = match agent {
+            Agent::Fake => RunAheadFlow::start_with(FakeAgent::Forkable, waits),
             Agent::Real => {
                 let session = uuid::Uuid::new_v4().to_string();
                 let start = std::panic::AssertUnwindSafe(|| real_run(&session, waits));
-                let run = std::panic::catch_unwind(start).unwrap_or_else(|panic| {
+                std::panic::catch_unwind(start).unwrap_or_else(|panic| {
                     eprintln!("{}", failed(Agent::Real, Assumption::Starts));
                     std::panic::resume_unwind(panic)
-                });
-                (run, session)
+                })
             }
         };
         Self {
+            session: run.session(),
             run,
             agent,
-            session,
             resting_on: Assumption::Starts,
         }
     }

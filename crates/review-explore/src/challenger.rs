@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 /// How one of the Challenger's proposals ended on a turn.
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum ProposalResult {
     /// It is this turn's question.
@@ -17,7 +17,7 @@ pub enum ProposalResult {
 }
 
 /// One question the Challenger proposed, and what became of it on a turn.
-#[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq, schemars::JsonSchema)]
+#[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ChallengerProposal {
     /// A short title, the same on every turn that reports the proposal.
@@ -27,21 +27,4 @@ pub struct ChallengerProposal {
     /// lines that show it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-}
-
-impl ChallengerProposal {
-    pub(crate) fn validate(&self) -> eyre::Result<()> {
-        let title = self.title.trim();
-        eyre::ensure!(!title.is_empty(), "Every challenger proposal needs a title");
-        eyre::ensure!(
-            self.result != ProposalResult::Retired
-                || self
-                    .reason
-                    .as_deref()
-                    .is_some_and(|reason| !reason.trim().is_empty()),
-            "challenger proposal \"{title}\" is retired and needs `reason`, the fact that \
-             settles it and the lines that show it"
-        );
-        Ok(())
-    }
 }

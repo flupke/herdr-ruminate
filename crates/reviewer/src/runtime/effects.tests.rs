@@ -658,7 +658,7 @@ mod explore_page {
                 request: "turn".into(),
                 sent_at_ms: None,
                 finishing_since_ms: None,
-                not_prepared: None,
+                note: None,
                 answer: None,
             },
         );

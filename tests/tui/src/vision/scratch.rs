@@ -157,6 +157,10 @@ impl Scratch {
         self.agent_bin().join("claude")
     }
 
+    fn agent_run(&self) -> PathBuf {
+        self.agent_bin().join("run")
+    }
+
     fn agent_bin(&self) -> PathBuf {
         self.directory.join("agent-bin")
     }
@@ -173,7 +177,61 @@ impl Scratch {
         let program = reviewer_fake_agent::program(profile).map_err(|error| anyhow!(error))?;
         fs::create_dir_all(self.agent_bin())?;
         reviewer_fake_agent::install(&program, &self.agent_program())?;
-        Ok(())
+        self.write_agent_run()?;
+        self.write_herdr_bowtie()
+    }
+
+    fn write_agent_run(&self) -> Result<()> {
+        write_script(
+            &self.agent_run(),
+            &format!(
+                "#!/bin/sh\n\
+                 lead_process_group() {{ set -m; }}\n\
+                 lead_process_group\n\
+                 session=$1\n\
+                 shift\n\
+                 run() {{ sh -c 'echo $$ > \"$0\"; exec \"$@\"' '{pid}' \
+                 /usr/bin/env \"{session}=$session\" \"$@\"; }}\n\
+                 run \"$@\"\n\
+                 while [ -e '{replaced}' ]; do\n\
+                 rm '{replaced}'\n\
+                 session=vision-new-$(date +%s)\n\
+                 run \"$@\"\n\
+                 done\n",
+                pid = self.directory.join("agent.pid").display(),
+                replaced = self.directory.join("agent-replaced").display(),
+                session = variables::SESSION,
+            ),
+        )
+    }
+
+    fn write_herdr_bowtie(&self) -> Result<()> {
+        write_script(
+            &self.agent_bin().join("herdr-bowtie"),
+            &format!(
+                "#!/bin/sh\n\
+                 echo \"$*\" >> '{calls}'\n\
+                 answer=$(cat '{answer}' 2>/dev/null)\n\
+                 case \"$answer\" in\n\
+                 replace)\n\
+                 old=$(cat '{pid}')\n\
+                 touch '{replaced}'\n\
+                 kill \"$old\"\n\
+                 while [ \"$(cat '{pid}')\" = \"$old\" ]; do sleep 0.1; done\n\
+                 printf '{{\"terminal\":\"%s\"}}\\n' \"$4\" ;;\n\
+                 refuse:*) echo \"${{answer#refuse:}}\" >&2; exit 1 ;;\n\
+                 *) exit 4 ;;\n\
+                 esac\n",
+                calls = self.directory.join("herdr-bowtie-calls").display(),
+                answer = self.herdr_bowtie_answer().display(),
+                pid = self.directory.join("agent.pid").display(),
+                replaced = self.directory.join("agent-replaced").display(),
+            ),
+        )
+    }
+
+    pub(crate) fn herdr_bowtie_answer(&self) -> PathBuf {
+        self.directory.join("herdr-bowtie-answer")
     }
 
     pub(crate) fn agent_command(
@@ -190,7 +248,6 @@ impl Scratch {
                 path_string(self.agent_directory().path()),
             ),
             (variables::NAME, AGENT.to_owned()),
-            (variables::SESSION, session.to_owned()),
             (variables::TURNS, "auto".to_owned()),
             ("CLAUDE_CONFIG_DIR", path_string(&self.claude_config())),
         ];
@@ -200,9 +257,9 @@ impl Scratch {
                 path_string(&reviewer.with_file_name("reviewer-control")),
             ));
         }
-        ["/usr/bin/env", "-u", "TYPESAFE_API_KEY", "-u", "NO_COLOR"]
+        [path_string(&self.agent_run()), session.to_owned()]
             .into_iter()
-            .map(str::to_owned)
+            .chain(["/usr/bin/env", "-u", "TYPESAFE_API_KEY", "-u", "NO_COLOR"].map(str::to_owned))
             .chain(
                 variables
                     .into_iter()

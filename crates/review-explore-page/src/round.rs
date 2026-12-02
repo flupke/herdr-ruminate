@@ -28,6 +28,7 @@ pub enum RoundStage {
     Starting {
         start: String,
         started_at_ms: Option<u64>,
+        step: Option<String>,
     },
     StartFailed {
         failure: String,
@@ -37,7 +38,7 @@ pub enum RoundStage {
         request: String,
         sent_at_ms: Option<u64>,
         finishing_since_ms: Option<u64>,
-        not_prepared: Option<String>,
+        note: Option<String>,
         answer: Option<Box<SentAnswer>>,
     },
     Question {

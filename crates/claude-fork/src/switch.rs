@@ -137,7 +137,8 @@ impl Resume<'_> {
             Some(Heard::Blocked { prompt }) => {
                 return Err(SwitchFailure::blocked(&prompt, &command));
             }
-            Some(Heard::Submitted | Heard::Joined { .. } | Heard::Stopped) | None => {
+            Some(Heard::Cleared | Heard::Submitted | Heard::Joined { .. } | Heard::Stopped)
+            | None => {
                 return Err(late("the agent's hook did not report"));
             }
         }

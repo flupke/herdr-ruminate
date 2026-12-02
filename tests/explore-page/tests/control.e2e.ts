@@ -54,5 +54,5 @@ test('the reviewer resets the round from the menu, then starts a new one', async
 
   await screen.getByRole('button', 'Start').tap();
   await expect(screen.getByRole('status')).toContainText('Preparing the round');
-  expect(await explore.starts()).toEqual([{ challenger: false }]);
+  expect(await explore.starts()).toEqual([{}]);
 });

@@ -272,10 +272,7 @@ fn a_round_started_from_the_page_waits_for_jev_to_mark_what_it_dismisses(kind: R
         .explore_inbox()
         .deliver(review_explore_session::Input::Page {
             command: review_explore_page::PageCommand::Start {
-                choices: review_explore::RoundChoices {
-                    challenger: true,
-                    ..review_explore::RoundChoices::default()
-                },
+                choices: review_explore::RoundChoices::default(),
                 start,
             },
             reply,
@@ -299,7 +296,7 @@ fn a_round_started_from_the_page_waits_for_jev_to_mark_what_it_dismisses(kind: R
         .iter()
         .find_map(|event| event.downcast_ref::<ui_events::ExplorePosted>())
         .unwrap();
-    assert!(posted.request.is_kickoff() && posted.request.challenger);
+    assert!(posted.request.is_kickoff());
 }
 
 #[test]

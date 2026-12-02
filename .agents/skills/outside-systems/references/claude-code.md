@@ -16,6 +16,7 @@ What Claude Code was seen to do, with the version seen on.
 ## Hooks
 
 - `SessionStart` names the session started or resumed (with its `source`, such as `resume`); `UserPromptSubmit` sees the submitted text and can block it (version not recorded).
+- A typed `/clear` starts a new session at once, with a `SessionStart` whose `source` is `clear`, and the next prompt goes to it (2.1.334).
 - `UserPromptSubmit` runs within milliseconds of the submission, also for a prompt Claude Code queues while it works (2.1.309).
 - A hook sees a prompt as it is submitted, not as a turn starts, and each event runs a process of its own (version not recorded).
 - The prompt a hook reports has its end trimmed (version not recorded).

@@ -23,11 +23,7 @@ pub(super) enum FakeAgent {
     Unhooked,
     Configured,
     Misconfigured,
-    HerdrBowtie,
 }
-
-const SELF_REVIEW_AGENT: &str =
-    "---\nname: bt-self-review\nmodel: claude-fable-5-2\neffort: max\n---\n\nReview.\n";
 
 const AGENT_SETTINGS: &str = r#"{"env": {"FORCE_HYPERLINK": "1"}, "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "agent-stop"}]}]}}"#;
 
@@ -43,7 +39,7 @@ impl FakeAgent {
         );
         let configuration = format!("CLAUDE_CONFIG_DIR={}", root.join(CLAUDE_CONFIG).display());
         match self {
-            Self::Forkable | Self::Configured | Self::Misconfigured | Self::HerdrBowtie => {
+            Self::Forkable | Self::Configured | Self::Misconfigured => {
                 vec![plugin, configuration]
             }
             Self::Plain | Self::Unhooked => vec![configuration],
@@ -52,22 +48,6 @@ impl FakeAgent {
 
     pub(super) fn arguments(self, root: &Path) -> Vec<String> {
         let content = match self {
-            Self::HerdrBowtie => {
-                let prompts = root.join("prompts");
-                let agents = prompts.join(".claude/agents");
-                fs::create_dir_all(&agents).unwrap();
-                fs::write(agents.join("bt-self-review.md"), SELF_REVIEW_AGENT).unwrap();
-                return [
-                    "--model",
-                    "claude-opus-5-5",
-                    "--effort",
-                    "high",
-                    "--add-dir",
-                    &prompts.display().to_string(),
-                ]
-                .map(str::to_owned)
-                .to_vec();
-            }
             Self::Configured => AGENT_SETTINGS,
             Self::Misconfigured => MISCONFIGURED_SETTINGS,
             Self::Plain | Self::Forkable | Self::Unhooked => return Vec::new(),
@@ -179,6 +159,12 @@ impl RunAheadFlow {
         fs::read_to_string(self.herdr().directory().fork_record(session, kind)).unwrap()
     }
 
+    fn session(&self) -> String {
+        let agent = self.herdr().client().get_agent(&self.herdr().pane_id);
+        let session = agent.unwrap().unwrap().agent_session;
+        session.expect("the agent's session").value
+    }
+
     fn transcript(&self, session: &str) -> PathBuf {
         fake_agent::transcript(&self.root().join(CLAUDE_CONFIG), session)
     }
@@ -287,45 +273,6 @@ fn a_fork_of_an_agent_with_settings_of_its_own_runs_them_with_its_guard_in_place
     );
 }
 
-const ON_FABLE: &str = "\nExplore runs on claude-fable-5-2 at max effort.\n";
-
-#[test]
-fn a_round_of_an_agent_herdr_bowtie_started_names_the_reviewer_s_model_to_it_and_its_forks() {
-    let mut run = RunAheadFlow::start_with(FakeAgent::HerdrBowtie, test_waits());
-    run.flow.turn(None, 1);
-
-    let sessions = run.wait_for_forks(2);
-
-    let prompts = run.herdr().prompts();
-    assert!(
-        prompts[0].contains(ON_FABLE),
-        "the round's first prompt: {}",
-        prompts[0]
-    );
-    for session in &sessions {
-        let forked = run.fork_file(session, "prompt");
-        assert!(forked.contains(ON_FABLE), "the fork {session}: {forked}");
-    }
-}
-
-#[test]
-fn a_round_of_an_agent_without_the_reviewer_s_settings_names_no_model() {
-    let mut run = RunAheadFlow::start();
-    run.flow.turn(None, 1);
-
-    let sessions = run.wait_for_forks(2);
-
-    let prompts = run.herdr().prompts();
-    assert!(!prompts[0].contains("Explore runs on"), "{}", prompts[0]);
-    for session in &sessions {
-        let forked = run.fork_file(session, "prompt");
-        assert!(
-            !forked.contains("Explore runs on"),
-            "the fork {session}: {forked}"
-        );
-    }
-}
-
 #[test]
 fn a_fork_whose_settings_claude_code_skips_runs_without_its_guard_and_is_stopped() {
     let mut run = RunAheadFlow::start_with(FakeAgent::Misconfigured, test_waits());
@@ -343,6 +290,7 @@ fn forks_of_the_agent_take_each_answer_s_turn_which_is_kept_and_an_answer_stops_
     let mut run = RunAheadFlow::start();
     run.flow.turn(None, 1);
     let pane_access = run.flow.access.clone();
+    let agent = run.session();
 
     let sessions = run.wait_for_forks(2);
 
@@ -360,7 +308,7 @@ fn forks_of_the_agent_take_each_answer_s_turn_which_is_kept_and_an_answer_stops_
             .map(str::to_owned)
             .collect();
         let has = |pair: &[&str]| arguments.windows(pair.len()).any(|window| window == pair);
-        assert!(has(&["--resume", "session"]), "{arguments:?}");
+        assert!(has(&["--resume", &agent]), "{arguments:?}");
         assert!(has(&["--fork-session"]));
         assert!(has(&["--session-id", session]));
         assert!(has(&["--model", "fake-model"]));
@@ -412,7 +360,7 @@ fn forks_of_the_agent_take_each_answer_s_turn_which_is_kept_and_an_answer_stops_
 
     run.wait_until_gone(&processes);
     assert!(
-        run.transcript("session").exists(),
+        run.transcript(&agent).exists(),
         "the agent's own transcript stays"
     );
     let saved = run.saved();
@@ -504,6 +452,7 @@ impl RunAheadFlow {
 fn a_bare_answer_continues_as_its_fork_and_the_next_answer_reaches_the_fork_s_session() {
     let mut run = RunAheadFlow::start();
     run.flow.turn(None, 1);
+    let own = run.session();
     let sessions = run.wait_for_forks(2);
     let (fork, other) = (sessions[0].clone(), sessions[1].clone());
     run.fork_submits(&fork);
@@ -583,7 +532,11 @@ fn a_bare_answer_continues_as_its_fork_and_the_next_answer_reaches_the_fork_s_se
     drop(runtime);
     assert_eq!(
         project_folder(&herdr.server.root().join(CLAUDE_CONFIG)),
-        BTreeSet::from(["session.jsonl".to_owned(), format!("{fork}.jsonl")]),
+        BTreeSet::from([
+            "session.jsonl".to_owned(),
+            format!("{own}.jsonl"),
+            format!("{fork}.jsonl")
+        ]),
     );
 }
 
@@ -681,6 +634,7 @@ fn a_switch_the_agent_never_confirms_puts_the_agent_back_and_retry_reaches_its_o
         },
     );
     run.flow.turn(None, 1);
+    let agent = run.session();
     let sessions = run.wait_for_forks(2);
     let fork = sessions[0].clone();
     run.fork_submits(&fork);
@@ -692,7 +646,7 @@ fn a_switch_the_agent_never_confirms_puts_the_agent_back_and_retry_reaches_its_o
     run.wait_for_saved("the switch undone", |saved| {
         matches!(saved.forks[0].continued, Some(Continuation::Undone { .. })).then_some(())
     });
-    assert_eq!(run.resumed(), [fork.clone(), "session".to_owned()]);
+    assert_eq!(run.resumed(), [fork.clone(), agent.clone()]);
     assert_eq!(
         run.herdr().prompts().len(),
         prompts,
@@ -713,12 +667,12 @@ fn a_switch_the_agent_never_confirms_puts_the_agent_back_and_retry_reaches_its_o
     let explore_request = format!("Explore request: {}", request.request);
     assert!(delivered[0].contains(&explore_request), "{delivered:?}");
     assert!(
-        fs::read_to_string(run.transcript("session"))
+        fs::read_to_string(run.transcript(&agent))
             .unwrap()
             .contains("\"uuid\":\"prompt-2\""),
         "the answer reached the agent's own session"
     );
-    assert_eq!(run.resumed(), [fork.clone(), "session".to_owned()]);
+    assert_eq!(run.resumed(), [fork.clone(), agent.clone()]);
     assert_eq!(
         run.herdr()
             .prompts()
@@ -836,7 +790,8 @@ fn an_agent_in_code_mode_without_the_plugin_is_not_told_to_restart() {
 
 // Claude Code 2.1.329 resumes a session started in Code Mode only in its interactive terminal.
 fn answers_of_an_agent_in_code_mode_say_why(mut run: RunAheadFlow) {
-    let transcript = run.transcript("session");
+    let agent = run.session();
+    let transcript = run.transcript(&agent);
     fs::create_dir_all(transcript.parent().unwrap()).unwrap();
     let mut file = fs::File::options()
         .create(true)
@@ -845,9 +800,9 @@ fn answers_of_an_agent_in_code_mode_say_why(mut run: RunAheadFlow) {
         .unwrap();
     std::io::Write::write_all(
         &mut file,
-        concat!(
-            r#"{"type":"repl-mode","replMode":true,"sessionId":"session"}"#,
-            "\n"
+        format!(
+            "{}\n",
+            serde_json::json!({"type": "repl-mode", "replMode": true, "sessionId": agent})
         )
         .as_bytes(),
     )
@@ -949,6 +904,7 @@ fn cancelling_the_answer_stops_the_forks_of_the_question_it_led_to() {
 fn a_closing_reviewer_stops_every_fork_and_deletes_its_transcript() {
     let mut run = RunAheadFlow::start();
     run.flow.turn(None, 1);
+    let agent = run.session();
     run.wait_for_forks(2);
     let processes = run.processes();
     let RunAheadFlow { flow } = run;
@@ -965,8 +921,8 @@ fn a_closing_reviewer_stops_every_fork_and_deletes_its_transcript() {
     }
     assert_eq!(
         project_folder(&herdr.server.root().join(CLAUDE_CONFIG)),
-        BTreeSet::from(["session.jsonl".to_owned()]),
-        "only the agent's own session is left"
+        BTreeSet::from(["session.jsonl".to_owned(), format!("{agent}.jsonl")]),
+        "only the agent's own sessions, before and after the Start, are left"
     );
 }
 

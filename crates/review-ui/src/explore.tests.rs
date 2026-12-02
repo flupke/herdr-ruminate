@@ -474,7 +474,6 @@ fn a_current_turn_with_wrong_payload_identity_is_visible_and_retryable() {
 fn reset_needs_a_second_click_within_five_seconds() {
     let (mut fixture, request) = ExploreUi::new();
     fixture.respond(&request, 1);
-    assert!(!fixture.text().contains("[Start with Challenger]"));
 
     assert!(fixture.click_actions(" Reset ").is_empty());
     let (column, row) = fixture.point(" Confirm reset ");
@@ -499,41 +498,33 @@ fn reset_needs_a_second_click_within_five_seconds() {
 }
 
 #[test]
-fn reset_returns_to_the_start_screen_where_the_challenger_is_chosen_again() {
-    for (first, second) in [('p', 'P'), ('P', 'p')] {
-        let (mut fixture, request) = ExploreUi::started(
-            b"pub fn policy() -> bool { false }\n",
-            b"pub fn policy() -> bool { true }\n",
-            first,
-        );
-        assert_eq!(request.challenger, first == 'P');
-        fixture.respond(&request, 1);
-        for key in ['s', 'S', 'p', 'P'] {
-            assert!(
-                fixture
-                    .app
-                    .update(UserInput::Key(Key::Char(key)))
-                    .is_empty()
-            );
-        }
-
-        let actions = fixture.reset();
-
+fn reset_returns_to_the_start_screen_where_a_new_round_starts() {
+    let (mut fixture, request) = ExploreUi::new();
+    fixture.respond(&request, 1);
+    for key in ['s', 'p'] {
         assert!(
-            actions
-                .iter()
-                .any(|action| matches!(action, Action::Explore(Command::Reset)))
+            fixture
+                .app
+                .update(UserInput::Key(Key::Char(key)))
+                .is_empty()
         );
-        let text = fixture.text();
-        assert!(text.contains(" Start ") && text.contains(" Start with Challenger "));
-        assert!(!text.contains("Question 1"));
-        fixture.app.update(UserInput::Key(Key::Char(second)));
-        let kickoff = ExploreUi::request(fixture.app.publish(ExploreCaptured {
-            result: Ok(fixture.comparison.clone()),
-        }));
-        assert_eq!(kickoff.challenger, second == 'P');
-        assert_ne!(kickoff.instance, request.instance);
     }
+
+    let actions = fixture.reset();
+
+    assert!(
+        actions
+            .iter()
+            .any(|action| matches!(action, Action::Explore(Command::Reset)))
+    );
+    let text = fixture.text();
+    assert!(text.contains(" Start ") && text.contains(" Start in the pane "));
+    assert!(!text.contains("Question 1"));
+    fixture.app.update(UserInput::Key(Key::Char('p')));
+    let kickoff = ExploreUi::request(fixture.app.publish(ExploreCaptured {
+        result: Ok(fixture.comparison.clone()),
+    }));
+    assert_ne!(kickoff.instance, request.instance);
 }
 
 #[test]

@@ -120,6 +120,7 @@ impl Session {
             "directory": self.scratch.directory(),
             "sandbox": vision.sandbox().directory(),
             "agent_swallows_prompts": self.scratch.agent_directory().swallow(),
+            "herdr_bowtie_answer": self.scratch.herdr_bowtie_answer(),
             "agent_hooks": self.agent_hooks,
             "run_ahead_log": self.scratch.run_ahead_log(),
             "claude_config": self.scratch.claude_config(),

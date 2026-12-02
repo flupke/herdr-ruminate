@@ -16,20 +16,18 @@ impl ExploreUi {
 
 #[test]
 fn a_round_started_with_start_runs_on_the_page_and_the_pane_shows_no_interview() {
-    for start in ['s', 'S'] {
-        let (mut fixture, request) = ExploreUi::started(BASE, POLICY, start);
-        assert!(fixture.shows_page_round(), "{}", fixture.text());
-        assert!(fixture.text().contains("The agent is working"));
+    let (mut fixture, request) = ExploreUi::started(BASE, POLICY, 's');
+    assert!(fixture.shows_page_round(), "{}", fixture.text());
+    assert!(fixture.text().contains("The agent is working"));
 
-        fixture.respond(&request, 1);
+    fixture.respond(&request, 1);
 
-        let text = fixture.text();
-        assert!(fixture.shows_page_round(), "{text}");
-        assert!(text.contains("A question waits for your answer"), "{text}");
-        assert!(!text.contains("Question 1"), "{text}");
-        assert!(!text.contains("Keep resolved"), "{text}");
-        assert!(text.contains(" Reset "), "Reset stays");
-    }
+    let text = fixture.text();
+    assert!(fixture.shows_page_round(), "{text}");
+    assert!(text.contains("A question waits for your answer"), "{text}");
+    assert!(!text.contains("Question 1"), "{text}");
+    assert!(!text.contains("Keep resolved"), "{text}");
+    assert!(text.contains(" Reset "), "Reset stays");
 }
 
 #[test]

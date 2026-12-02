@@ -184,9 +184,7 @@ impl ExploreSession {
                 reply.send(result);
             }
             PageCommand::Start { choices, start } => {
-                if let Some(kickoff) = self.start_from_page(choices, &start, reply) {
-                    let _ = self.deliver_turn(kickoff, None);
-                }
+                self.start_from_page(choices, &start, reply);
             }
             PageCommand::Implement(implement) => {
                 let result = self.implement_from_page(implement);
@@ -316,9 +314,11 @@ impl ExploreSession {
                 Start::Starting {
                     start,
                     started_at_ms,
+                    step,
                 } => RoundStage::Starting {
                     start: start.clone(),
                     started_at_ms: Some(*started_at_ms),
+                    step: step.clone(),
                 },
                 Start::Failed { failure, offer } => RoundStage::StartFailed {
                     failure: failure.clone(),
@@ -341,7 +341,8 @@ impl ExploreSession {
                         .get(&request.request)
                         .and_then(|delivery| delivery.started_at_ms),
                     finishing_since_ms: self.run_ahead_finishing_since(&request.request),
-                    not_prepared: match self.run_ahead.turn_paths().get(&request.request) {
+                    note: match self.run_ahead.turn_paths().get(&request.request) {
+                        _ if request.is_kickoff() => self.state.kept_conversation.clone(),
                         Some(path @ TurnPath::Plain { .. }) => path.line().map(Into::into),
                         _ => None,
                     },

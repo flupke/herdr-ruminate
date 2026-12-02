@@ -25,8 +25,9 @@ Comment on any line, and your agent answers in the thread.
 
 ## Explore
 
-The agent explains its change and asks you the decisions that matter, in your browser or on
-your phone.
+The agent explains the change and asks you the decisions that matter, in your browser or on
+your phone. Start runs each round in a fresh agent: it replaces the agent beside the pane when
+herdr-bowtie started that agent, and a new conversation of it otherwise.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/explore-question-dark.webp">

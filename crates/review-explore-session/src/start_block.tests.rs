@@ -7,7 +7,7 @@ use review_types::MarkAuthor;
 use super::*;
 
 impl Harness {
-    fn review_everything(&self) -> (Snapshot, Vec<ReviewState>) {
+    pub(super) fn review_everything(&self) -> (Snapshot, Vec<ReviewState>) {
         self.mark_every_file(true)
     }
 
@@ -34,13 +34,9 @@ impl Harness {
     fn start_from_page(&mut self) -> Result<(), CommandRefusal> {
         let (reply, replied) = CommandReply::channel();
         let start = self.offered_start();
-        if let Some(kickoff) =
-            self.session
-                .start_from_page(review_explore::RoundChoices::default(), &start, reply)
-        {
-            self.session
-                .handle(Input::Command(Command::Turn(Box::new(kickoff))));
-        }
+        self.session
+            .start_from_page(review_explore::RoundChoices::default(), &start, reply);
+        self.await_fresh_agent();
         replied.blocking_recv().expect("the session replies")
     }
 }
@@ -115,12 +111,11 @@ fn a_start_that_finds_nothing_left_to_review_sends_no_kickoff() {
         let kickoff = if from_page {
             let (reply, replied) = CommandReply::channel();
             let start = harness.offered_start();
-            let kickoff = harness.session.start_from_page(
-                review_explore::RoundChoices::default(),
-                &start,
-                reply,
-            );
+            harness
+                .session
+                .start_from_page(review_explore::RoundChoices::default(), &start, reply);
             assert_eq!(replied.blocking_recv().unwrap(), Ok(()));
+            let kickoff = harness.await_fresh_agent_as_worker();
             kickoff.expect("the kickoff, for the worker to send")
         } else {
             harness.capture();

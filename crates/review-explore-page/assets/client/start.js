@@ -45,25 +45,6 @@ export function startCover(start, review, tally) {
       named,
     );
   };
-  const choice = (/** @type {string} */ label, /** @type {string} */ about, /** @type {string} */ id, challenger = false) =>
-    h(
-      'div',
-      { class: 'start-choice' },
-      h(
-        'button',
-        {
-          class: challenger ? 'button secondary block' : 'button primary block',
-          type: 'submit',
-          name: challenger ? 'challenger' : null,
-          value: challenger ? 'true' : null,
-          'aria-describedby': start.block ?? id,
-          disabled: start.block !== null,
-          'data-blocked': start.block !== null ? 'true' : null,
-        },
-        label,
-      ),
-      h('p', { class: 'hint', id }, about),
-    );
   return h(
     'section',
     { class: 'start-cover' },
@@ -84,12 +65,25 @@ export function startCover(start, review, tally) {
       { class: 'start', 'data-method': 'start' },
       h('input', { type: 'hidden', name: 'start', value: start.start }),
       whose(),
-      choice('Start', 'The agent explains the design, then asks one question at a time.', 'start-about'),
-      choice(
-        'Start with Challenger',
-        'A second agent with fresh context proposes questions too. Turns take longer.',
-        'challenger-about',
-        true,
+      h(
+        'div',
+        { class: 'start-choice' },
+        h(
+          'button',
+          {
+            class: 'button primary block',
+            type: 'submit',
+            'aria-describedby': start.block ?? 'start-about',
+            disabled: start.block !== null,
+            'data-blocked': start.block !== null ? 'true' : null,
+          },
+          'Start',
+        ),
+        h(
+          'p',
+          { class: 'hint', id: 'start-about' },
+          'A fresh agent explains the design, then asks one question at a time. It replaces the agent beside the review pane when herdr-bowtie started it; another agent starts a new conversation.',
+        ),
       ),
     ),
   );

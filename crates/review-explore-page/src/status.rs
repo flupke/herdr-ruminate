@@ -335,7 +335,8 @@ impl StatusCard {
             RoundStage::Starting {
                 start,
                 started_at_ms,
-            } => vec![Self::starting(start, *started_at_ms)],
+                step,
+            } => vec![Self::starting(start, *started_at_ms, step.as_deref())],
             RoundStage::AgentWorking { .. } | RoundStage::Interrupted { .. } => {
                 if round.stage.sent().is_some() && (offers_actions || round.past) {
                     Vec::new()
@@ -359,14 +360,14 @@ impl StatusCard {
             RoundStage::AgentWorking {
                 request,
                 sent_at_ms,
-                not_prepared,
+                note,
                 ..
             } => Some(Self::working(
                 round,
                 Working {
                     request,
                     sent_at_ms: *sent_at_ms,
-                    not_prepared: not_prepared.as_deref(),
+                    note: note.as_deref(),
                 },
                 sent,
                 offers_actions,
@@ -464,12 +465,12 @@ impl StatusCard {
         failed.into_iter().chain(blocked).collect()
     }
 
-    fn starting(start: &str, started_at_ms: Option<u64>) -> Self {
+    fn starting(start: &str, started_at_ms: Option<u64>, step: Option<&str>) -> Self {
         Self::new(StatusKind::Progress, "waiting", "Preparing the round")
-            .reason(
-                "The review tool captures the change; Jev marks the insignificant lines first \
-                 when it is on.",
-            )
+            .reason(step.unwrap_or(
+                "The review tool puts a fresh agent in place, then captures the change; Jev marks \
+                 the insignificant lines first when it is on.",
+            ))
             .since("Sent", started_at_ms)
             .action(Some(StatusAction::stop(Stopped::Start(start))))
     }
@@ -483,7 +484,7 @@ impl StatusCard {
         let Working {
             request,
             sent_at_ms,
-            not_prepared,
+            note,
         } = working;
         let title = match sent {
             Some(sent) => format!("The agent is working on {}", sent.named()),
@@ -498,7 +499,7 @@ impl StatusCard {
             "You can leave this tab; its title changes when the agent's turn is ready."
         };
         let card = Self::new(StatusKind::Progress, "waiting", title);
-        match not_prepared {
+        match note {
             Some(line) => card.reason(format!("{line}.")),
             None => card,
         }
@@ -696,7 +697,7 @@ impl Sent {
 struct Working<'a> {
     request: &'a str,
     sent_at_ms: Option<u64>,
-    not_prepared: Option<&'a str>,
+    note: Option<&'a str>,
 }
 
 #[derive(Clone, Copy)]

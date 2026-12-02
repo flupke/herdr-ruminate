@@ -1,3 +1,5 @@
+The model switch of Explore rounds that this study served was removed: each round now starts in a fresh agent.
+
 # Claude Code's prompt cache across a model switch
 
 Measured on Claude Code 2.1.329, on a fork of a 170k-token conversation, by reading the cache counts of each request in the transcript.

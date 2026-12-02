@@ -91,7 +91,6 @@ pub(crate) struct PickParams {
 
 #[derive(Debug, Deserialize, TS)]
 pub(crate) struct StartParams {
-    pub(crate) challenger: bool,
     #[serde(default)]
     pub(crate) others: bool,
     #[serde(default)]

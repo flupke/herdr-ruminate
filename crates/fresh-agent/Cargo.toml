@@ -1,0 +1,23 @@
+[package]
+name = "fresh-agent"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Puts a fresh agent beside the review pane before an Explore round: herdr-bowtie's, or a new conversation of the agent that is there."
+
+[dependencies]
+agent-hooks = { path = "../agent-hooks" }
+herdr-client = { path = "../herdr-client" }
+review-thread-service = { path = "../review-thread-service" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+herdr-client = { path = "../herdr-client", features = ["memory"] }
+review-store = { path = "../review-store" }
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1338,6 +1338,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "fresh-agent"
+version = "0.2.0"
+dependencies = [
+ "agent-hooks",
+ "herdr-client",
+ "review-store",
+ "review-thread-service",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "fs2"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4250,15 +4263,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "review-explore-model"
-version = "0.2.0"
-dependencies = [
- "herdr-client",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
 name = "review-explore-page"
 version = "0.2.0"
 dependencies = [
@@ -4363,7 +4367,6 @@ dependencies = [
  "markdown-marks",
  "mermaid-js",
  "review-explore",
- "review-explore-model",
  "review-explore-round-settings",
  "review-repository",
  "review-source",
@@ -4383,13 +4386,13 @@ dependencies = [
  "component-core",
  "crossbeam-channel",
  "eyre",
+ "fresh-agent",
  "herdr-bus",
  "herdr-client",
  "linear-issues",
  "review-api",
  "review-explore",
  "review-explore-citations",
- "review-explore-model",
  "review-explore-page",
  "review-explore-round-settings",
  "review-explore-runner",
@@ -4754,6 +4757,7 @@ dependencies = [
  "crossterm 0.29.0",
  "eyre",
  "fake-agent",
+ "fresh-agent",
  "fs2",
  "hc-client",
  "hc-test-support",

@@ -9,85 +9,38 @@ use ui_theme::Palette;
 use super::flow::ConversationLayout;
 use super::{Control, ExploreComponent};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct RoundStart {
-    pub(super) challenger: bool,
-    pub(super) front: RoundFront,
-}
+const FRESH_AGENT: &str = "Start replaces the agent beside the pane with a fresh one when \
+                           herdr-bowtie started it; another agent starts a new conversation.";
 
 #[derive(Clone, Copy)]
 pub(super) struct StartButton {
-    pub(super) start: RoundStart,
+    pub(super) front: RoundFront,
     pub(super) shortcut: ExploreStartShortcut,
     pub(super) label: &'static str,
     pub(super) hint: &'static str,
 }
 
 impl StartButton {
-    pub(super) const START: Self = Self::new(
-        false,
-        RoundFront::Page,
-        ExploreStartShortcut::Start,
-        "Start",
-        "start",
-    );
-    pub(super) const START_WITH_CHALLENGER: Self = Self::new(
-        true,
-        RoundFront::Page,
-        ExploreStartShortcut::StartWithChallenger,
-        "Start with Challenger",
-        "with Challenger",
-    );
-    pub(super) const START_IN_PANE: Self = Self::new(
-        false,
-        RoundFront::Pane,
-        ExploreStartShortcut::StartInPane,
-        "Start in the pane",
-        "in the pane",
-    );
-    pub(super) const START_IN_PANE_WITH_CHALLENGER: Self = Self::new(
-        true,
-        RoundFront::Pane,
-        ExploreStartShortcut::StartInPaneWithChallenger,
-        "Start in the pane with Challenger",
-        "in the pane with Challenger",
-    );
+    pub(super) const START: Self = Self {
+        front: RoundFront::Page,
+        shortcut: ExploreStartShortcut::Start,
+        label: "Start",
+        hint: "start",
+    };
+    pub(super) const START_IN_PANE: Self = Self {
+        front: RoundFront::Pane,
+        shortcut: ExploreStartShortcut::StartInPane,
+        label: "Start in the pane",
+        hint: "in the pane",
+    };
 
-    pub(super) const ALL: [Self; 4] = [
-        Self::START,
-        Self::START_WITH_CHALLENGER,
-        Self::START_IN_PANE,
-        Self::START_IN_PANE_WITH_CHALLENGER,
-    ];
-
-    const fn new(
-        challenger: bool,
-        front: RoundFront,
-        shortcut: ExploreStartShortcut,
-        label: &'static str,
-        hint: &'static str,
-    ) -> Self {
-        Self {
-            start: RoundStart { challenger, front },
-            shortcut,
-            label,
-            hint,
-        }
-    }
+    pub(super) const ALL: [Self; 2] = [Self::START, Self::START_IN_PANE];
 
     pub(super) fn of(shortcut: ExploreStartShortcut) -> Self {
         match shortcut {
             ExploreStartShortcut::Start => Self::START,
-            ExploreStartShortcut::StartWithChallenger => Self::START_WITH_CHALLENGER,
             ExploreStartShortcut::StartInPane => Self::START_IN_PANE,
-            ExploreStartShortcut::StartInPaneWithChallenger => Self::START_IN_PANE_WITH_CHALLENGER,
         }
-    }
-}
-
-impl RoundStart {
-    pub(super) fn is_main(self) -> bool {
-        self == StartButton::START.start
     }
 }
 
@@ -164,9 +117,10 @@ impl StartButton {
             layout.controls(Self::ALL.map(|button| {
                 (
                     button.label.into(),
-                    Control::Front(FrontControl::Start(button.start)),
+                    Control::Front(FrontControl::Start(button.front)),
                 )
             }));
+            layout.text(FRESH_AGENT, palette.dim, None);
             return;
         };
         layout.inactive_controls(Self::ALL.map(|button| button.label.into()));
@@ -191,7 +145,7 @@ pub(super) fn key_hint(shortcut: ExploreTurnShortcut, hint: &str) -> Option<KeyH
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum FrontControl {
-    Start(RoundStart),
+    Start(RoundFront),
     OpenPage,
     ContinueInPane,
 }

@@ -174,7 +174,7 @@ const COMMENT =
 export const STATES: GalleryState[] = [
   {
     name: 'start',
-    about: 'No round is running: the review, Start and Start with Challenger.',
+    about: 'No round is running: the review, and Start.',
     reach: (session) => startScreen(session),
   },
   {

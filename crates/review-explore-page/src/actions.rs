@@ -190,7 +190,7 @@ impl<R: Rounds> Actions<'_, R> {
             review_explore::ChangeAuthor::Reviewer
         };
         let command = PageCommand::Start {
-            choices: review_explore::RoundChoices::new(params.challenger, author, &params.reviewer),
+            choices: review_explore::RoundChoices::new(author, &params.reviewer),
             start: params.start,
         };
         self.send(command, Action::Start).await

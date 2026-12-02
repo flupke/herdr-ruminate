@@ -340,7 +340,7 @@ impl ExploreComponent {
     fn start_screen_control(command: ExploreTurnShortcut) -> Control {
         match command {
             ExploreTurnShortcut::Start(shortcut) => {
-                Control::Front(FrontControl::Start(StartButton::of(shortcut).start))
+                Control::Front(FrontControl::Start(StartButton::of(shortcut).front))
             }
             _ => Control::PastRounds,
         }

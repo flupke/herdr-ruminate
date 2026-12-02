@@ -274,11 +274,9 @@ impl ExploreSession {
             .zip(request.answer.as_ref())
             .and_then(|(round, answer)| round.exploration.answered_number(answer))
             .map(Into::into);
-        let models = self.round_models();
-        Ok(
-            TurnInstructions::prepare(request, comparison, access, unreviewed, &round, answered)
-                .on_models(models),
-        )
+        Ok(TurnInstructions::prepare(
+            request, comparison, access, unreviewed, &round, answered,
+        ))
     }
 
     pub(crate) fn prompt_finished(&mut self, event: ui_events::ExploreFinished, attempt: &str) {
@@ -342,7 +340,6 @@ impl ExploreSession {
             );
             exploration.instance.clone_from(&request.instance);
             exploration.choose(review_explore::RoundChoices {
-                challenger: request.challenger,
                 author: request.author,
                 reviewer: request.reviewer.clone(),
             });

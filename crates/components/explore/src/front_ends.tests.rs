@@ -259,9 +259,8 @@ fn a_failed_delivery_of_an_answer_from_elsewhere_leaves_the_pane_unchanged() {
     assert!(component.status.is_empty(), "{}", component.status);
 }
 
-fn started_elsewhere(challenger: bool) -> (TurnRequest, ExploreRound) {
-    let mut exploration = Exploration::new(asked_round().exploration.comparison);
-    exploration.challenger = challenger;
+fn started_elsewhere() -> (TurnRequest, ExploreRound) {
+    let exploration = Exploration::new(asked_round().exploration.comparison);
     let mut copy = exploration.clone();
     let kickoff = copy.request(None, None).unwrap();
     let mut round = ExploreRound::new(exploration);
@@ -294,7 +293,7 @@ impl Pane {
 fn a_round_started_elsewhere_shows_in_the_pane_as_one_started_there() {
     let mut pane = Pane::starting();
     pane.bus.publish(ExplorePageStart(Ok(()))).unwrap();
-    let (kickoff, round) = started_elsewhere(true);
+    let (kickoff, round) = started_elsewhere();
 
     let actions = pane
         .bus
@@ -319,7 +318,6 @@ fn a_round_started_elsewhere_shows_in_the_pane_as_one_started_there() {
         .as_ref()
         .expect("the pane shows the round");
     assert_eq!(shown.instance, round.exploration.instance);
-    assert!(shown.challenger);
     assert!(component.progress == Progress::Waiting);
     assert!(
         component.shows_page_round(),
@@ -353,7 +351,7 @@ fn a_round_started_elsewhere_shows_in_the_pane_as_one_started_there() {
 fn a_failed_kickoff_of_a_round_started_elsewhere_offers_retry_in_the_pane() {
     let mut pane = Pane::starting();
     pane.bus.publish(ExplorePageStart(Ok(()))).unwrap();
-    let (kickoff, round) = started_elsewhere(false);
+    let (kickoff, round) = started_elsewhere();
     pane.bus
         .publish(ExplorePosted {
             request: kickoff.clone(),
@@ -375,9 +373,9 @@ fn a_failed_kickoff_of_a_round_started_elsewhere_offers_retry_in_the_pane() {
 #[test]
 fn a_round_started_elsewhere_leaves_a_pane_that_is_starting_its_own() {
     let mut pane = Pane::starting();
-    let actions = pane.component().start(StartButton::START_IN_PANE.start);
+    let actions = pane.component().start(StartButton::START_IN_PANE.front);
     assert!(!actions.is_empty(), "the pane asks the session to capture");
-    let (kickoff, round) = started_elsewhere(false);
+    let (kickoff, round) = started_elsewhere();
 
     pane.bus
         .publish(ExplorePosted {
@@ -400,10 +398,10 @@ fn a_round_starting_on_the_page_shows_in_the_pane_until_its_kickoff_is_saved() {
     let component = pane.component();
     assert!(component.progress == Progress::Waiting);
     assert!(
-        component.start(StartButton::START_IN_PANE.start).is_empty(),
+        component.start(StartButton::START_IN_PANE.front).is_empty(),
         "no second start from the pane"
     );
-    let (kickoff, round) = started_elsewhere(false);
+    let (kickoff, round) = started_elsewhere();
     pane.bus
         .publish(ExplorePosted {
             request: kickoff,
@@ -437,7 +435,7 @@ fn a_kickoff_saved_after_the_pane_stopped_the_page_start_leaves_the_start_screen
     let mut pane = Pane::starting();
     pane.bus.publish(ExplorePageStart(Ok(()))).unwrap();
     pane.component().cancel();
-    let (kickoff, round) = started_elsewhere(false);
+    let (kickoff, round) = started_elsewhere();
 
     pane.bus
         .publish(ExplorePosted {
@@ -464,7 +462,7 @@ fn a_round_that_could_not_start_on_the_page_leaves_the_pane_on_its_start_screen(
                 )))
                 .unwrap();
         } else {
-            let (kickoff, _) = started_elsewhere(false);
+            let (kickoff, _) = started_elsewhere();
             pane.bus
                 .publish(ExplorePosted {
                     request: kickoff,

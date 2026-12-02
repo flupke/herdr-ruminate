@@ -93,6 +93,9 @@ pub struct ExplorePageNotOpened(pub review_explore_page_opening::PageNotOpened);
 pub struct ExplorePageStart(pub Result<(), String>);
 
 #[derive(Clone, Debug)]
+pub struct ExploreStartStep(pub String);
+
+#[derive(Clone, Debug)]
 pub struct ExploreStartBlock(pub Option<review_explore::StartBlock>);
 
 #[derive(Clone, Debug)]

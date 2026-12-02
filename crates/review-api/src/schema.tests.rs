@@ -264,30 +264,6 @@ fn both_explore_schemas_ask_each_not_relevant_mark_for_its_reason_and_test() {
 }
 
 #[test]
-fn both_explore_schemas_take_the_challengers_proposals_with_their_results() {
-    for (name, schema) in [
-        ("submit-question", question_schema()),
-        ("submit-conclusion", conclusion_schema()),
-    ] {
-        assert_eq!(
-            schema["properties"]["challenger_proposals"]["items"]["$ref"],
-            "#/$defs/ChallengerProposal",
-            "{name}"
-        );
-        let required = schema["required"].as_array().unwrap();
-        assert!(!required.contains(&json!("challenger_proposals")), "{name}");
-        let proposal = &schema["$defs"]["ChallengerProposal"];
-        let required = proposal["required"].as_array().unwrap();
-        assert!(required.contains(&json!("title")) && required.contains(&json!("result")));
-        assert!(!required.contains(&json!("reason")), "{name}");
-        let results = schema["$defs"]["ProposalResult"].to_string();
-        for result in ["asked", "merged", "retired", "kept"] {
-            assert!(results.contains(&format!("\"{result}\"")), "{results}");
-        }
-    }
-}
-
-#[test]
 fn the_question_schema_asks_for_a_thesis_for_the_change_and_each_part_of_its_design() {
     let schema = question_schema();
     let definitions = &schema["$defs"];

@@ -7,7 +7,7 @@ test('the reviewer starts a round, reads its design, then goes on to question 1'
 
   await screen.getByRole('button', 'Start').tap();
   await expect(screen.getByRole('status')).toContainText('Preparing the round');
-  expect(await explore.starts()).toEqual([{ challenger: false }]);
+  expect(await explore.starts()).toEqual([{}]);
 
   await explore.sendKickoff();
   await expect(screen.getByRole('status')).toContainText('The agent is working');
@@ -21,15 +21,6 @@ test('the reviewer starts a round, reads its design, then goes on to question 1'
   await expect(design).toBeHidden();
 });
 
-test('the reviewer starts a round with the Challenger', async ({ explore, screen }) => {
-  await explore.open();
-  await explore.reset();
-
-  await screen.getByRole('button', 'Start with Challenger').tap();
-  await expect(screen.getByRole('status')).toContainText('Preparing the round');
-  expect(await explore.starts()).toEqual([{ challenger: true }]);
-});
-
 test("the reviewer starts a round on someone else's change, which ends in a review to post", async ({
   explore,
   screen,
@@ -41,7 +32,7 @@ test("the reviewer starts a round on someone else's change, which ends in a revi
   await screen.getByRole('textbox', /^Your name/).fill('  Viktor  ');
   await screen.getByRole('button', 'Start').tap();
   await expect(screen.getByRole('status')).toContainText('Preparing the round');
-  expect(await explore.starts()).toEqual([{ challenger: false, others: true, reviewer: 'Viktor' }]);
+  expect(await explore.starts()).toEqual([{ others: true, reviewer: 'Viktor' }]);
 
   await explore.sendKickoff();
   await explore.askQuestion();

@@ -1,6 +1,6 @@
 ---
 name: real-agent-checks
-description: Load before running or planning a check with real Claude Code or Codex (the run-ahead and herdr-core contract checks, a real Explore round), after an upgrade of Claude Code, Herdr or herdr-core, or a change to forks, prompt delivery or the Explore models.
+description: Load before running or planning a check with real Claude Code or Codex (the run-ahead and herdr-core contract checks, a real Explore round), after an upgrade of Claude Code, Herdr or herdr-core, or a change to forks, prompt delivery or the fresh agent of a round.
 ---
 
 # Checks with real agents
@@ -84,8 +84,9 @@ herdr-core 0.1.22, where each `BypassSandbox` command waits for agy's own review
 
 ## Run-ahead with real Claude Code under herdr-app
 
-Checked once with herdr-app 0.1.13, herdr-core 0.1.18 and Claude Code 2.1.318. Run it again
-after a change to the forks or the switch. About ten Sonnet turns on the user's subscription.
+Checked with herdr-app 0.1.13, herdr-core 0.1.18 and Claude Code 2.1.318, and with Claude Code
+2.1.334, where Start's `/clear` opened the conversation of the round's first prompt. Run it again
+after a change to the forks, the switch or the fresh agent of a round. About ten Sonnet turns on the user's subscription.
 The private herdr-app is in the `visual-testing` skill.
 
 1. `make build`, then herdr-common's `app-sandbox start --plain --size 2400x4000 <name>` (plain:
@@ -102,7 +103,10 @@ The private herdr-app is in the `visual-testing` skill.
    `hc keys <t> down enter`. The sandbox's terminals have a `HOME` of their own: set `HOME` to
    yours, and `CLAUDE_CONFIG_DIR` to the configuration whose account pays, when it is not
    `~/.claude` (an account at its weekly limit answers no turn). For an agent in Code Mode, add
-   `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`: no fork starts, and the pane says why. Quit the agent
+   `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`: no fork starts, and the pane says why. When the
+   user's settings turn Code Mode on, turn it off with `env` in the `--settings` file. Start the
+   reviewer with every folder of herdr-bowtie out of its `PATH`, or a Start calls the user's
+   herdr-bowtie. Quit the agent
    with `/exit`.
 5. `herdr-app do mod.open '{"name":"herdr-progressive-reviewer"}'`; in the pane, `e`, then `p`
    (Start in the pane). Once `run-ahead.log` in the private state says the fork submitted,
@@ -112,35 +116,31 @@ The private herdr-app is in the `visual-testing` skill.
    the second on Confirm reset. A new build reaches the round once the pane is closed
    (`pane.close`) and opened again: the round goes on.
 
-## A real round after a change to the Explore models
+## A Start beside a real herdr-bowtie worker
 
-The free tests come first. The hooks module's own tests (`plugin/hooks/register.test.ts`) run in
-Claude Code's test kit, `claude plugin test`, which `crates/claude-hooks/tests/hooks_module.rs`
-runs in `make test`: it needs the user's `claude` on the PATH. They switch on the prompts in
-`plugin/hooks/round-prompts.ts`, which the runner test
-`the_hooks_module_s_tests_switch_on_the_prompts_the_reviewer_sends` holds to the prompts the
-reviewer writes. After a change to a prompt, run that test with `BLESS=1` to write the file
-again; the module's tests then say whether the module still knows the prompt's first line.
-`tsc -p crates/claude-hooks/plugin` type-checks the module only once Claude Code loaded the
-plugin from this folder, which writes its types under `.claude-plugin/types/` (ignored), so
-`make lint` does not run it.
+Checked with herdr-bowtie bc668a7c on 2026-12-03. Run it again after a change to the fresh agent
+of a round, or to herdr-bowtie's `human-reviews start --replace`. It uses fake agents, never the
+user's tasks, and costs nothing.
 
-These tests cannot prove what Claude Code does with the prompts. For that, run one real round
-in a private herdr-app (`visual-testing` skill), with `--plain`. About thirty Opus requests and
-a few Sonnet ones on the account's subscription.
-
-1. A scratch jj repository with one small change, and a folder holding a `bt-self-review.md` on
-   another model than the agent's (Opus 5.5 at high, the agent on Sonnet 5.5 at low).
-2. In the space's terminal, `claude` through `env` with the scratch XDG folders unset,
-   `HOME` and the `CLAUDE_CONFIG_DIR` of the account the session runs under, `--model` and
-   `--effort`, `--add-dir <that folder>`, `--plugin-dir <checkout>/crates/claude-hooks/plugin`,
-   and `--settings` holding `enabledPlugins` with the installed `progressive-reviewer@...` off and
-   `pluginConfigs."progressive-reviewer@inline"` with this checkout's `bin/reviewer-control`.
-3. `mod.open`, `e`, `p`; answer each question with its number and `ctrl+enter`; `ctrl+enter` in the
-   conclusion's editor sends Implement.
-4. Read the transcript: every `api-request` of the round on the reviewer's model and effort, the
-   subagent's on the worker's, its Write calls, then the pane's agent's `jj diff` and tests. Check
-   `~/.claude/settings.json` is unchanged (checksum before and after).
+1. Clone herdr-bowtie and herdr-common side by side in your scratch folder (`jj git clone`), and
+   run `scripts/dev-shell make vision` in the herdr-bowtie clone. Drive its
+   `scripts/vision-mcp` over stdio from a small script (its private-herdr skill,
+   vision-server.md): `start` with `herdr_app` and `herdr_bowtie`.
+2. `repo`, then `herdr_bowtie` `project add`. Give the base a `main` from the shell tab with
+   `hc send`. `herdr_bowtie` `task new --worker --space <space>`, then `call_tool`
+   `declare_ticket` and `wait_on_user` on the worker's terminal, and `fake_agent` `end_turn`.
+   Change a file in the task's workspace (`/tmp/focus/repos/<name>.task-1`).
+3. Open the reviewer beside the worker: `herdr_app` `do pane.split` with `direction` `right`,
+   the worker's `pane` and an `argv` of `bash -c` that goes to the workspace and runs this
+   checkout's `target/debug/reviewer --focused-terminal <worker's terminal> --herdr-app-home
+   "$HERDR_APP_HOME"`. Put `HERDR_PLUGIN_STATE_DIR`, `HERDR_REVIEWER_PORT` and the clone's
+   `target/debug` before `PATH` (quoted: the user's `PATH` has a space). The pane then
+   reaches the session's daemon through the sandbox's `XDG_RUNTIME_DIR`; without the clone
+   first on `PATH`, it runs the user's installed herdr-bowtie against that daemon.
+4. `key` `e`, then `p`. `fake_agents` lists the new agent's `started` with its model,
+   and its restart prompt. `fake_agent` `end_turn` on the worker's terminal ends that first
+   turn, and the round's first prompt follows. `config settings` with another model for the role
+   `human_reviews` shows the next Start's agent on it.
 
 ## A Codex TUI in a test
 

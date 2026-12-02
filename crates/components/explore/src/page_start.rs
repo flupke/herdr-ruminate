@@ -33,7 +33,6 @@ impl ExploreComponent {
         }
         match &event.result {
             Ok(round) => {
-                self.challenger = round.exploration.challenger;
                 self.open_round(round.exploration.clone());
                 self.adopt(round);
                 self.status = "Waiting for the implementation agent…".into();

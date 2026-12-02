@@ -72,6 +72,7 @@ enum Awaiting {
     Resume {
         session: String,
     },
+    Clear,
     Prompt {
         session: Option<String>,
         text: String,
@@ -101,6 +102,7 @@ impl OtherPrompts {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Heard {
     Resumed,
+    Cleared,
     Blocked { prompt: String },
     Submitted,
     Joined { left: String },
@@ -215,6 +217,10 @@ impl AgentHooks {
         )
     }
 
+    pub fn expect_clear(&self, agent: &HookedAgent, block: &str) -> Expectation {
+        self.expect(agent, Awaiting::Clear, block)
+    }
+
     pub fn expect_prompt(
         &self,
         agent: &HookedAgent,
@@ -287,15 +293,11 @@ impl Expectations {
             return;
         };
         match report.event {
-            AgentEvent::SessionStarted {
-                session,
-                source: SessionSource::Resume,
-            } => {
+            AgentEvent::SessionStarted { session, source } => {
                 if let Some(pane) = report.pane {
-                    self.resumed(&Named::Pane(pane), &session);
+                    self.started(&Named::Pane(pane), &session, source);
                 }
             }
-            AgentEvent::SessionStarted { .. } => {}
             AgentEvent::PromptSubmitted { prompt, session } => {
                 let agent = match (report.pane, &session) {
                     (Some(pane), _) => Some(Named::Pane(pane)),
@@ -313,14 +315,24 @@ impl Expectations {
         }
     }
 
-    fn resumed(&self, agent: &Named, session: &str) {
+    fn started(&self, agent: &Named, session: &str, source: SessionSource) {
+        match source {
+            SessionSource::Resume => self.hear(agent, &Heard::Resumed, |awaiting| {
+                matches!(awaiting, Awaiting::Resume { session: expected } if expected == session)
+            }),
+            SessionSource::Clear => self.hear(agent, &Heard::Cleared, |awaiting| {
+                matches!(awaiting, Awaiting::Clear)
+            }),
+            SessionSource::Other => {}
+        }
+    }
+
+    fn hear(&self, agent: &Named, news: &Heard, awaits: impl Fn(&Awaiting) -> bool) {
         let mut agents = self.lock();
         let mut heard = false;
         for awaited in agents.get_mut(agent).into_iter().flatten() {
-            if matches!(&awaited.awaiting, Awaiting::Resume { session: expected } if expected == session)
-                && awaited.heard.is_none()
-            {
-                awaited.heard = Some(Heard::Resumed);
+            if awaits(&awaited.awaiting) && awaited.heard.is_none() {
+                awaited.heard = Some(news.clone());
                 heard = true;
             }
         }
@@ -351,7 +363,7 @@ impl Expectations {
 impl Awaited {
     fn blocks(&self, prompt: &str, session: Option<&str>) -> bool {
         match &self.awaiting {
-            Awaiting::Resume { .. } => true,
+            Awaiting::Resume { .. } | Awaiting::Clear => true,
             Awaiting::Prompt { text, others, .. } => {
                 let mine = prompt.contains(text.trim());
                 self.heard.is_none()
@@ -373,7 +385,7 @@ impl Awaited {
 
     fn hears(&self, prompt: &str, session: Option<&str>, blocked: bool) -> Option<Heard> {
         match &self.awaiting {
-            Awaiting::Resume { .. } => blocked.then(|| Heard::Blocked {
+            Awaiting::Resume { .. } | Awaiting::Clear => blocked.then(|| Heard::Blocked {
                 prompt: prompt.to_owned(),
             }),
             Awaiting::Prompt { text, .. } if prompt.contains(text.trim()) => Some(if !blocked {

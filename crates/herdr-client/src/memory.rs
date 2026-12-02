@@ -3,9 +3,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::client::EventCanceller;
-use crate::protocol::{
-    Agent, AgentPort, PaneId, PaneProcess, PaneProcessInfo, PromptWait, SessionSnapshot,
-};
+use crate::protocol::{Agent, AgentPort, PaneId, PaneProcessInfo, PromptWait, SessionSnapshot};
 use crate::{Error, Result};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -30,7 +28,6 @@ struct Host {
     session: SessionSnapshot,
     agents: Vec<Agent>,
     process_groups: HashMap<PaneId, u32>,
-    commands: HashMap<PaneId, Vec<String>>,
     prompts: Vec<SentPrompt>,
     swallowing: HashSet<PaneId>,
     announces_sessions: bool,
@@ -68,11 +65,6 @@ impl InMemoryAgents {
 
     pub fn set_process_group(&self, pane_id: &PaneId, group: u32) {
         self.host().process_groups.insert(pane_id.clone(), group);
-    }
-
-    pub fn set_command(&self, pane_id: &PaneId, argv: &[&str]) {
-        let argv = argv.iter().map(|argument| (*argument).to_owned()).collect();
-        self.host().commands.insert(pane_id.clone(), argv);
     }
 
     pub fn swallow_prompts(&self, pane_id: &PaneId, swallow: bool) {
@@ -194,16 +186,7 @@ impl AgentPort for InMemoryAgents {
         Ok(PaneProcessInfo {
             pane_id: pane_id.clone(),
             foreground_process_group_id: host.process_groups.get(pane_id).copied(),
-            foreground_processes: host
-                .commands
-                .get(pane_id)
-                .map(|argv| PaneProcess {
-                    pid: 0,
-                    name: argv.first().cloned().unwrap_or_default(),
-                    argv: Some(argv.clone()),
-                })
-                .into_iter()
-                .collect(),
+            foreground_processes: Vec::new(),
         })
     }
 

@@ -424,7 +424,7 @@ fn reset_on_the_page_closes_the_round_as_reset_in_the_pane() {
         matches!(harness.reopen().result, Ok(None)),
         "reopening shows the start screen"
     );
-    assert_eq!(harness.start_on_page(false), Ok(()), "a new round starts");
+    assert_eq!(harness.start_on_page(), Ok(()), "a new round starts");
 }
 
 #[test]

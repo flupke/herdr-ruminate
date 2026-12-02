@@ -18,7 +18,7 @@ impl ExploreComponent {
 
     pub(super) fn front_control(&mut self, control: FrontControl) -> Vec<Action> {
         match control {
-            FrontControl::Start(start) => self.start(start),
+            FrontControl::Start(front) => self.start(front),
             FrontControl::OpenPage if self.shows_page_round() => {
                 self.open_page(PageScreen::Current)
             }
@@ -36,6 +36,9 @@ impl ExploreComponent {
         };
         if let ExploreTurnShortcut::Setting(setting) = shortcut {
             return self.setting(setting);
+        }
+        if shortcut == ExploreTurnShortcut::Cancel && self.stops_start() {
+            return self.cancel();
         }
         PageRoundButton::of(shortcut)
             .map(|button| self.front_control(button.control))
@@ -79,15 +82,25 @@ impl ExploreComponent {
         );
         layout.text(self.page_round_state(), palette.dim, None);
         layout.gap();
+        let stop = self
+            .stops_start()
+            .then(|| ("Stop waiting".into(), Control::Cancel));
         layout.controls(
             PageRoundButton::ALL
-                .map(|button| (button.label.into(), Control::Front(button.control))),
+                .map(|button| (button.label.into(), Control::Front(button.control)))
+                .into_iter()
+                .chain(stop),
         );
+    }
+
+    fn stops_start(&self) -> bool {
+        self.exploration.is_none()
+            && matches!(self.progress, Progress::Waiting | Progress::Capturing)
     }
 
     fn page_round_state(&self) -> String {
         let Some(exploration) = &self.exploration else {
-            return "Starting: the reviewer prepares the round.".into();
+            return self.status.clone();
         };
         if self.durable.error.is_some() || self.durable.historical {
             return self.status.clone();

@@ -68,7 +68,6 @@ impl Exploration {
         self.validate_glossary(&update.glossary)?;
         self.validate_agenda(update, comparison)?;
         self.validate_marks(update, comparison)?;
-        self.validate_challenger_proposals(update)?;
         if let Some(question) = &update.next {
             self.validate_question(question, update, comparison)?;
         }
@@ -121,17 +120,6 @@ impl Exploration {
             "Only the first turn explains the design; leave design null and correct it in reply"
         );
         design.validate()
-    }
-
-    fn validate_challenger_proposals(&self, update: &InterviewUpdate) -> eyre::Result<()> {
-        eyre::ensure!(
-            self.challenger || update.challenger_proposals.is_empty(),
-            "challenger_proposals belong to a round with a challenger; this round has none"
-        );
-        update
-            .challenger_proposals
-            .iter()
-            .try_for_each(crate::ChallengerProposal::validate)
     }
 
     fn validate_interpretation(&self, update: &InterviewUpdate) -> eyre::Result<()> {

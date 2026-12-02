@@ -3,7 +3,7 @@
 /** @import { Page } from "./page.js" */
 
 /**
- * @typedef {{ form: HTMLFormElement, data: FormData, submitter: HTMLElement | null }} Submitted
+ * @typedef {{ form: HTMLFormElement, data: FormData }} Submitted
  */
 
 /** @type {Record<string, (submitted: Submitted) => Call>} */
@@ -30,10 +30,9 @@ const CALLS = {
       number: number(data, 'number'),
     },
   }),
-  start: ({ data, submitter }) => ({
+  start: ({ data }) => ({
     method: 'start',
     params: {
-      challenger: submitter instanceof HTMLButtonElement && submitter.value === 'true',
       start: text(data, 'start'),
       others: optional(data, 'whose') === 'others',
       reviewer: optional(data, 'reviewer') ?? '',
@@ -174,7 +173,7 @@ export class Actions {
     event.preventDefault();
     const make = CALLS[form.dataset.method ?? ''];
     if (!make || form.dataset.sent === 'true' || !this.connected || !ready(form)) return;
-    const call = make({ form, data: new FormData(form), submitter: event.submitter });
+    const call = make({ form, data: new FormData(form) });
     this.sending(form, true);
     this.page.showNotice(null);
     try {

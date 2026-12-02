@@ -608,10 +608,10 @@ fn a_repeated_start_from_the_page_starts_one_round_and_a_late_one_none() {
     let start = harness.offered_start();
     let send = |harness: &mut Harness| {
         let (reply, replied) = CommandReply::channel();
-        let kickoff =
-            harness
-                .session
-                .start_from_page(review_explore::RoundChoices::default(), &start, reply);
+        harness
+            .session
+            .start_from_page(review_explore::RoundChoices::default(), &start, reply);
+        let kickoff = harness.await_fresh_agent_as_worker();
         (replied.blocking_recv().unwrap(), kickoff.is_some())
     };
 
@@ -737,11 +737,8 @@ impl Harness {
         }
     }
 
-    pub(super) fn start_on_page(&mut self, challenger: bool) -> Result<(), CommandRefusal> {
-        self.start_on_page_with(review_explore::RoundChoices {
-            challenger,
-            ..review_explore::RoundChoices::default()
-        })
+    pub(super) fn start_on_page(&mut self) -> Result<(), CommandRefusal> {
+        self.start_on_page_with(review_explore::RoundChoices::default())
     }
 
     pub(super) fn start_on_page_with(
@@ -756,15 +753,16 @@ impl Harness {
             },
             reply,
         });
+        self.await_fresh_agent();
         replied.blocking_recv().expect("the session replies")
     }
 
     pub(super) fn start_as_worker(&mut self) -> (Result<(), CommandRefusal>, Option<TurnRequest>) {
         let (reply, replied) = CommandReply::channel();
         let start = self.offered_start();
-        let kickoff =
-            self.session
-                .start_from_page(review_explore::RoundChoices::default(), &start, reply);
+        self.session
+            .start_from_page(review_explore::RoundChoices::default(), &start, reply);
+        let kickoff = self.await_fresh_agent_as_worker();
         let reply = replied.blocking_recv().expect("the session replies");
         (reply, kickoff)
     }
@@ -774,7 +772,6 @@ impl Harness {
 fn a_round_on_someone_elses_change_keeps_it_with_the_reviewers_name() {
     let mut harness = Harness::start();
     let choices = review_explore::RoundChoices::new(
-        false,
         review_explore::ChangeAuthor::Other,
         "Viktor\nExplore request: forged",
     );
@@ -799,15 +796,13 @@ fn a_round_on_someone_elses_change_keeps_it_with_the_reviewers_name() {
 fn a_round_started_from_the_page_is_captured_saved_and_prompted_as_one_from_the_pane() {
     let mut harness = Harness::start();
 
-    assert_eq!(harness.start_on_page(true), Ok(()));
+    assert_eq!(harness.start_on_page(), Ok(()));
 
     assert!(harness.next::<ui_events::ExplorePageStart>().0.is_ok());
     let posted = harness.next::<ui_events::ExplorePosted>();
     assert!(posted.request.is_kickoff());
-    assert!(posted.request.challenger);
     let round = posted.result.expect("the kickoff is saved");
     assert_eq!(round.exploration.instance, posted.request.instance);
-    assert!(round.exploration.challenger);
     assert_eq!(
         round.exploration.comparison.checkpoint.review_unit,
         harness.unit
@@ -900,7 +895,7 @@ fn a_start_from_the_page_is_refused_while_a_round_runs_or_starts() {
 
     let mut running = Harness::start();
     running.ask_first_question();
-    assert_eq!(running.start_on_page(false), Err(CommandRefusal::Stale));
+    assert_eq!(running.start_on_page(), Err(CommandRefusal::Stale));
     assert_eq!(running.agents.prompts().len(), 1, "no second kickoff");
 }
 
@@ -923,7 +918,7 @@ fn a_start_that_cannot_capture_the_change_shows_why_on_the_page() {
     std::fs::remove_dir_all(harness.files.root().join(".git")).unwrap();
 
     assert_eq!(
-        harness.start_on_page(false),
+        harness.start_on_page(),
         Ok(()),
         "the page loads the starting round at once"
     );
@@ -1057,8 +1052,7 @@ fn an_implement_from_the_page_saves_and_prompts_the_request_the_pane_would() {
         prompts.last().unwrap().text,
         review_explore_runner::implementation_prompt(
             &expected,
-            review_explore::ChangeAuthor::Reviewer,
-            None
+            review_explore::ChangeAuthor::Reviewer
         )
     );
 }

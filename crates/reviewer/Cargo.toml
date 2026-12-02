@@ -24,6 +24,7 @@ review-explore-page = { path = "../review-explore-page" }
 review-explore-page-host = { path = "../review-explore-page-host" }
 review-explore-page-opening = { path = "../review-explore-page-opening" }
 review-explore-page-settings = { path = "../review-explore-page-settings" }
+fresh-agent = { path = "../fresh-agent" }
 review-explore-session = { path = "../review-explore-session" }
 review-explore-stats = { path = "../review-explore-stats" }
 review-run-ahead = { path = "../review-run-ahead" }

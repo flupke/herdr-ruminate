@@ -22,6 +22,8 @@ const CONCLUSION: &str = "Keep the policy.";
 mod cancel;
 #[path = "diagram.tests.rs"]
 mod diagram;
+#[path = "fresh_agent.tests.rs"]
+mod fresh_agent;
 #[path = "front_ends.tests.rs"]
 mod front_ends;
 #[path = "mark_tally.tests.rs"]
@@ -63,6 +65,7 @@ struct Harness {
     threads: review_thread_service::Worker,
     forks: run_ahead::FakeForks,
     hooks: Option<Arc<agent_hooks::AgentHooks>>,
+    herdr_bowtie: HerdrBowtie,
     files: Box<dyn ReviewRepositoryFixture>,
     state: TempDir,
     run_ahead_unavailable: Vec<Option<String>>,
@@ -118,6 +121,8 @@ impl Harness {
                 forks: Arc::new(run_ahead::FakeForks::default()),
                 talk_quiet: TALK_QUIET,
                 hooks: None,
+                herdr_bowtie: HerdrBowtie::absent(),
+                fresh_agent_waits: fresh_agent_waits(),
                 references: None,
             }),
             events,
@@ -136,6 +141,7 @@ impl Harness {
             threads,
             forks: run_ahead::FakeForks::default(),
             hooks: None,
+            herdr_bowtie: HerdrBowtie::absent(),
             files,
             state,
             run_ahead_unavailable: Vec::new(),
@@ -170,6 +176,8 @@ impl Harness {
             forks: Arc::new(self.forks.clone()),
             talk_quiet: TALK_QUIET,
             hooks: self.hooks.clone(),
+            herdr_bowtie: self.herdr_bowtie.clone(),
+            fresh_agent_waits: fresh_agent_waits(),
             references: None,
         });
         let unit = self.unit.clone();
@@ -188,8 +196,27 @@ impl Harness {
         }
     }
 
+    fn await_fresh_agent(&mut self) {
+        while self.session.state.awaited_agent.is_some() {
+            let input = self.inbox.recv().unwrap();
+            self.session.handle(input);
+        }
+    }
+
+    fn await_fresh_agent_as_worker(&mut self) -> Option<TurnRequest> {
+        let mut kickoff = None;
+        while self.session.state.awaited_agent.is_some() {
+            match self.inbox.recv().unwrap() {
+                Input::FreshAgent(input) => kickoff = self.session.fresh_agent(input),
+                input => self.session.handle(input),
+            }
+        }
+        kickoff
+    }
+
     fn capture(&mut self) {
         self.session.handle(Input::Command(Command::Start));
+        self.await_fresh_agent();
         let comparison = self.next::<ui_events::ExploreCaptured>().result.unwrap();
         self.exploration = Some(Exploration::new(comparison));
     }
@@ -446,6 +473,15 @@ impl AgentPort for GatedAgents {
     }
 }
 
+fn fresh_agent_waits() -> FreshAgentWaits {
+    FreshAgentWaits {
+        settle: Duration::ZERO,
+        poll: Duration::from_millis(1),
+        first_turn: Duration::ZERO,
+        ..FreshAgentWaits::default()
+    }
+}
+
 fn target() -> AgentTarget {
     AgentTarget::new(tab(), Some(PaneId(PANE.into())))
 }
@@ -671,96 +707,6 @@ fn the_lines_an_answer_settled_are_marked_reviewed_by_explore() {
         panic!("the line was marked");
     };
     assert_eq!(record.author, review_types::MarkAuthor::Explore { answer });
-}
-
-impl Harness {
-    fn claude_started_by_herdr_bowtie(&self, reviewer_settings: bool) -> tempfile::TempDir {
-        let folder = tempfile::tempdir().unwrap();
-        if reviewer_settings {
-            let agents = folder.path().join(".claude/agents");
-            std::fs::create_dir_all(&agents).unwrap();
-            std::fs::write(
-                agents.join("bt-self-review.md"),
-                "---\nname: bt-self-review\nmodel: claude-fable-5-2\neffort: max\n---\n\nReview.\n",
-            )
-            .unwrap();
-        }
-        self.agents.upsert_agent(Agent {
-            agent: Some("claude".into()),
-            ..agent()
-        });
-        let added = folder.path().to_str().unwrap();
-        let command = [
-            "claude",
-            "--model",
-            "claude-opus-5-5",
-            "--effort",
-            "high",
-            "--add-dir",
-            added,
-        ];
-        self.agents.set_command(&PaneId(PANE.into()), &command);
-        folder
-    }
-}
-
-pub(crate) const ON_FABLE: &str = "\nExplore runs on claude-fable-5-2 at max effort.\n";
-
-#[test]
-fn a_round_of_an_agent_herdr_bowtie_started_runs_on_its_reviewer_s_model_and_effort() {
-    let mut harness = Harness::start();
-    let _folder = harness.claude_started_by_herdr_bowtie(true);
-    harness.capture();
-    let first = harness.request(None);
-    let access = harness.turn(&first);
-    let kickoff = harness.agents.prompts()[0].text.clone();
-    assert!(kickoff.contains(ON_FABLE), "{kickoff}");
-
-    assert!(applied(harness.submit(&access, question(&first, 1))));
-    harness.answer("Keep it.");
-
-    let next = harness.agents.prompts()[1].text.clone();
-    assert!(next.contains(ON_FABLE), "every turn names it: {next}");
-}
-
-#[test]
-fn implement_on_an_agent_herdr_bowtie_started_has_a_subagent_on_its_worker_s_model_do_it() {
-    let mut harness = Harness::start();
-    let _folder = harness.claude_started_by_herdr_bowtie(true);
-    harness.conclude();
-    let request = harness
-        .saved()
-        .exploration
-        .implementation("Add a regression test.".into())
-        .unwrap();
-    let before = harness.agents.prompts().len();
-
-    harness
-        .session
-        .handle(Input::Command(Command::Implement(request.clone())));
-
-    let finished = harness.next::<ui_events::ExploreImplementationFinished>();
-    assert_eq!(finished.state, review_explore::ImplementationState::Sent);
-    let prompt = harness.agents.prompts()[before].text.clone();
-    for named in ["`opus`", "`high`"] {
-        assert!(prompt.contains(named), "{named}: {prompt}");
-    }
-    assert!(
-        prompt.ends_with("Tasks from the reviewer:\nAdd a regression test."),
-        "{prompt}"
-    );
-}
-
-#[test]
-fn a_round_of_an_agent_without_the_reviewer_s_settings_starts_as_before() {
-    let mut harness = Harness::start();
-    let _folder = harness.claude_started_by_herdr_bowtie(false);
-    harness.capture();
-    let first = harness.request(None);
-    harness.turn(&first);
-
-    let kickoff = harness.agents.prompts()[0].text.clone();
-    assert!(!kickoff.contains("Explore runs on"), "{kickoff}");
 }
 
 #[test]
@@ -1044,21 +990,6 @@ fn back_at_the_drawing_board_the_question_s_marks_wait_and_the_agent_concludes_w
             .to_be_implemented,
         "Keep one queue per conversation."
     );
-}
-
-#[test]
-fn a_round_keeps_its_challenger_from_the_kickoff() {
-    let mut harness = Harness::start();
-    harness.capture();
-    harness.exploration.as_mut().unwrap().challenger = true;
-    let first = harness.request(None);
-
-    let access = harness.turn(&first);
-
-    assert!(harness.saved().exploration.challenger);
-    assert!(applied(harness.submit(&access, question(&first, 1))));
-    let (answered, _) = harness.answer("Keep it.");
-    assert!(answered.challenger && harness.saved().exploration.challenger);
 }
 
 #[test]

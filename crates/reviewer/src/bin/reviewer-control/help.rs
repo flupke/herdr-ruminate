@@ -171,10 +171,9 @@ independent decisions into one question or invite picking multiple options. On t
 design explains the design of the change before that question. After a human answer, reviewed
 and reopened mark or reopen the changed lines it settled. On any turn, not_relevant marks the
 lines read that hold no decision, each with its reason and, for tested_mechanics, the test that
-covers it. In a round with a challenger, challenger_proposals reports what became of each
-question it proposed. Returns shown_as, the question's number on the reviewer's screens, and
-applied: false for an identical retry of an accepted turn. Once it is accepted, end your turn:
-the reviewer's answer comes with a new prompt.
+covers it. Returns shown_as, the question's number on the reviewer's screens, and applied: false
+for an identical retry of an accepted turn. Once it is accepted, end your turn: the reviewer's
+answer comes with a new prompt.
 
 Usage: reviewer-control submit-question --review <access> [--file <path> | --json <json>] [--port <port>]
        reviewer-control submit-question --schema
@@ -195,7 +194,6 @@ Payload fields (JSON object, deny_unknown_fields; run --schema for exact types):
   reviewed              [{path, side, lines}] (optional)
   reopened              [{path, side, lines}] (optional)
   not_relevant          [{path, side, lines, reason, test?}] (optional)
-  challenger_proposals  [{title, result, reason?}] (optional)
   reply                 {text, evidence} | null (required)
   design                {thesis, overview, data_flow, algorithm, alternatives} | null (first turn)
   glossary              {term: definition} (optional; terms from the repository's glossary only, never code names)
@@ -257,11 +255,10 @@ editable by the human), and future_work (optional or later work). quiz holds one
 whiteboard-level question for the human per key aspect of the change, or is empty with
 quiz_empty_reason saying why. Preserve the final answer's interpretation and mark the lines
 it settled in reviewed and reopened, and the lines read that hold no decision in
-not_relevant, each with its reason and, for tested_mechanics, the test that covers it. In a
-round with a challenger, challenger_proposals reports what became of each question it
-proposed. This records the conclusion; only the human's Implement action authorizes
-implementation. Repair validation errors in the same request; retry transport failures with
-identical arguments. Once it is accepted, end your turn.
+not_relevant, each with its reason and, for tested_mechanics, the test that covers it. This
+records the conclusion; only the human's Implement action authorizes implementation. Repair
+validation errors in the same request; retry transport failures with identical arguments. Once it
+is accepted, end your turn.
 
 Usage: reviewer-control submit-conclusion --review <access> [--file <path> | --json <json>] [--port <port>]
        reviewer-control submit-conclusion --schema
@@ -282,7 +279,6 @@ Payload fields (JSON object, deny_unknown_fields; run --schema for exact types):
   reviewed              [{path, side, lines}] (optional)
   reopened              [{path, side, lines}] (optional)
   not_relevant          [{path, side, lines, reason, test?}] (optional)
-  challenger_proposals  [{title, result, reason?}] (optional)
   glossary              {term: definition} (optional; terms from the repository's glossary only, never code names)
   summary               string (required)
   to_be_implemented     string (required)

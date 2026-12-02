@@ -8,8 +8,8 @@ pub use explore::{
     ExplorePageSettingsLoaded, ExplorePageShared, ExplorePageStart, ExplorePageStopped,
     ExplorePageTunnel, ExplorePositionsChanged, ExplorePositionsRestored, ExplorePosted,
     ExploreProgress, ExploreRestored, ExploreRoundSettingsLoaded, ExploreRunAheadUnavailable,
-    ExploreStartBlock, ExploreStorageFailed, ExploreSubmission, ExploreTurnFinishing,
-    ExploreTurnPath, ExploreViewports, ImplementationProgress,
+    ExploreStartBlock, ExploreStartStep, ExploreStorageFailed, ExploreSubmission,
+    ExploreTurnFinishing, ExploreTurnPath, ExploreViewports, ImplementationProgress,
 };
 pub use threads::{
     EventSettled, NewRepliesRequested, ReviewNavigation, ReviewNavigationChanged, ReviewPane,

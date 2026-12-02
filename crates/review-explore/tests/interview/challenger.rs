@@ -1,16 +1,7 @@
 use super::*;
 
-fn proposal(title: &str, result: ProposalResult, reason: Option<&str>) -> ChallengerProposal {
-    ChallengerProposal {
-        title: title.into(),
-        result,
-        reason: reason.map(Into::into),
-    }
-}
-
-fn kickoff(challenger: bool, proposals: Vec<ChallengerProposal>) -> (Exploration, InterviewUpdate) {
+fn applied_kickoff() -> Exploration {
     let mut exploration = exploration();
-    exploration.challenger = challenger;
     let request = exploration.request(None, None).unwrap();
     let mut response = update(&request, Some(question(1)));
     response.topics.push(Topic {
@@ -18,98 +9,49 @@ fn kickoff(challenger: bool, proposals: Vec<ChallengerProposal>) -> (Exploration
         title: "Resolution".into(),
         ..Topic::default()
     });
-    response.challenger_proposals = proposals;
-    (exploration, response)
-}
-
-#[test]
-fn a_turn_saves_what_became_of_the_challengers_proposals() {
-    let proposals = vec![
-        proposal("Lock choice", ProposalResult::Asked, None),
-        proposal("Retry policy", ProposalResult::Merged, None),
-        proposal(
-            "Log format",
-            ProposalResult::Retired,
-            Some("policy.rs new 2 already logs it"),
-        ),
-        proposal("Timeouts", ProposalResult::Kept, None),
-    ];
-    let (mut exploration, response) = kickoff(true, proposals.clone());
-
     assert!(exploration.apply(response).unwrap());
-    let round: ExploreRound =
-        serde_json::from_value(serde_json::to_value(ExploreRound::new(exploration)).unwrap())
-            .unwrap();
+    exploration
+}
 
+#[test]
+fn a_round_saved_with_a_challenger_loads_with_its_proposals() {
+    let mut saved = serde_json::to_value(ExploreRound::new(applied_kickoff())).unwrap();
+    saved["exploration"]["challenger"] = serde_json::json!(true);
+    saved["exploration"]["conversation"][0]["update"]["challenger_proposals"] = serde_json::json!([
+        {"title": "Lock choice", "result": "asked"},
+        {"title": "Log format", "result": "retired", "reason": "policy.rs new 2 logs it"},
+        {"title": "Retry policy", "result": "merged"},
+        {"title": "Timeouts", "result": "kept"},
+    ]);
+
+    let round: ExploreRound = serde_json::from_value(saved).unwrap();
+
+    assert!(round.exploration.challenger);
+    let proposals = &round.exploration.conversation[0]
+        .update
+        .challenger_proposals;
+    let read: Vec<_> = proposals
+        .iter()
+        .map(|proposal| (proposal.title.as_str(), proposal.result))
+        .collect();
     assert_eq!(
-        round.exploration.conversation[0]
-            .update
-            .challenger_proposals,
-        proposals
+        read,
+        [
+            ("Lock choice", ProposalResult::Asked),
+            ("Log format", ProposalResult::Retired),
+            ("Retry policy", ProposalResult::Merged),
+            ("Timeouts", ProposalResult::Kept),
+        ]
     );
-}
-
-#[test]
-fn a_retired_proposal_needs_its_reason_and_every_proposal_a_title() {
-    for (proposals, expected) in [
-        (
-            vec![proposal("Log format", ProposalResult::Retired, None)],
-            "Log format",
-        ),
-        (
-            vec![proposal("Log format", ProposalResult::Retired, Some("  "))],
-            "Log format",
-        ),
-        (vec![proposal(" ", ProposalResult::Asked, None)], "title"),
-    ] {
-        let (mut exploration, response) = kickoff(true, proposals);
-
-        let error = exploration.apply(response).unwrap_err().to_string();
-
-        assert!(error.contains(expected), "{error}");
-        assert!(exploration.conversation.is_empty());
-    }
-}
-
-#[test]
-fn only_a_round_with_a_challenger_takes_proposals() {
-    let (mut exploration, response) =
-        kickoff(false, vec![proposal("Lock", ProposalResult::Asked, None)]);
-
-    assert!(exploration.apply(response).is_err());
-    assert!(exploration.conversation.is_empty());
-}
-
-#[test]
-fn a_conclusion_reports_proposals_too() {
-    let mut exploration = exploration();
-    exploration.challenger = true;
-    let request = exploration.request(None, None).unwrap();
-    let proposals = vec![proposal(
-        "Log format",
-        ProposalResult::Retired,
-        Some("Settled by the logging test"),
-    )];
-    let submission: ConclusionSubmission = serde_json::from_value(serde_json::json!({
-        "review": "access", "instance": request.instance, "request": request.request,
-        "checkpoint": request.checkpoint, "interpretation": null,
-        "summary": "Nothing to decide.", "to_be_implemented": "", "future_work": "",
-        "quiz": [], "quiz_empty_reason": "Nothing at whiteboard level.",
-        "challenger_proposals": proposals,
-    }))
-    .unwrap();
-
-    assert!(exploration.submit(submission.into_update()).unwrap());
     assert_eq!(
-        exploration.conversation[0].update.challenger_proposals,
-        proposals
+        proposals[1].reason.as_deref(),
+        Some("policy.rs new 2 logs it")
     );
 }
 
 #[test]
 fn a_turn_without_proposals_saves_as_before() {
-    let (mut exploration, response) = kickoff(false, vec![]);
-    exploration.apply(response).unwrap();
+    let exploration = applied_kickoff();
 
     let saved = serde_json::to_value(&exploration.conversation[0].update).unwrap();
 

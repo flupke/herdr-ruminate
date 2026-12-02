@@ -122,6 +122,7 @@ impl Owner {
                 Some(RoundStage::Starting {
                     start,
                     started_at_ms: None,
+                    step: None,
                 }),
             ),
             PageCommand::Recover(Recovery::Stop(Waiting::Start(_))) => (
@@ -274,7 +275,7 @@ fn working(request: &str) -> RoundStage {
         request: request.into(),
         sent_at_ms: None,
         finishing_since_ms: None,
-        not_prepared: None,
+        note: None,
         answer: None,
     }
 }
@@ -582,7 +583,7 @@ async fn a_turn_that_carries_the_answer_shows_it_beside_its_card_with_its_questi
         request: "turn-2".into(),
         sent_at_ms: Some(1_000),
         finishing_since_ms: None,
-        not_prepared: None,
+        note: None,
         answer: Some(Box::new(sent_answer(question("q2", "one_way")))),
     });
     let address = serve(owner.clone()).await;
@@ -633,7 +634,7 @@ async fn the_card_of_a_turn_no_fork_prepared_says_why() {
         request: "turn-2".into(),
         sent_at_ms: None,
         finishing_since_ms: None,
-        not_prepared: Some(why.into()),
+        note: Some(why.into()),
         answer: Some(Box::new(sent_answer(question("q2", "one_way")))),
     });
     let address = serve(owner.clone()).await;
@@ -652,7 +653,7 @@ async fn a_turn_a_fork_finishes_says_so_since_the_fork_started_and_stop_gives_it
         request: "turn-2".into(),
         sent_at_ms: None,
         finishing_since_ms: Some(1_000),
-        not_prepared: None,
+        note: None,
         answer: Some(Box::new(sent_answer(question("q2", "one_way")))),
     });
     let address = serve(owner.clone()).await;
@@ -812,6 +813,7 @@ async fn a_socket_whose_token_no_longer_opens_the_round_is_closed() {
     owner.publish(RoundStage::Starting {
         start: "start-1".into(),
         started_at_ms: None,
+        step: None,
     });
 
     let closed = tokio::time::timeout(Duration::from_secs(5), socket.next())
@@ -821,6 +823,26 @@ async fn a_socket_whose_token_no_longer_opens_the_round_is_closed() {
         panic!("the socket is not closed: {closed:?}");
     };
     assert_eq!(u16::from(frame.code), super::TOKEN_ENDED);
+}
+
+#[tokio::test]
+async fn a_round_that_starts_says_what_it_waits_for() {
+    let owner = Owner::new(RoundStage::Starting {
+        start: "start-1".into(),
+        started_at_ms: None,
+        step: Some("Waiting for the agent to finish its turn…".into()),
+    });
+    let address = serve(owner.clone()).await;
+    let mut socket = Upgrade::of(address).connect(address).await.unwrap();
+
+    let state = next(&mut socket).await;
+
+    assert!(
+        state
+            .to_string()
+            .contains("Waiting for the agent to finish its turn…"),
+        "{state}"
+    );
 }
 
 #[tokio::test]
@@ -1266,7 +1288,7 @@ async fn a_repeated_start_starts_one_round_and_a_late_one_none() {
     let owner = Owner::new(no_round());
     let mut socket = open(&owner).await;
 
-    let start = json!({ "challenger": false, "start": "start-1" });
+    let start = json!({ "start": "start-1" });
     let (first, second) = twice(&mut socket, "start", &start).await;
     assert_eq!(
         (applied(&first), applied(&second)),
@@ -1627,7 +1649,7 @@ async fn refusal(socket: &mut Socket, id: u64, method: &str, params: Value) -> V
 async fn each_action_the_round_moved_past_is_refused_with_a_notice_that_says_what_moved() {
     let owner = Owner::new(working("turn-1"));
     let mut socket = open(&owner).await;
-    let start = json!({ "challenger": false, "start": "start-1" });
+    let start = json!({ "start": "start-1" });
     let card = refusal(&mut socket, 1, "start", start).await;
     assert_eq!(card["title"], "A round was started meanwhile");
     let retry = json!({ "request": "turn-0", "attempt": "attempt-1" });

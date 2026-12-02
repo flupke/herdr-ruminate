@@ -23,6 +23,7 @@ struct Service {
     wakeups: Arc<Mutex<Vec<Option<WakeupNotice>>>>,
     round_messages: Arc<Mutex<Vec<crate::RoundMessage>>>,
     seen_prompts: usize,
+    gate: Arc<crate::delivery::PromptGate>,
     _store: TempDir,
 }
 
@@ -71,6 +72,7 @@ impl Service {
         };
         let (sender, inputs) = std::sync::mpsc::channel();
         let port = port(agents.clone());
+        let gate = Arc::<crate::delivery::PromptGate>::default();
         let mut state = State::new(
             store,
             port.clone(),
@@ -78,7 +80,7 @@ impl Service {
             true,
             Box::new(publish),
             sender,
-            crate::delivery::Courier::start(port, Arc::default(), hooks),
+            crate::delivery::Courier::start(port, gate.clone(), hooks),
         );
         if let Some(bus) = bus {
             let _ = state.input(Input::Bus(BusInput::Open(Ok(bus.to_owned()))));
@@ -93,6 +95,7 @@ impl Service {
             wakeups,
             round_messages,
             seen_prompts: 0,
+            gate,
             _store: directory,
         }
     }
@@ -1010,6 +1013,30 @@ fn loading_wakes_the_agent_only_for_the_comments_this_tab_posted() {
     save_comment_from(&restarted, &tab().0, "Posted in this tab");
     restarted.thread(ThreadCommand::Load(UNIT.into()));
     only_wakeup(&restarted.poll());
+}
+
+#[test]
+fn a_comment_posted_while_the_agent_is_replaced_goes_to_the_new_one() {
+    let mut service = Service::start();
+    let (sender, _) = std::sync::mpsc::channel();
+    let prompts = crate::PromptSender {
+        sender,
+        gate: service.gate.clone(),
+    };
+    let hold = prompts
+        .hold_for_fresh_agent(&pane("first"))
+        .expect("nothing is on its way to the agent");
+
+    service.start_thread("Rename this");
+    assert_eq!(service.poll(), [], "the comment waits for the new agent");
+    service.agents.remove_agent(&pane("first"));
+    service.agents.upsert_agent(agent("second", "session-2"));
+    service.target.observe_focus(&pane("second"));
+    drop(hold);
+
+    let woken = service.poll();
+    assert_eq!(woken.len(), 1);
+    assert_eq!(woken[0].pane_id, pane("second"));
 }
 
 #[test]

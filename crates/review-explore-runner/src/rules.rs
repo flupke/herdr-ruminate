@@ -96,13 +96,6 @@ fn rules(request: &TurnRequest) -> Vec<Rule> {
             When::Now("how a review of someone else's change differs, which overrides the rest"),
         ));
     }
-    if request.challenger && !drawing_board {
-        rules.push(Rule::new(
-            "challenger.md",
-            include_str!("rules/challenger.md"),
-            When::Now("how you and the challenger share each turn"),
-        ));
-    }
     rules.push(Rule::new(
         "diagrams.md",
         diagrams(),

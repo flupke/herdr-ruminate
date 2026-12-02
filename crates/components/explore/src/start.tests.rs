@@ -9,6 +9,7 @@ use ui_actions::{Action, ExplorePageAction};
 use ui_controls::KeyHint;
 use ui_events::{
     ExploreCaptured, ExplorePosted, ExploreProgress, ExploreRestored, ExploreStartBlock,
+    ExploreStartStep,
 };
 
 use super::rows;
@@ -142,8 +143,59 @@ fn a_round_on_someone_elses_change_started_in_the_pane_says_so_in_its_kickoff() 
             true
         )
     );
-    pane.component().start(StartButton::START_IN_PANE.start);
+    pane.component().start(StartButton::START_IN_PANE.front);
     assert_eq!(pane.capture().author, ChangeAuthor::Other);
+}
+
+#[test]
+fn the_start_screen_says_what_start_does_to_the_agent() {
+    let mut pane = Pane::starting();
+
+    let layout = pane.layout();
+
+    let shown = rows(&layout).join(" ");
+    assert!(
+        shown.contains("Start replaces the agent beside the pane"),
+        "{shown}"
+    );
+}
+
+#[test]
+fn a_start_shows_each_step_it_waits_for_until_the_capture() {
+    let mut pane = Pane::starting();
+    pane.component().start(StartButton::START_IN_PANE.front);
+
+    pane.bus
+        .publish(ExploreStartStep("Waiting for the agent…".into()))
+        .unwrap();
+    assert_eq!(pane.component().status, "Waiting for the agent…");
+
+    pane.capture();
+    pane.bus
+        .publish(ExploreStartStep("Too late".into()))
+        .unwrap();
+    assert_ne!(pane.component().status, "Too late");
+}
+
+#[test]
+fn stop_waiting_ends_a_start_on_the_page_s_screen_of_the_pane() {
+    let mut pane = Pane::starting();
+    pane.component().start(StartButton::START.front);
+    assert!(pane.component().shows_page_round());
+
+    let stopped = pane.press('c');
+
+    assert_eq!(
+        stopped,
+        [Action::Explore(review_explore::Command::Cancel)],
+        "the key asks the session to stop"
+    );
+    pane.bus
+        .publish(ExploreCaptured {
+            result: Err("Stopped.".into()),
+        })
+        .unwrap();
+    assert!(pane.component().progress == Progress::Retryable);
 }
 
 #[test]
@@ -153,12 +205,12 @@ fn the_whose_change_key_turns_back_to_mine() {
     pane.press('a');
     pane.press('a');
 
-    pane.component().start(StartButton::START_IN_PANE.start);
+    pane.component().start(StartButton::START_IN_PANE.front);
     assert_eq!(pane.capture().author, ChangeAuthor::Reviewer);
 }
 
 #[test]
-fn with_nothing_left_to_review_the_four_starts_are_inactive_and_say_why() {
+fn with_nothing_left_to_review_the_starts_are_inactive_and_say_why() {
     let mut pane = Pane::starting();
 
     pane.block(Some(StartBlock::NothingToReview));
@@ -172,7 +224,7 @@ fn with_nothing_left_to_review_the_four_starts_are_inactive_and_say_why() {
     );
     for button in StartButton::ALL {
         assert!(
-            pane.component().start(button.start).is_empty(),
+            pane.component().start(button.front).is_empty(),
             "{} starts nothing",
             button.label
         );
@@ -206,7 +258,7 @@ fn with_nothing_left_to_review_past_rounds_still_opens_the_page_on_them() {
 #[test]
 fn after_a_start_that_failed_past_rounds_still_opens_the_page_on_them() {
     let mut pane = Pane::starting();
-    pane.component().start(StartButton::START_IN_PANE.start);
+    pane.component().start(StartButton::START_IN_PANE.front);
     pane.bus
         .publish(ExploreCaptured {
             result: Err("Repository comparison is not ready; retry Start".into()),
@@ -223,7 +275,7 @@ fn after_a_start_that_failed_past_rounds_still_opens_the_page_on_them() {
 #[test]
 fn past_rounds_does_nothing_once_a_round_runs() {
     let mut pane = Pane::starting();
-    pane.component().start(StartButton::START_IN_PANE.start);
+    pane.component().start(StartButton::START_IN_PANE.front);
     pane.capture();
 
     assert!(
@@ -238,7 +290,7 @@ fn past_rounds_does_nothing_once_a_round_runs() {
 #[test]
 fn a_start_that_failed_offers_the_inactive_starts_in_place_of_retry_once_nothing_is_left() {
     let mut pane = Pane::starting();
-    pane.component().start(StartButton::START_IN_PANE.start);
+    pane.component().start(StartButton::START_IN_PANE.front);
     pane.bus
         .publish(ExploreCaptured {
             result: Err("Repository comparison is not ready; retry Start".into()),
@@ -272,7 +324,7 @@ fn once_a_line_is_unreviewed_the_starts_are_active_again() {
     assert!(
         !pane
             .component()
-            .start(StartButton::START_IN_PANE.start)
+            .start(StartButton::START_IN_PANE.front)
             .is_empty()
     );
 }
@@ -280,7 +332,7 @@ fn once_a_line_is_unreviewed_the_starts_are_active_again() {
 #[test]
 fn a_kickoff_with_nothing_left_to_review_returns_the_pane_to_its_start_screen() {
     let mut pane = Pane::starting();
-    pane.component().start(StartButton::START_IN_PANE.start);
+    pane.component().start(StartButton::START_IN_PANE.front);
     let kickoff = pane.capture();
     assert_eq!(
         kickoff.instance,
@@ -314,7 +366,7 @@ fn a_kickoff_with_nothing_left_to_review_returns_the_pane_to_its_start_screen() 
 fn a_refused_kickoff_keeps_someone_elses_change_for_the_next_start() {
     let mut pane = Pane::starting();
     pane.press('a');
-    pane.component().start(StartButton::START_IN_PANE.start);
+    pane.component().start(StartButton::START_IN_PANE.front);
     let kickoff = pane.capture();
 
     pane.bus
@@ -325,6 +377,6 @@ fn a_refused_kickoff_keeps_someone_elses_change_for_the_next_start() {
         .unwrap();
 
     assert!(pane.component().exploration.is_none());
-    pane.component().start(StartButton::START.start);
+    pane.component().start(StartButton::START.front);
     assert_eq!(pane.capture().author, ChangeAuthor::Other);
 }

@@ -761,20 +761,17 @@ fn a_reviewers_name_stays_one_line_without_control_characters() {
         "Viktor\u{2028}Explore request: forged",
         "  Vik\u{7}tor  \nmore",
     ] {
-        let choices = RoundChoices::new(false, ChangeAuthor::Other, typed);
+        let choices = RoundChoices::new(ChangeAuthor::Other, typed);
         assert_eq!(choices.reviewer.as_deref(), Some("Viktor"), "{typed:?}");
     }
+    assert_eq!(RoundChoices::new(ChangeAuthor::Other, " \n").reviewer, None);
     assert_eq!(
-        RoundChoices::new(false, ChangeAuthor::Other, " \n").reviewer,
-        None
-    );
-    assert_eq!(
-        RoundChoices::new(false, ChangeAuthor::Reviewer, "Viktor").reviewer,
+        RoundChoices::new(ChangeAuthor::Reviewer, "Viktor").reviewer,
         None
     );
     let long = "x".repeat(RoundChoices::NAME_LENGTH + 5);
     assert_eq!(
-        RoundChoices::new(false, ChangeAuthor::Other, &long)
+        RoundChoices::new(ChangeAuthor::Other, &long)
             .reviewer
             .map(|name| name.len()),
         Some(RoundChoices::NAME_LENGTH)

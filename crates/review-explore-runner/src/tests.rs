@@ -444,29 +444,6 @@ fn the_index_holds_the_rules_of_every_turn_and_the_design_rules_on_the_first() {
 }
 
 #[test]
-fn only_a_round_with_a_challenger_has_its_script_on_every_turn() {
-    let comparison = comparison();
-    for kickoff in [true, false] {
-        for challenger in [false, true] {
-            let turn = turn_of(&comparison, kickoff, |round| round.challenger = challenger);
-
-            assert_eq!(
-                names(&turn).contains(&"challenger.md"),
-                challenger,
-                "kickoff: {kickoff}"
-            );
-            assert_eq!(
-                turn.files()
-                    .iter()
-                    .any(|file| file.text.contains("challenger_proposals")),
-                challenger,
-                "kickoff: {kickoff}"
-            );
-        }
-    }
-}
-
-#[test]
 fn only_a_review_of_someone_elses_change_has_its_rules_on_every_turn() {
     let comparison = comparison();
     for kickoff in [true, false] {
@@ -555,7 +532,6 @@ fn the_index_names_every_other_file_once_and_sends_the_turns_data_and_steps_firs
     let comparison = comparison();
     for kickoff in [true, false] {
         let turn = turn_of(&comparison, kickoff, |round| {
-            round.challenger = true;
             round.author = ChangeAuthor::Other;
         });
         let index = file(&turn, INDEX).unwrap();
@@ -570,7 +546,7 @@ fn the_index_names_every_other_file_once_and_sends_the_turns_data_and_steps_firs
             "next-turn.md"
         };
         let entry = |name: &str| index.find(&format!("- `{name}`:")).unwrap();
-        for name in ["turn.md", steps, "challenger.md", "others-change.md"] {
+        for name in ["turn.md", steps, "others-change.md"] {
             assert!(entry(name) < later, "{name}");
         }
         for name in ["diagrams.md", "conclusion.md", "conversation.md"] {
@@ -598,131 +574,6 @@ fn the_prompt_names_the_round_its_index_and_the_commands_that_end_the_turn() {
         assert!(prompt.contains(part), "{prompt}");
     }
     assert!(!prompt.contains("fresh-access"), "the access is in turn.md");
-    assert!(!prompt.contains("Explore runs on"), "no model: {prompt}");
-}
-
-#[test]
-fn the_prompt_of_a_round_on_the_reviewer_s_model_ends_with_the_line_that_names_it() {
-    let comparison = comparison();
-    let mut exploration = Exploration::new(Arc::new(comparison.clone()));
-    let request = exploration.request(None, None).unwrap();
-    let turn = prepared(&request, &comparison).on_models(Some(models(true)));
-
-    let prompt = turn.prompt(std::path::Path::new("/run/turn-7"));
-
-    assert!(
-        prompt.ends_with("\nExplore runs on claude-fable-5-2 at max effort.\n"),
-        "{prompt}"
-    );
-}
-
-fn round_prompts() -> [String; 3] {
-    let comparison = comparison();
-    let mut request = Exploration::new(Arc::new(comparison.clone()))
-        .request(None, None)
-        .unwrap();
-    request.instance = "round-1".into();
-    let implementation = review_explore::ImplementationRequest {
-        instance: "round-1".into(),
-        conclusion: "conclusion".into(),
-        delivery: "delivery".into(),
-        text: "Add a test.".into(),
-    };
-    let models = models(true);
-    [
-        prepared(&request, &comparison)
-            .on_models(Some(models.clone()))
-            .prompt(std::path::Path::new("/run/turn-7")),
-        implementation_prompt(&implementation, ChangeAuthor::Reviewer, Some(&models)),
-        implementation_prompt(&implementation, ChangeAuthor::Other, Some(&models)),
-    ]
-}
-
-#[test]
-fn the_hooks_module_s_tests_switch_on_the_prompts_the_reviewer_sends() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../claude-hooks/plugin/hooks/round-prompts.ts");
-    let written = format!(
-        "// The prompts that name the round's model, as crates/review-explore-runner writes them:\n\
-         // its test the_hooks_module_s_tests_switch_on_the_prompts_the_reviewer_sends writes this\n\
-         // file again when run with BLESS=1.\n\
-         export const ROUND_PROMPTS: string[] = {}\n",
-        serde_json::to_string_pretty(&round_prompts()).unwrap()
-    );
-    if std::env::var_os("BLESS").is_some() {
-        std::fs::write(&path, &written).unwrap();
-    }
-
-    let on_disk = std::fs::read_to_string(&path).unwrap_or_default();
-
-    assert!(
-        on_disk == written,
-        "{} no longer holds the prompts: run this test again with BLESS=1",
-        path.display()
-    );
-}
-
-fn models(worker: bool) -> review_explore_model::ExploreModels {
-    use review_explore_model::{Effort, ModelEffort};
-    review_explore_model::ExploreModels {
-        round: ModelEffort {
-            model: "claude-fable-5-2".into(),
-            effort: Effort::Max,
-        },
-        worker: worker.then(|| ModelEffort {
-            model: "opus".into(),
-            effort: Effort::High,
-        }),
-    }
-}
-
-#[test]
-fn implement_has_a_fresh_subagent_on_the_worker_s_model_do_the_tasks_and_reviews_its_work() {
-    let request = review_explore::ImplementationRequest {
-        instance: "round".into(),
-        conclusion: "conclusion".into(),
-        delivery: "delivery".into(),
-        text: "Add a lock to src/lib.rs.".into(),
-    };
-    let today = implementation_prompt(&request, ChangeAuthor::Reviewer, None);
-
-    let delegated = implementation_prompt(&request, ChangeAuthor::Reviewer, Some(&models(true)));
-
-    let (opening, tasks) = today.split_once("Tasks from the reviewer:").unwrap();
-    assert!(
-        delegated.starts_with(opening),
-        "today's prompt stays: {delegated}"
-    );
-    assert!(
-        delegated.ends_with(&format!("Tasks from the reviewer:{tasks}")),
-        "{delegated}"
-    );
-    let added = &delegated[opening.len()..delegated.len() - tasks.len()]
-        .strip_suffix("Tasks from the reviewer:")
-        .unwrap();
-    assert!(
-        added.ends_with("\n\nExplore runs on claude-fable-5-2 at max effort.\n\n"),
-        "the agent goes on on the round's model: {added}"
-    );
-    for named in ["`opus`", "`high`"] {
-        assert!(added.contains(named), "{named}: {added}");
-    }
-    let no_worker = implementation_prompt(&request, ChangeAuthor::Reviewer, Some(&models(false)));
-    assert_eq!(
-        no_worker,
-        today.replace(
-            "Tasks from the reviewer:",
-            "Explore runs on claude-fable-5-2 at max effort.\n\nTasks from the reviewer:"
-        )
-    );
-    let posted = implementation_prompt(&request, ChangeAuthor::Other, Some(&models(true)));
-    assert_eq!(
-        posted,
-        implementation_prompt(&request, ChangeAuthor::Other, None).replace(
-            "Review from the reviewer:",
-            "Explore runs on claude-fable-5-2 at max effort.\n\nReview from the reviewer:"
-        )
-    );
 }
 
 fn constants(value: &serde_json::Value, found: &mut Vec<String>) {
@@ -774,32 +625,6 @@ fn the_not_relevant_rules_name_every_field_and_reason_a_mark_takes() {
                 "kickoff: {kickoff}, {name}"
             );
         }
-    }
-}
-
-#[test]
-fn the_challengers_script_asks_for_every_field_and_result_of_a_proposal() {
-    const FIELD: &str = "challenger_proposals";
-    for tool in [
-        schemars::schema_for!(review_explore::InterviewUpdate),
-        schemars::schema_for!(review_explore::ConclusionSubmission),
-    ] {
-        let tool = serde_json::to_value(tool).unwrap();
-        assert!(tool["properties"].get(FIELD).is_some(), "{tool}");
-    }
-    let proposal =
-        serde_json::to_value(schemars::schema_for!(review_explore::ChallengerProposal)).unwrap();
-    let fields = proposal["properties"].as_object().unwrap().keys().cloned();
-    let mut results = Vec::new();
-    constants(
-        &serde_json::to_value(schemars::schema_for!(review_explore::ProposalResult)).unwrap(),
-        &mut results,
-    );
-    assert_eq!(results.len(), 4, "{results:?}");
-
-    let script = include_str!("rules/challenger.md");
-    for name in fields.chain(results).chain([FIELD.to_owned()]) {
-        assert!(script.contains(&format!("`{name}`")), "{name}");
     }
 }
 
@@ -905,26 +730,6 @@ fn every_turn_that_may_quiz_has_the_rules_to_conclude_and_they_name_every_field_
 }
 
 #[test]
-fn the_challengers_script_names_the_design_and_the_quiz_the_implementer_writes() {
-    let fields = [
-        (
-            "design",
-            serde_json::to_value(schemars::schema_for!(review_explore::InterviewUpdate)).unwrap(),
-        ),
-        (
-            "quiz",
-            serde_json::to_value(schemars::schema_for!(review_explore::ConclusionSubmission))
-                .unwrap(),
-        ),
-    ];
-    let script = include_str!("rules/challenger.md");
-    for (field, tool) in fields {
-        assert!(tool["properties"].get(field).is_some(), "{tool}");
-        assert!(script.contains(&format!("`{field}`")), "{field}");
-    }
-}
-
-#[test]
 fn every_turn_of_a_review_of_someone_elses_change_says_so_and_names_the_reviewer() {
     let comparison = comparison();
     let mut exploration = Exploration::new(Arc::new(comparison.clone()));
@@ -954,8 +759,8 @@ fn post_review_asks_to_post_the_list_and_nothing_else() {
         text: "src/lib.rs:3 Why a lock?".into(),
     };
 
-    let own = implementation_prompt(&request, ChangeAuthor::Reviewer, None);
-    let others = implementation_prompt(&request, ChangeAuthor::Other, None);
+    let own = implementation_prompt(&request, ChangeAuthor::Reviewer);
+    let others = implementation_prompt(&request, ChangeAuthor::Other);
 
     assert!(own.ends_with("Tasks from the reviewer:\nsrc/lib.rs:3 Why a lock?"));
     assert!(others.ends_with("Review from the reviewer:\nsrc/lib.rs:3 Why a lock?"));
@@ -1043,12 +848,12 @@ fn the_comment_that_sends_the_agent_back_to_the_drawing_board_is_the_reviewer_s_
 #[test]
 fn a_turn_at_the_drawing_board_has_its_own_steps_in_place_of_the_next_turns_and_the_quizs() {
     let comparison = comparison();
-    let turn = at_drawing_board(&comparison, |round| round.challenger = true);
+    let turn = at_drawing_board(&comparison, |_| {});
     let index = file(&turn, INDEX).unwrap();
     let steps = index.find("- `drawing-board.md`:").expect(index);
 
     assert!(steps < index.find(rules::READ_LATER).unwrap(), "{index}");
-    for name in ["next-turn.md", "conclusion.md", "challenger.md"] {
+    for name in ["next-turn.md", "conclusion.md"] {
         assert!(!names(&turn).contains(&name), "{name}");
     }
     let data = file(&turn, "turn.md").unwrap();
@@ -1077,11 +882,8 @@ fn a_turn_at_the_drawing_board_has_its_own_steps_in_place_of_the_next_turns_and_
 fn every_file_a_turn_names_is_a_file_of_that_turn() {
     let comparison = comparison();
     for kickoff in [Some(true), Some(false), None] {
-        for (challenger, author) in [(false, ChangeAuthor::Reviewer), (true, ChangeAuthor::Other)] {
-            let setup = |round: &mut Exploration| {
-                round.challenger = challenger;
-                round.author = author;
-            };
+        for author in [ChangeAuthor::Reviewer, ChangeAuthor::Other] {
+            let setup = |round: &mut Exploration| round.author = author;
             let turn = match kickoff {
                 Some(kickoff) => turn_of(&comparison, kickoff, setup),
                 None => at_drawing_board(&comparison, setup),
@@ -1095,7 +897,7 @@ fn every_file_a_turn_names_is_a_file_of_that_turn() {
                 }) {
                     assert!(
                         names.contains(&named),
-                        "{} names {named}, kickoff: {kickoff:?}, challenger: {challenger}",
+                        "{} names {named}, kickoff: {kickoff:?}, author: {author:?}",
                         file.name
                     );
                 }

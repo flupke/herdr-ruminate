@@ -36,6 +36,7 @@ What Antigravity CLI (`agy`) was seen to do, with the version seen on.
 - Earlier prompts in the transcript also start with `>` (bold blue `SGR 1;38;5;4`) under a shorter rule above the current input box, so the last `>` on the screen is the live box (1.5.18, hc 0.1.20).
 - While working, `agy` keeps the input box visible with the terminal cursor visible (1.5.18, hc 0.1.20).
 - Dialogs and panels (folder trust, `/model`, `/mcp`, `/help`) hide the terminal cursor (`ESC [ ? 25 l`); `/help`, `/model` and `/mcp` keep an empty `>` box visible above the panel while the panel takes keys (1.5.18, hc 0.1.20).
+- `agy` has a `/new` command, and had a `/clear` one, says `agy changelog`; what they do was not seen, since the first run of a fresh home asks for a consent in the user's name (1.5.22).
 
 ## MCP servers and plugins
 

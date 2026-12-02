@@ -1,3 +1,5 @@
+use review_explore::RoundFront;
+
 use super::{Control, start::FrontControl};
 use ratatui::{
     buffer::Buffer,
@@ -140,7 +142,7 @@ impl Control {
                 Self::Front(FrontControl::OpenPage) | Self::Send | Self::Implement => {
                     ButtonTone::Primary
                 }
-                Self::Front(FrontControl::Start(start)) if start.is_main() => ButtonTone::Primary,
+                Self::Front(FrontControl::Start(RoundFront::Page)) => ButtonTone::Primary,
                 Self::ConfirmReset => ButtonTone::Danger,
                 _ => ButtonTone::Secondary,
             };

@@ -110,6 +110,14 @@ the comment, then `ctrl+enter` posts it. `turn` returns its `comments` wakeup. `
 the Threads tab. `reply` fills in the access value from the latest turn: when that is an
 Explore turn, pass the `comments` turn's `access` as `review`.
 
+A Start's fresh agent: a stand-in for herdr-bowtie's command is first on the PATH. `start`
+returns `herdr_bowtie_answer`, a file. Write `replace` there for a swap: the fake agent beside
+the pane ends and a new one starts in its terminal, whose first turn you play with
+`agent_working` (true, then false), since the fake agent's turns end at once; without it the
+Start waits 30 s for that turn. Write `refuse:<reason>` for a refusal. Any other answer means
+"not a worker", and Start types `/clear`. `herdr-bowtie-calls` in the session directory lists
+the calls.
+
 Run-ahead: read [references/run-ahead.md](references/run-ahead.md).
 
 ## Regression tests from a session

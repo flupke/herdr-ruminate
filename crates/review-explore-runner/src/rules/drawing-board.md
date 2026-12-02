@@ -27,5 +27,4 @@ it changes.
    - `interpretation` null, and `reviewed`, `reopened` and `not_relevant` empty: the code will
      change.
 
-The challenger takes no part in this turn. Once the changes are in, the reviewer starts a new
-round on them.
+Once the changes are in, the reviewer starts a new round on them.

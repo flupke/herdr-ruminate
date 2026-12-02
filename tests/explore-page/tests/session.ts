@@ -10,7 +10,6 @@ export interface SentAnswer {
 }
 
 export interface SentStart {
-  challenger: boolean;
   others?: true;
   reviewer?: string;
 }

@@ -212,8 +212,7 @@ fn the_name_given_at_the_start_goes_on_the_bus_with_the_kickoff() {
     let bus = directory.path().join("bus.db");
     let mut harness = Harness::start();
     harness.publish_on_bus(&bus);
-    let choices =
-        review_explore::RoundChoices::new(false, review_explore::ChangeAuthor::Other, "Viktor");
+    let choices = review_explore::RoundChoices::new(review_explore::ChangeAuthor::Other, "Viktor");
 
     assert_eq!(harness.start_on_page_with(choices), Ok(()));
     let round = harness

@@ -12,7 +12,7 @@ use std::{
 use ui_actions::{Action, ExplorePageAction};
 use ui_events::{
     EvidenceView, ExploreCaptured, ExploreComparisonAccepted, ExploreEvidence, ExploreFinished,
-    ExploreStartBlock, ReviewNavigation, ReviewNavigationChanged,
+    ExploreStartBlock, ExploreStartStep, ReviewNavigation, ReviewNavigationChanged,
 };
 use ui_shortcuts::{MovementShortcut, ShortcutMatcher};
 
@@ -137,7 +137,6 @@ pub struct ExploreComponent {
     status_turn: Option<usize>,
     progress: Progress,
     reset: reset::ResetConfirmation,
-    challenger: bool,
     author: ChangeAuthor,
     open_page: bool,
     page_settings: page_settings::PageSettings,
@@ -186,7 +185,6 @@ impl ExploreComponent {
             status_turn: None,
             progress: Progress::Ready,
             reset: reset::ResetConfirmation::default(),
-            challenger: false,
             author: ChangeAuthor::Reviewer,
             open_page: false,
             page_settings: page_settings::PageSettings::default(),
@@ -279,7 +277,7 @@ impl ExploreComponent {
         match &event.result {
             Ok(comparison) => {
                 let mut exploration = Exploration::new(comparison.clone());
-                exploration.choose(RoundChoices::new(self.challenger, self.author, ""));
+                exploration.choose(RoundChoices::new(self.author, ""));
                 exploration.writing = self.round_settings.writing();
                 self.open_round(exploration);
                 let mut actions = self.request(None);
@@ -486,15 +484,15 @@ impl ExploreComponent {
         }
     }
 
-    fn start(&mut self, start: start::RoundStart) -> Vec<Action> {
+    fn start(&mut self, front: RoundFront) -> Vec<Action> {
         let front = match self.page_settings.pane_starts() {
-            PaneStarts::OnPage => start.front,
+            PaneStarts::OnPage => front,
             PaneStarts::InPane => RoundFront::Pane,
         };
-        self.capture(start.challenger, front, front == RoundFront::Page)
+        self.capture(front, front == RoundFront::Page)
     }
 
-    fn capture(&mut self, challenger: bool, front: RoundFront, open_page: bool) -> Vec<Action> {
+    fn capture(&mut self, front: RoundFront, open_page: bool) -> Vec<Action> {
         if self.exploration.is_some()
             || self.progress.awaiting_capture()
             || self.awaiting_page_start()
@@ -503,12 +501,12 @@ impl ExploreComponent {
         {
             return Vec::new();
         }
-        self.challenger = challenger;
         self.front = front;
         self.open_page = open_page;
         self.unopened_page = None;
         self.progress = Progress::Capturing;
-        self.status = "Preparing the complete working-copy comparison…".into();
+        self.status = "Starting the round…".into();
+        self.reveal.set(Some(Reveal::Start));
         vec![Action::Explore(Command::Start)]
     }
 
@@ -546,7 +544,7 @@ impl ExploreComponent {
             return Vec::new();
         }
         let Some(exploration) = &mut self.exploration else {
-            return self.capture(self.challenger, self.front, false);
+            return self.capture(self.front, false);
         };
         match exploration.retry() {
             Ok(request) => {
@@ -561,6 +559,12 @@ impl ExploreComponent {
                 self.status = error.to_string();
                 Vec::new()
             }
+        }
+    }
+
+    fn start_step(&mut self, event: &ExploreStartStep) {
+        if self.progress == Progress::Capturing || self.awaiting_page_start() {
+            self.status.clone_from(&event.0);
         }
     }
 
@@ -622,6 +626,7 @@ impl Component<Action> for ExploreComponent {
         subscriptions.subscribe(Self::page_off_network);
         subscriptions.subscribe(Self::tunnel_reported);
         subscriptions.subscribe(Self::start_block_set);
+        subscriptions.subscribe(Self::start_step);
         subscriptions.subscribe(Self::page_stopped);
         subscriptions.subscribe(Self::page_reset);
         Self::register_input(subscriptions);

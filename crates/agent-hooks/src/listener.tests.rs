@@ -62,6 +62,38 @@ fn the_agent_resuming_the_expected_session_is_heard() {
 }
 
 #[test]
+fn a_new_conversation_is_heard_only_from_the_agent_s_own_clear() {
+    let (_runtime, directory, hooks) = reviewer();
+    let expectation = hooks.expect_clear(&in_pane("w:p1"), "blocked");
+    let marker = hooks.expect_clear(&in_pane("w:p9"), "blocked");
+
+    directory.tell(&started("w:p2", "new", SessionSource::Clear));
+    directory.tell(&started("w:p1", "new", SessionSource::Resume));
+    directory.tell(&started("w:p9", "new", SessionSource::Clear));
+    assert_eq!(marker.wait(GUARD), Some(Heard::Cleared));
+    assert_eq!(expectation.wait(Duration::ZERO), None);
+
+    directory.tell(&started("w:p1", "new", SessionSource::Clear));
+    assert_eq!(expectation.wait(GUARD), Some(Heard::Cleared));
+}
+
+#[test]
+fn text_that_joined_the_clear_is_blocked_with_its_reason() {
+    let (_runtime, directory, hooks) = reviewer();
+    let expectation = hooks.expect_clear(&in_pane("w:p1"), "text in the box met the /clear");
+
+    let block = directory.ask(&submitted("w:p1", "half a thought /clear"), GUARD);
+
+    assert_eq!(block.as_deref(), Some("text in the box met the /clear"));
+    assert_eq!(
+        expectation.wait(Duration::ZERO),
+        Some(Heard::Blocked {
+            prompt: "half a thought /clear".into()
+        })
+    );
+}
+
+#[test]
 fn another_pane_session_or_start_is_not_what_an_expectation_waits_for() {
     let (_runtime, directory, hooks) = reviewer();
     let expectation = hooks.expect_resume(&in_pane("w:p1"), "fork", "blocked");

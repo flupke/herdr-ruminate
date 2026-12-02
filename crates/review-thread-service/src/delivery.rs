@@ -54,15 +54,16 @@ fn prompt_agent(
              then Retry."
                 .into(),
         )),
-        Some(Heard::Resumed | Heard::Blocked { .. }) | None => match port.get_agent(&agent.pane_id)
-        {
-            Ok(Some(now)) if now.agent_status.started_on_prompt() => Ok(()),
-            Ok(_) => Err(PromptError::Unknown(format!(
-                "the agent's hooks did not report the prompt within {} s",
-                HOOK_LIMIT.as_secs()
-            ))),
-            Err(error) => Err(failure(error)),
-        },
+        Some(Heard::Resumed | Heard::Cleared | Heard::Blocked { .. }) | None => {
+            match port.get_agent(&agent.pane_id) {
+                Ok(Some(now)) if now.agent_status.started_on_prompt() => Ok(()),
+                Ok(_) => Err(PromptError::Unknown(format!(
+                    "the agent's hooks did not report the prompt within {} s",
+                    HOOK_LIMIT.as_secs()
+                ))),
+                Err(error) => Err(failure(error)),
+            }
+        }
     }
 }
 
@@ -111,10 +112,22 @@ pub(super) struct PromptGate {
 #[derive(Default)]
 struct GateState {
     holds: usize,
+    fresh_agents: usize,
     sending: HashSet<PaneId>,
-    queued: usize,
+    queued: HashMap<PaneId, usize>,
     #[cfg(test)]
     held: bool,
+}
+
+impl GateState {
+    fn unqueue(&mut self, pane: &PaneId) {
+        if let Some(queued) = self.queued.get_mut(pane) {
+            *queued -= 1;
+            if *queued == 0 {
+                self.queued.remove(pane);
+            }
+        }
+    }
 }
 
 impl PromptGate {
@@ -144,13 +157,17 @@ impl PromptGate {
         delivery.send(port, hooks);
     }
 
-    fn queue(&self) {
-        self.lock().queued += 1;
+    fn queue(&self, pane: &PaneId) {
+        *self.lock().queued.entry(pane.clone()).or_default() += 1;
     }
 
-    fn unqueue(&self) {
-        self.lock().queued -= 1;
+    fn unqueue(&self, pane: &PaneId) {
+        self.lock().unqueue(pane);
         self.changed.notify_all();
+    }
+
+    pub(super) fn awaits_fresh_agent(&self) -> bool {
+        self.lock().fresh_agents > 0
     }
 
     #[cfg(any(test, feature = "flush"))]
@@ -158,7 +175,7 @@ impl PromptGate {
         drop(
             self.changed
                 .wait_while(self.lock(), |state| {
-                    !state.sending.is_empty() || (state.queued > 0 && state.holds == 0)
+                    !state.sending.is_empty() || (!state.queued.is_empty() && state.holds == 0)
                 })
                 .unwrap_or_else(PoisonError::into_inner),
         );
@@ -187,25 +204,44 @@ impl Drop for Sent<'_> {
     fn drop(&mut self) {
         let mut state = self.gate.lock();
         state.sending.remove(&self.pane);
-        state.queued -= 1;
+        state.unqueue(&self.pane);
         drop(state);
         self.gate.changed.notify_all();
     }
 }
 
 #[must_use = "prompts are held only while the hold lives"]
-pub struct PromptHold(Arc<PromptGate>);
+pub struct PromptHold {
+    gate: Arc<PromptGate>,
+    fresh_agent: bool,
+}
 
 impl PromptHold {
     fn new(gate: &Arc<PromptGate>) -> Self {
         gate.lock().holds += 1;
         gate.changed.notify_all();
-        Self(Arc::clone(gate))
+        Self {
+            gate: Arc::clone(gate),
+            fresh_agent: false,
+        }
+    }
+
+    fn for_fresh_agent(gate: &Arc<PromptGate>, pane: &PaneId) -> Option<Self> {
+        let mut state = gate.lock();
+        if state.holds > 0 || state.queued.contains_key(pane) {
+            return None;
+        }
+        state.holds += 1;
+        state.fresh_agents += 1;
+        Some(Self {
+            gate: Arc::clone(gate),
+            fresh_agent: true,
+        })
     }
 
     pub fn drained(&self, pane: &PaneId) -> Drained {
         Drained {
-            gate: Arc::clone(&self.0),
+            gate: Arc::clone(&self.gate),
             pane: pane.clone(),
         }
     }
@@ -229,8 +265,11 @@ impl Drained {
 
 impl Drop for PromptHold {
     fn drop(&mut self) {
-        self.0.lock().holds -= 1;
-        self.0.changed.notify_all();
+        let mut state = self.gate.lock();
+        state.holds -= 1;
+        state.fresh_agents -= usize::from(self.fresh_agent);
+        drop(state);
+        self.gate.changed.notify_all();
     }
 }
 
@@ -259,6 +298,10 @@ impl Courier {
             gate,
             hooks,
         }
+    }
+
+    pub(super) fn awaits_fresh_agent(&self) -> bool {
+        self.gate.awaits_fresh_agent()
     }
 
     pub(super) fn hooks(&self) -> Option<&AgentHooks> {
@@ -312,7 +355,8 @@ impl Courier {
         waits: impl FnMut(Option<PromptWait>) + Send + 'static,
         outcome: impl FnOnce(Result<(), PromptError>) + Send + 'static,
     ) {
-        let lane = self.lane(&agent.pane_id);
+        let pane = agent.pane_id.clone();
+        let lane = self.lane(&pane);
         let parcel = Parcel::Prompt(Box::new(QueuedPrompt {
             agent,
             text,
@@ -320,12 +364,12 @@ impl Courier {
             waits: Box::new(waits),
             outcome: Box::new(outcome),
         }));
-        self.gate.queue();
+        self.gate.queue(&pane);
         if let Err(mpsc::SendError(Parcel::Prompt(delivery))) = lane.send(parcel) {
             (delivery.outcome)(Err(PromptError::Delivery(
                 "The reviewer prompt courier stopped; nothing was sent".into(),
             )));
-            self.gate.unqueue();
+            self.gate.unqueue(&pane);
         }
     }
 
@@ -410,6 +454,14 @@ impl Drop for PromptCancellation {
 impl PromptSender {
     pub fn hold(&self) -> PromptHold {
         PromptHold::new(&self.gate)
+    }
+
+    pub fn hold_for_fresh_agent(&self, pane: &PaneId) -> Option<PromptHold> {
+        PromptHold::for_fresh_agent(&self.gate, pane)
+    }
+
+    pub fn has_prompt_for(&self, pane: &PaneId) -> bool {
+        self.gate.lock().queued.contains_key(pane)
     }
 
     pub fn send(&self, agent: PinnedAgent, text: String) -> (PromptReceipt, PromptCancellation) {
@@ -654,6 +706,29 @@ mod tests {
         emptying.join().unwrap();
         outcome(&to_a).unwrap();
         drop(hold);
+    }
+
+    #[test]
+    fn an_agent_a_prompt_is_on_its_way_to_is_not_held_for_a_fresh_one_and_another_is() {
+        let directory = tempfile::tempdir().unwrap();
+        let agents = InMemoryAgents::default();
+        let (a, b) = (agent_in("a"), agent_in("b"));
+        agents.upsert_agent(a.clone());
+        agents.type_in_line(&a.pane_id);
+        let worker = worker(&agents, directory.path());
+        let prompts = worker.prompt_sender();
+        let (to_a, _to_a) = prompts.send(PinnedAgent::new(a.clone()), "to A".into());
+        agents.wait_until_waiting(&a.pane_id, 1);
+
+        assert!(prompts.has_prompt_for(&a.pane_id));
+        assert!(prompts.hold_for_fresh_agent(&a.pane_id).is_none());
+        assert!(prompts.hold_for_fresh_agent(&b.pane_id).is_some());
+
+        agents.empty_line(&a.pane_id);
+        outcome(&to_a).unwrap();
+        prompts.flush();
+        assert!(!prompts.has_prompt_for(&a.pane_id));
+        assert!(prompts.hold_for_fresh_agent(&a.pane_id).is_some());
     }
 
     struct OutcomeObserver(AtomicBool);

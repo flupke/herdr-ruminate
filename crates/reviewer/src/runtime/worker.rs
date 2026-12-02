@@ -208,7 +208,10 @@ impl Worker {
                 command: PageCommand::Start { choices, start },
                 reply,
             } => {
-                if let Some(kickoff) = self.explore.start_from_page(choices, &start, reply) {
+                self.explore.start_from_page(choices, &start, reply);
+            }
+            explore_session::Input::FreshAgent(input) => {
+                if let Some(kickoff) = self.explore.fresh_agent(input) {
                     self.start_round(kickoff, messages);
                 }
             }

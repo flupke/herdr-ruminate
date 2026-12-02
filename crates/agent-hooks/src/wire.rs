@@ -32,6 +32,7 @@ pub(crate) struct Answer {
 #[serde(rename_all = "snake_case")]
 pub enum SessionSource {
     Resume,
+    Clear,
     #[default]
     #[serde(other)]
     Other,
