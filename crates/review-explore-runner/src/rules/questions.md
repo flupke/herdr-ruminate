@@ -8,11 +8,23 @@ never more than one at once. Put one decision in each question: do not bundle in
 decisions into one question's choices, and never invite the reviewer to pick more than one
 option.
 
-- `text`: the single decision, in one sentence, never inviting multiple selections.
-- `alternatives`: brief, distinct and mutually exclusive choices; split independent decisions into
-  separate questions. Recommend one, its reason in its `recommendation`; the choices' texts stay
-  neutral. When the change needs a fix, recommend the smallest one. Offer a choice with outcome
-  open for context only the reviewer has. The screens add None of the above.
+Take a clear spec as given: the ticket, its linked requirements or design, and any decisions the
+reviewer already stated (in past rounds, reviewer notes, the round conversation, or earlier in this
+agent session). Do not challenge what a clear spec already decides, do not ask a new question to
+re-confirm it (revising an already-open question settled in the round conversation is the one
+exception; see `conversation.md`), and do not offer choices that contradict or undo it. Ask instead
+about the change's design and code: how the implementation realizes the spec, choices the spec
+leaves open, edge cases where the spec is silent or ambiguous, risks and side effects of the
+implementation, and any place where the code misses, contradicts or goes beyond the spec. The
+implementer's own design choices (even when the change description states them) are not the spec:
+question them when they carry a real trade-off or risk.
+
+- `text`: the single open decision, in one sentence, never inviting multiple selections.
+- `alternatives`: brief, distinct and mutually exclusive choices, each consistent with the spec;
+  split independent decisions into separate questions. Recommend one, its reason in its
+  `recommendation`; the choices' texts stay neutral. When the change needs a fix, recommend the
+  smallest one. Offer a choice with outcome open for context only the reviewer has. The screens add
+  None of the above.
 - `rationale`, the Context: open with the scenario, a short numbered list of what the users or
   the parts of the system do, with concrete values, ending on the result the question is about;
   draw it as a sequence diagram when several actors interleave. Then state what part of the

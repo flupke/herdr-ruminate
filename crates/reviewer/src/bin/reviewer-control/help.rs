@@ -165,15 +165,16 @@ Examples:
 ";
 
 pub(super) const SUBMIT_QUESTION: &str = "\
-Submit the next Explore question. Each question takes a single answer from two to five mutually
-exclusive choices (or the automatic None of the above), plus an optional comment; do not bundle
-independent decisions into one question or invite picking multiple options. On the first turn,
-design explains the design of the change before that question. After a human answer, reviewed
-and reopened mark or reopen the changed lines it settled. On any turn, not_relevant marks the
-lines read that hold no decision, each with its reason and, for tested_mechanics, the test that
-covers it. Returns shown_as, the question's number on the reviewer's screens, and applied: false
-for an identical retry of an accepted turn. Once it is accepted, end your turn: the reviewer's
-answer comes with a new prompt.
+Submit the next Explore question about an open design or code decision; take what a clear spec
+already decides as given instead of challenging or re-confirming it. Each question takes a single
+answer from two to five mutually exclusive choices (or the automatic None of the above), plus an
+optional comment; do not bundle independent decisions into one question or invite picking multiple
+options. On the first turn, design explains the design of the change before that question. After a
+human answer, reviewed and reopened mark or reopen the changed lines it settled. On any turn,
+not_relevant marks the lines read that hold no decision, each with its reason and, for
+tested_mechanics, the test that covers it. Returns shown_as, the question's number on the
+reviewer's screens, and applied: false for an identical retry of an accepted turn. Once it is
+accepted, end your turn: the reviewer's answer comes with a new prompt.
 
 Usage: reviewer-control submit-question --review <access> [--file <path> | --json <json>] [--port <port>]
        reviewer-control submit-question --schema

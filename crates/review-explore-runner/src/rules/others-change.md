@@ -9,9 +9,9 @@ authorizes posting the review only, never a code edit.
 - The reviewer reads the design's story and theses first: write them using the repository's
   glossary (if any) or plain words and universal concepts, as you would to a colleague who saw
   only the change's title, with no implementation names or terms coined for the change.
-- What the change intends is the author's. Write a reason only where the description, a doc
-  comment or a cited line states it. A reason no source states is a question for the author,
-  never a reason you infer: put it in a question's `ask-author` choice, or in the review.
+- What the change intends is the author's. Write a reason only where the description, a ticket or
+  spec, a doc comment or a cited line states it. A reason no source states is a question for the
+  author, never a reason you infer: put it in a question's `ask-author` choice, or in the review.
 - Every question offers the choice `ask-author`, with outcome open: its text is "Ask the author:"
   then the question, in one sentence the reviewer can post as it is. An answer that picks it
   leaves the topic to the author: it is a recorded outstanding concern, so do not ask it again,

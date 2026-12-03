@@ -7,9 +7,11 @@ attention goes to what is left. Use it, at your discretion, for one of these rea
 each entry gives in `reason`:
 
 - `removed_code`: removed code whose removal is what the change is for;
-- `tested_mechanics`: mechanics that are right or wrong rather than a choice, and that a test
-  you found covers. Name that test in `test`, as {path, lines} at the reviewed checkpoint, so
-  the reviewer can check it. Without a test you can name, ask instead;
+- `tested_mechanics`: mechanics — including straightforward code that implements what a clear spec
+  already decides — that are right or wrong rather than a choice, and that a test you found
+  covers. Name that test in `test`, as {path, lines} at the reviewed checkpoint, so the reviewer
+  can check it. Without a test you can name, leave the lines unreviewed, or ask about the missing
+  test or implementation risk rather than challenging the spec;
 - `follows_code`: tests, docs and manifests that follow the code.
 
 Not relevant means no decision in the whole interview, not unrelated to the current question:
