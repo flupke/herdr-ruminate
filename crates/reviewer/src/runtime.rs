@@ -86,10 +86,20 @@ pub struct Runtime {
     theme: Theme,
     jev: JevClassifier,
     linear: Option<LinearSettings>,
+    startup_warning: Option<String>,
 }
 
 struct TerminalGuard {
     terminal: Terminal<TerminalBackend<io::Stdout>>,
+}
+
+struct OpenedUi {
+    timings: timing::Recorder,
+    stopped: Arc<AtomicBool>,
+    settings: ReviewStore,
+    terminal: TerminalGuard,
+    app: ReviewApplication,
+    explore_page: ExplorePageSettings,
 }
 
 struct TerminalEventProducer {
@@ -125,42 +135,37 @@ struct MouseClicks {
 
 impl Runtime {
     pub fn from_env() -> eyre::Result<Self> {
-        agent_environment::adopt();
-        let host = host::Host::from_env(env::args().skip(1))?;
-        let config = ReviewerConfig::from_env()?;
-        let repository = Repository::discover(env::current_dir()?)?;
-        let state_dir = reviewer_dirs::create_state_root()?;
-        let repository = repository.with_state_root(&state_dir);
-        Ok(Self {
-            repository,
-            state_dir,
-            workspace_id: host.workspace_id,
-            tab_id: host.tab_id,
-            initial_agent: host.initial_agent,
-            host: host.agents,
-            theme: Theme::from_config(&config)?,
-            jev: jev::classifier(&config)?,
-            linear: LinearSettings::from_config(&config)?,
+        let startup_warning = agent_environment::adopt();
+        with_startup_warning(startup_warning.as_deref(), || {
+            let host = host::Host::from_env(env::args().skip(1))?;
+            let config = ReviewerConfig::from_env()?;
+            let repository = Repository::discover(env::current_dir()?)?;
+            let state_dir = reviewer_dirs::create_state_root()?;
+            let repository = repository.with_state_root(&state_dir);
+            Ok(Self {
+                repository,
+                state_dir,
+                workspace_id: host.workspace_id,
+                tab_id: host.tab_id,
+                initial_agent: host.initial_agent,
+                host: host.agents,
+                theme: Theme::from_config(&config)?,
+                jev: jev::classifier(&config)?,
+                linear: LinearSettings::from_config(&config)?,
+                startup_warning: startup_warning.clone(),
+            })
         })
     }
 
     pub fn run(self) -> eyre::Result<()> {
-        let timings = timing::Recorder::from_env()?;
-        let stopped = Arc::new(AtomicBool::new(false));
-        Self::register_stop_signals(&stopped)?;
-
-        let settings = ReviewStore::open(&self.state_dir, self.repository.shared_store()?)?;
-        let file_pane_width = settings.file_pane_width()?;
-        let root = self.repository.root().to_owned();
-        let mut terminal = TerminalGuard::new()?;
-        let mut app = ReviewApplication::new(self.theme, file_pane_width, root);
-        app.set_editor_keymap(settings.editor_keymap()?);
-        let explore_page = settings.explore_page_settings()?;
-        let _ = app.publish(ui_events::ExplorePageSettingsLoaded(explore_page.clone()));
-        let _ = app.publish(ui_events::ExploreRoundSettingsLoaded(
-            settings.explore_round_settings()?,
-        ));
-        Self::draw_first_frame(&mut terminal, &mut app)?;
+        let OpenedUi {
+            timings,
+            stopped,
+            settings,
+            mut terminal,
+            mut app,
+            explore_page,
+        } = with_startup_warning(self.startup_warning.as_deref(), || self.open_ui())?;
         Self::migrate_workspace_states(&self.repository, &settings, &mut app);
 
         let (event_sender, events) = unbounded();
@@ -249,10 +254,44 @@ impl Runtime {
         result
     }
 
+    fn open_ui(&self) -> eyre::Result<OpenedUi> {
+        let timings = timing::Recorder::from_env()?;
+        let stopped = Arc::new(AtomicBool::new(false));
+        Self::register_stop_signals(&stopped)?;
+
+        let settings = ReviewStore::open(&self.state_dir, self.repository.shared_store()?)?;
+        let file_pane_width = settings.file_pane_width()?;
+        let root = self.repository.root().to_owned();
+        let mut terminal = TerminalGuard::new()?;
+        let mut app = ReviewApplication::new(self.theme, file_pane_width, root);
+        app.set_editor_keymap(settings.editor_keymap()?);
+        let explore_page = settings.explore_page_settings()?;
+        let _ = app.publish(ui_events::ExplorePageSettingsLoaded(explore_page.clone()));
+        let _ = app.publish(ui_events::ExploreRoundSettingsLoaded(
+            settings.explore_round_settings()?,
+        ));
+        self.draw_first_frame(&mut terminal, &mut app)?;
+        Ok(OpenedUi {
+            timings,
+            stopped,
+            settings,
+            terminal,
+            app,
+            explore_page,
+        })
+    }
+
     fn draw_first_frame(
+        &self,
         terminal: &mut TerminalGuard,
         app: &mut ReviewApplication,
     ) -> eyre::Result<()> {
+        if let Some(warning) = &self.startup_warning {
+            let _ = app.publish(ui_events::ToastRequested {
+                text: warning.clone(),
+                kind: toasts::ToastKind::Error,
+            });
+        }
         let area = terminal.terminal.size()?;
         let _ = app.update(UserInput::Resize {
             width: area.width,
@@ -605,6 +644,16 @@ where
         self.dispatch_event(&EventEnvelope::new(ui_events::FrameRendered))?;
         Ok(())
     }
+}
+
+fn with_startup_warning<T>(
+    warning: Option<&str>,
+    action: impl FnOnce() -> eyre::Result<T>,
+) -> eyre::Result<T> {
+    action().map_err(|error| match warning {
+        Some(warning) => error.wrap_err(warning.to_owned()),
+        None => error,
+    })
 }
 
 fn in_vision_session() -> bool {

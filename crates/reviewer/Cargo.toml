@@ -64,6 +64,7 @@ ui-events = { path = "../ui-events" }
 vision-signal = { git = "https://github.com/flupke/herdr-common" }
 serde_json.workspace = true
 reqwest.workspace = true
+rustix = { workspace = true, features = ["process"] }
 sha2.workspace = true
 signal-hook.workspace = true
 syntax-highlighting = { path = "../syntax-highlighting" }

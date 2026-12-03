@@ -13,7 +13,7 @@ fn is_host_variable(name: &[u8]) -> bool {
         || name.starts_with(b"HC_")
 }
 
-fn parse(environ: &[u8]) -> Vec<(OsString, OsString)> {
+pub fn parse(environ: &[u8]) -> Vec<(OsString, OsString)> {
     environ
         .split(|byte| *byte == 0)
         .filter_map(|entry| {
