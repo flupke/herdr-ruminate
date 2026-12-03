@@ -7,11 +7,31 @@ use ui_events::{
     ExploreRestored, ExploreStorageFailed, ExploreTurnPath,
 };
 
+pub(super) enum Posting {
+    Turn(TurnRequest),
+    Retry(TurnRequest),
+}
+
+impl Posting {
+    pub(super) fn matches(&self, request: &str) -> bool {
+        let (Self::Turn(posted) | Self::Retry(posted)) = self;
+        posted.request == request
+    }
+
+    pub(super) fn is_turn_for(&self, request: &str) -> bool {
+        matches!(self, Self::Turn(posted) if posted.request == request)
+    }
+
+    fn is_retry(&self) -> bool {
+        matches!(self, Self::Retry(_))
+    }
+}
+
 pub(super) struct Durability {
     pub(super) enabled: bool,
     pub(super) error: Option<String>,
     pub(super) historical: bool,
-    pub(super) posting: Option<TurnRequest>,
+    pub(super) posting: Option<Posting>,
     sequence: u64,
     last: Option<ExploreViewState>,
     revision: u64,
@@ -369,7 +389,8 @@ impl ExploreComponent {
             .durable
             .posting
             .as_ref()
-            .is_some_and(|request| request.request == event.request.request);
+            .is_some_and(|posting| posting.matches(&event.request.request));
+        let retrying = self.durable.posting.as_ref().is_some_and(Posting::is_retry);
         let retried = self.retried_elsewhere(event);
         match &event.result {
             Ok(round) if round.revision >= self.durable.revision => {
@@ -377,8 +398,16 @@ impl ExploreComponent {
                 self.follow_saved_post(event, current, retried);
             }
             Err(error) if current => {
-                self.status = format!("Answer was not posted: {error}");
-                self.progress = Progress::Ready;
+                if retrying {
+                    if let Some(exploration) = &mut self.exploration {
+                        exploration.pause_delivery();
+                    }
+                    self.status.clone_from(error);
+                    self.progress = Progress::Retryable;
+                } else {
+                    self.status = format!("Answer was not posted: {error}");
+                    self.progress = Progress::Ready;
+                }
             }
             _ => {}
         }

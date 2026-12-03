@@ -3,7 +3,10 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::client::EventCanceller;
-use crate::protocol::{Agent, AgentPort, PaneId, PaneProcessInfo, PromptWait, SessionSnapshot};
+use crate::protocol::{
+    Agent, AgentHost, AgentPort, AgentStatus, HerdrEvent, PaneId, PaneProcessInfo, PromptWait,
+    SessionReport, SessionSnapshot,
+};
 use crate::{Error, Result};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -57,10 +60,13 @@ impl InMemoryAgents {
             Some(existing) => *existing = agent,
             None => host.agents.push(agent),
         }
+        drop(host);
+        self.0.changed.notify_all();
     }
 
     pub fn remove_agent(&self, pane_id: &PaneId) {
         self.host().agents.retain(|agent| agent.pane_id != *pane_id);
+        self.0.changed.notify_all();
     }
 
     pub fn set_process_group(&self, pane_id: &PaneId, group: u32) {
@@ -251,5 +257,75 @@ impl AgentPort for InMemoryAgents {
 
     fn types_prompts_whole(&self) -> bool {
         self.host().types_prompts_whole
+    }
+}
+
+impl AgentHost for InMemoryAgents {
+    fn forward_events(
+        &self,
+        canceller: &EventCanceller,
+        _send: &mut dyn FnMut(HerdrEvent) -> bool,
+    ) -> Result<()> {
+        let mut host = self.host();
+        while !canceller.is_cancelled() {
+            host = self
+                .0
+                .changed
+                .wait_timeout(host, WITHDRAWAL_LOOK)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        Err(Error::Cancelled)
+    }
+
+    fn forward_agent_status(
+        &self,
+        pane_id: &PaneId,
+        canceller: &EventCanceller,
+        send: &mut dyn FnMut(AgentStatus) -> bool,
+    ) -> Result<()> {
+        let status_of = |host: &Host| {
+            host.agents
+                .iter()
+                .find(|agent| agent.pane_id == *pane_id)
+                .map(|agent| agent.agent_status)
+        };
+        let mut last = {
+            let host = self.host();
+            let Some(status) = status_of(&host) else {
+                return Ok(());
+            };
+            status
+        };
+        if !send(last) {
+            return Ok(());
+        }
+        let mut host = self.host();
+        while !canceller.is_cancelled() {
+            match status_of(&host) {
+                None => return Ok(()),
+                Some(status) if status != last => {
+                    last = status;
+                    drop(host);
+                    if !send(status) {
+                        return Ok(());
+                    }
+                    host = self.host();
+                }
+                Some(_) => {
+                    host = self
+                        .0
+                        .changed
+                        .wait_timeout(host, WITHDRAWAL_LOOK)
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .0;
+                }
+            }
+        }
+        Err(Error::Cancelled)
+    }
+
+    fn report_agent_session(&self, _pane_id: &PaneId, _report: &SessionReport<'_>) -> Result<()> {
+        Ok(())
     }
 }

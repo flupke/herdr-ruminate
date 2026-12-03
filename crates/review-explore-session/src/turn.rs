@@ -1,16 +1,24 @@
 use std::sync::Arc;
 
 use eyre::WrapErr;
-use herdr_client::protocol::Agent;
-use review_explore::{Comparison, ConversationBinding, Exploration, ExploreRound, TurnRequest};
+use herdr_client::protocol::{Agent, AgentStatus};
+use review_explore::{
+    Comparison, ConversationBinding, DispatchState, Exploration, ExploreRound, TurnRequest,
+};
 use review_explore_runner::{EarlierDecisions, RoundData, TurnInstructions, Unreviewed};
 use review_thread_service::PinnedAgent;
 use review_types::ReviewUnit;
 
 use vision_turns::TurnLog;
 
+use crate::start_watch::TurnAttempt;
 use crate::turn_log::SentTurn;
 use crate::{ExploreSession, Input, dispatch::DurableDispatch};
+
+enum RetryDecision {
+    Resumed,
+    Send,
+}
 
 #[derive(Clone)]
 pub(crate) struct SavedTurn {
@@ -20,21 +28,48 @@ pub(crate) struct SavedTurn {
 
 impl ExploreSession {
     pub(crate) fn retry(&mut self, request: TurnRequest) -> Result<(), String> {
-        let retry = match self.retry_agent().and_then(|agent| {
-            let pinned =
-                PinnedAgent::for_retry(agent.clone(), &*self.agents).map_err(eyre::Report::msg)?;
-            Ok((agent, pinned))
-        }) {
-            Ok(retry) => retry,
-            Err(error) => {
-                let _ = self.events.send(ui_events::ExplorePosted {
-                    request,
-                    result: Err(error.to_string()),
-                });
-                return Err(error.to_string());
-            }
+        let agent = match self.retry_agent() {
+            Ok(agent) => agent,
+            Err(error) => return Err(self.retry_failed(request, error.to_string())),
         };
-        self.deliver_turn(request, Some((&retry.0, retry.1)))
+        match self.retry_guard(&request, &agent) {
+            Ok(RetryDecision::Resumed) => return Ok(()),
+            Ok(RetryDecision::Send) => {}
+            Err(error) => return Err(self.retry_failed(request, error)),
+        }
+        let pinned = match PinnedAgent::for_retry(agent.clone(), &*self.agents) {
+            Ok(pinned) => pinned,
+            Err(error) => return Err(self.retry_failed(request, error)),
+        };
+        self.deliver_turn(request, Some((&agent, pinned)))
+    }
+
+    fn retry_guard(
+        &mut self,
+        request: &TurnRequest,
+        agent: &Agent,
+    ) -> Result<RetryDecision, String> {
+        if agent.agent_status.started_on_prompt()
+            && let Some(turn) = self.live_not_started_attempt(request, &agent.pane_id)
+            && self.resume_not_started(&turn)?
+        {
+            return Ok(RetryDecision::Resumed);
+        }
+        if agent.agent_status == AgentStatus::Working {
+            return Err(
+                "The agent is working; wait for it to finish or stop it in its pane before you Retry."
+                    .into(),
+            );
+        }
+        Ok(RetryDecision::Send)
+    }
+
+    fn retry_failed(&self, request: TurnRequest, error: String) -> String {
+        let _ = self.events.send(ui_events::ExplorePosted {
+            request,
+            result: Err(error.clone()),
+        });
+        error
     }
 
     pub(crate) fn deliver_turn(
@@ -53,7 +88,7 @@ impl ExploreSession {
             Ok(round) => round,
             Err(error) => return Err(self.turn_refused(posted, &error)),
         };
-        self.state.prompt = None;
+        self.state.stop_turn_activity();
         self.state.implementation = None;
         self.state.start.settle();
         if retry_agent.is_none() && !kickoff {
@@ -102,7 +137,7 @@ impl ExploreSession {
         let (receipt, cancellation) =
             self.prompts
                 .send_observed(agent, prompt, Some(Arc::new(observer)));
-        self.state.prompt = Some(cancellation);
+        self.state.set_prompt(cancellation);
         let inbox = self.inbox.clone();
         std::thread::spawn(move || {
             if let Err(error) = receipt.wait() {
@@ -283,6 +318,7 @@ impl ExploreSession {
         if !self.state.is_pending(&event.instance, &event.request) {
             return;
         }
+        let mut watch_not_started = false;
         if let Some(round) = &self.state.round {
             let result = self.rounds.update(
                 &round.exploration.comparison.checkpoint.review_unit,
@@ -302,7 +338,12 @@ impl ExploreSession {
                 },
             );
             match result {
-                Ok((true, round)) => self.state.round = Some(round),
+                Ok((true, round)) => {
+                    watch_not_started = round.turns.get(&event.request).is_some_and(|turn| {
+                        turn.attempt == attempt && turn.state == DispatchState::NotStarted
+                    });
+                    self.state.round = Some(round);
+                }
                 Ok((false, _)) => return,
                 Err(error) => {
                     let _ = self
@@ -312,7 +353,14 @@ impl ExploreSession {
                 }
             }
         }
-        self.state.prompt = None;
+        self.state.stop_turn_activity();
+        if watch_not_started {
+            self.watch_not_started(TurnAttempt {
+                instance: event.instance.clone(),
+                request: event.request.clone(),
+                attempt: attempt.to_owned(),
+            });
+        }
         let _ = self.events.send(event);
     }
 

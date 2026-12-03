@@ -68,7 +68,7 @@ impl ExploreSession {
         if let Ok(Some(saved)) = self.rounds.round(&round.unit, &round.instance) {
             self.state.round = Some(saved);
         }
-        self.state.prompt = None;
+        self.state.stop_turn_activity();
         self.state.pend(&switching.turn.request);
         let inbox = self.inbox.clone();
         let (round, request) = (
@@ -120,7 +120,7 @@ impl ExploreSession {
             "a turn waits for the switch to end before its prompt goes out",
         );
         self.state.pend(&turn.request);
-        self.state.prompt = None;
+        self.state.stop_turn_activity();
         self.run_ahead.held = Some(turn.clone());
         true
     }

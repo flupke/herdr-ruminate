@@ -20,7 +20,7 @@ pub(super) struct Finishing {
 impl ExploreSession {
     pub(super) fn wait_for_fork(&mut self, finishing: Finishing) -> TurnPath {
         let request = &finishing.turn.request;
-        self.state.prompt = None;
+        self.state.stop_turn_activity();
         self.state.pend(request);
         self.run_ahead.host.log(&format!(
             "{}: the fork for {} has not submitted its turn yet: the answer waits for it",

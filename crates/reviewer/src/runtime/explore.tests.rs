@@ -347,11 +347,43 @@ fn a_kickoff_the_agent_does_not_start_on_waits_for_a_retry_of_the_same_request()
 
     flow.skip_prompts();
     flow.fixture.herdr.swallow_prompts(false);
-    flow.native_status(herdr_client::protocol::AgentStatus::Working);
     flow.fixture
         .explore(ExploreCommand::Retry(Box::new(request.clone())));
     flow.wait_for_prompt(&request);
     flow.wait_for_dispatch(&request, &review_explore::DispatchState::Delivered);
+    flow.finish();
+}
+
+#[test]
+fn a_kickoff_whose_agent_starts_late_recovers_and_accepts_its_submission() {
+    let mut flow =
+        ExploreFlow::start_on(ReviewFlowFixture::start(RepoType::Git, |setup, herdr| {
+            setup.agents = std::sync::Arc::new(
+                herdr
+                    .client()
+                    .with_prompt_start_timeout(Duration::from_millis(200)),
+            );
+        }));
+    flow.fixture.herdr.swallow_prompts(true);
+    let request = flow.exploration.request(None, None).unwrap();
+    flow.fixture
+        .explore(ExploreCommand::Turn(Box::new(request.clone())));
+    flow.wait_for_prompt(&request);
+
+    flow.wait_for_failure(&request);
+    flow.wait_for_dispatch(&request, &review_explore::DispatchState::NotStarted);
+
+    flow.native_status(herdr_client::protocol::AgentStatus::Working);
+    flow.wait_for_dispatch(&request, &review_explore::DispatchState::Delivered);
+    let explore_prompts = flow
+        .settled_prompts()
+        .iter()
+        .filter(|prompt| prompt.contains("Explore request: "))
+        .count();
+    assert_eq!(explore_prompts, 1);
+
+    let accepted = flow.submit(&agent_update(&request, 1));
+    assert!(accepted.is_ok(), "{accepted:?}");
     flow.finish();
 }
 

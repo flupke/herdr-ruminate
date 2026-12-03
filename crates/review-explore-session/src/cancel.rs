@@ -94,7 +94,7 @@ impl ExploreSession {
                 .iter()
                 .any(|cancelled| cancelled.request.as_ref() == Some(request))
         {
-            self.state.prompt = None;
+            self.state.stop_turn_activity();
             self.state.pending = None;
         }
         self.state.grants_held = true;

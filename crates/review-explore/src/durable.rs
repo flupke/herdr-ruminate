@@ -167,6 +167,15 @@ pub struct InterviewDelivery {
     pub diverged: Vec<String>,
 }
 
+impl InterviewDelivery {
+    fn promote_not_started(&mut self) {
+        if self.state == DispatchState::NotStarted {
+            self.state = DispatchState::Delivered;
+            self.request.response_error = None;
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
 pub struct ReviewCompletion {
     pub request: String,
@@ -421,23 +430,59 @@ impl ExploreRound {
             .matches(snapshot.review_unit(), snapshot.snapshot_id())
     }
 
+    fn is_not_started_retry(&self, request: &str, attempt: Option<&str>) -> bool {
+        self.exploration.outstanding.is_none()
+            && self
+                .exploration
+                .retry
+                .as_ref()
+                .is_some_and(|retry| retry.request == request)
+            && !self
+                .exploration
+                .conversation
+                .iter()
+                .any(|turn| turn.update.request == request)
+            && self.turns.get(request).is_some_and(|turn| {
+                turn.state == DispatchState::NotStarted
+                    && attempt.is_none_or(|expected| turn.attempt == expected)
+            })
+    }
+
     pub fn submit(&mut self, update: &InterviewUpdate) -> eyre::Result<bool> {
         let mut candidate = self.exploration.clone();
+        if self.is_not_started_retry(&update.request, None)
+            && let Some(mut retry) = candidate.retry.clone()
+        {
+            retry.response_error = None;
+            candidate.outstanding = Some(retry);
+        }
         let applied = candidate.submit(update.clone())?;
         if applied {
-            if let Some(started) = self
-                .turns
-                .get(&update.request)
-                .and_then(|turn| turn.started_at_ms)
-            {
-                let finished = now_ms();
-                candidate
-                    .agent_elapsed_ms
-                    .insert(update.request.clone(), finished.saturating_sub(started));
+            if let Some(turn) = self.turns.get_mut(&update.request) {
+                turn.promote_not_started();
+                if let Some(started) = turn.started_at_ms {
+                    let finished = now_ms();
+                    candidate
+                        .agent_elapsed_ms
+                        .insert(update.request.clone(), finished.saturating_sub(started));
+                }
             }
             self.exploration = candidate;
         }
         Ok(applied)
+    }
+
+    pub fn mark_started(&mut self, request: &str, attempt: &str) -> bool {
+        if !self.is_not_started_retry(request, Some(attempt)) {
+            return false;
+        }
+        let Some(turn) = self.turns.get_mut(request) else {
+            return false;
+        };
+        turn.promote_not_started();
+        self.exploration.outstanding = Some(turn.request.clone());
+        self.exploration.retry = Some(turn.request.clone());
+        true
     }
 
     pub fn post(&mut self, request: &TurnRequest) -> eyre::Result<bool> {

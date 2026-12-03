@@ -175,6 +175,12 @@ impl ExploreSession {
         } else {
             round
         };
+        if applied {
+            self.state.stop_start_watch();
+            if self.state.is_pending(&update.instance, &update.request) {
+                self.state.pending = None;
+            }
+        }
         self.state.round = Some(round.clone());
         Ok((applied, round))
     }

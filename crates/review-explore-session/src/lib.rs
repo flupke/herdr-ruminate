@@ -16,6 +16,7 @@ mod records;
 mod restore;
 mod run_ahead;
 mod start_block;
+mod start_watch;
 mod submission;
 mod turn;
 mod turn_files;
@@ -27,13 +28,14 @@ mod words;
 pub use fresh_agent::FreshAgentInput;
 pub use past::{PastRoundsRefresh, SavedRoundsReader};
 pub use run_ahead::{RunAheadInput, TALK_QUIET};
+pub use start_watch::TurnAttempt;
 
 use std::sync::Arc;
 use vision_turns::TurnLog;
 
 use ::fresh_agent::{FreshAgents, HerdrBowtie, Waits as FreshAgentWaits};
 use component_core::ApplicationEventSender;
-use herdr_client::protocol::{AgentPort, AgentTarget};
+use herdr_client::protocol::{AgentHost, AgentPort, AgentTarget};
 use review_explore::{Command, Comparison, ExploreRound, TurnRequest, ViewSave};
 use review_explore_page::{CommandRefusal, CommandReply, RoundPublisher};
 use review_repository::repository::Repository;
@@ -50,6 +52,7 @@ pub enum Input {
         event: Box<ui_events::ExploreFinished>,
         attempt: String,
     },
+    TurnStarted(TurnAttempt),
     StorageChanged,
     Page {
         command: review_explore_page::PageCommand,
@@ -77,7 +80,7 @@ pub struct Collaborators {
     pub repository: Repository,
     pub store: ReviewStore,
     pub tracker: Arc<ReviewTracker>,
-    pub agents: Arc<dyn AgentPort>,
+    pub agents: Arc<dyn AgentHost>,
     pub target: AgentTarget,
     pub prompts: PromptSender,
     pub events: ApplicationEventSender,
@@ -96,7 +99,7 @@ pub struct ExploreSession {
     repository: Repository,
     tracker: Arc<ReviewTracker>,
     rounds: records::SavedRounds,
-    agents: Arc<dyn AgentPort>,
+    agents: Arc<dyn AgentHost>,
     target: AgentTarget,
     prompts: PromptSender,
     events: ApplicationEventSender,
@@ -136,8 +139,19 @@ struct State {
     awaited_agent: Option<fresh_agent::AwaitedAgent>,
     kept_conversation: Option<String>,
     agent: Option<PinnedAgent>,
-    prompt: Option<PromptCancellation>,
+    turn_activity: Option<TurnActivity>,
     implementation: Option<implementation::SendingImplementation>,
+}
+
+#[derive(Debug)]
+enum TurnActivity {
+    Prompt {
+        _cancel: PromptCancellation,
+    },
+    WatchingStart {
+        turn: TurnAttempt,
+        _watch: start_watch::StartWatch,
+    },
 }
 
 #[derive(Debug)]
@@ -221,6 +235,38 @@ impl State {
         self.grants_held = false;
     }
 
+    fn set_prompt(&mut self, cancellation: PromptCancellation) {
+        self.turn_activity = Some(TurnActivity::Prompt {
+            _cancel: cancellation,
+        });
+    }
+
+    fn set_start_watch(&mut self, turn: TurnAttempt, watch: start_watch::StartWatch) {
+        self.turn_activity = Some(TurnActivity::WatchingStart {
+            turn,
+            _watch: watch,
+        });
+    }
+
+    fn stop_turn_activity(&mut self) {
+        self.turn_activity = None;
+    }
+
+    fn stop_start_watch(&mut self) {
+        if matches!(self.turn_activity, Some(TurnActivity::WatchingStart { .. })) {
+            self.turn_activity = None;
+        }
+    }
+
+    fn stop_start_watch_for(&mut self, expected: &TurnAttempt) {
+        if matches!(
+            &self.turn_activity,
+            Some(TurnActivity::WatchingStart { turn, .. }) if turn == expected
+        ) {
+            self.turn_activity = None;
+        }
+    }
+
     fn grants(&self, access: &str) -> bool {
         let held = self.grants_held.then(|| self.held.held()).flatten();
         held.as_deref().unwrap_or(&self.access) == access
@@ -263,7 +309,7 @@ impl ExploreSession {
             references,
         } = collaborators;
         let fresh_agents = FreshAgents {
-            agents: Arc::clone(&agents),
+            agents: Arc::clone(&agents) as Arc<dyn AgentPort>,
             hooks: hooks.clone(),
             prompts: prompts.clone(),
             herdr_bowtie,
@@ -302,18 +348,23 @@ impl ExploreSession {
             Input::Command(command) => self.command(command),
             Input::Submission(request) => self.submission(*request),
             Input::PromptFinished { event, attempt } => self.prompt_finished(*event, &attempt),
+            Input::TurnStarted(turn) => {
+                let _ = self.resume_not_started(&turn);
+            }
             Input::StorageChanged => self.storage_changed(),
             Input::Page { command, reply } => self.page_command(command, reply),
             Input::RunAhead(input) => self.run_ahead_input(input),
-            Input::FreshAgent(input) => {
-                if let Some(kickoff) = self.fresh_agent(input) {
-                    let _ = self.deliver_turn(kickoff, None);
-                }
-            }
+            Input::FreshAgent(input) => self.handle_fresh_agent(input),
             Input::RoundMessage(message) => self.run_ahead_round_message(&message),
         }
         self.run_ahead_reconcile();
         self.publish_page();
+    }
+
+    fn handle_fresh_agent(&mut self, input: FreshAgentInput) {
+        if let Some(kickoff) = self.fresh_agent(input) {
+            let _ = self.deliver_turn(kickoff, None);
+        }
     }
 
     pub fn runs_round(&self) -> bool {
@@ -362,7 +413,7 @@ impl ExploreSession {
         self.stop_awaiting_agent();
         self.state.start.settle();
         self.state.renew_access();
-        self.state.prompt = None;
+        self.state.stop_turn_activity();
         self.state.pending = None;
         self.state.implementation = None;
         if let Some(request) = waited {
@@ -383,7 +434,7 @@ impl ExploreSession {
                 .send(ui_events::ExploreCaptured { result: Err(error) });
             return;
         }
-        self.state.prompt = None;
+        self.state.stop_turn_activity();
         self.state.implementation = None;
         self.state.pending = None;
         self.state.awaited_agent = None;
@@ -426,6 +477,7 @@ impl ExploreSession {
         self.run_ahead_discard(review_run_ahead::DiscardReason::NewRound);
         self.state.comparison = Some(comparison);
         self.state.agent = None;
+        self.state.stop_turn_activity();
         self.state.round = None;
         self.state.historical = false;
         self.state.start.begin();

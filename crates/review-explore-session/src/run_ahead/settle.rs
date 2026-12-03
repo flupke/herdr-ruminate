@@ -162,7 +162,7 @@ impl ExploreSession {
             .host
             .log("a turn waits for the agent to settle before its prompt goes out");
         self.state.pend(&turn.request);
-        self.state.prompt = None;
+        self.state.stop_turn_activity();
         self.run_ahead.held = Some(turn.clone());
         true
     }

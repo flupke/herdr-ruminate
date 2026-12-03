@@ -179,7 +179,7 @@ impl ExploreSession {
 
     fn accept_restored(&mut self, event: &mut ui_events::ExploreRestored) {
         let round = event.result.as_ref().ok().and_then(Option::as_ref).cloned();
-        self.state.prompt = None;
+        self.state.stop_turn_activity();
         self.state.implementation = None;
         self.state.agent = None;
         self.state.renew_access();

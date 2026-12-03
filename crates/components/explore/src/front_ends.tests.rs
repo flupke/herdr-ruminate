@@ -586,6 +586,78 @@ fn the_pane_follows_retry_on_the_page_of_its_own_turn() {
 }
 
 #[test]
+fn a_refused_retry_keeps_the_pane_retryable() {
+    let round = asked_round();
+    let mut pane = Pane::showing(&round);
+    let (request, _) = pane.answer_first_question(&round);
+    pane.bus
+        .publish(ExploreFinished {
+            instance: request.instance.clone(),
+            request: request.request.clone(),
+            result: Err("The agent did not start on the prompt.".into()),
+        })
+        .unwrap();
+    let actions = pane.component().retry();
+    assert!(matches!(
+        actions.as_slice(),
+        [Action::Explore(review_explore::Command::Retry(_))]
+    ));
+    pane.bus
+        .publish(ExplorePosted {
+            request: request.clone(),
+            result: Err("The agent is working.".into()),
+        })
+        .unwrap();
+
+    let component = pane.component();
+    assert!(component.progress == Progress::Retryable);
+    assert_eq!(component.status, "The agent is working.");
+    let retry_again = pane.component().retry();
+    assert!(matches!(
+        retry_again.as_slice(),
+        [Action::Explore(review_explore::Command::Retry(_))]
+    ));
+}
+
+#[test]
+fn a_refused_retry_on_a_kickoff_keeps_the_round_retryable() {
+    let comparison = asked_round().exploration.comparison;
+    let mut exploration = Exploration::new(comparison);
+    let mut round = ExploreRound::new(exploration.clone());
+    let kickoff = exploration.request(None, None).unwrap();
+    round.post(&kickoff).unwrap();
+    let mut pane = Pane::showing(&round);
+    pane.bus
+        .publish(ExploreFinished {
+            instance: kickoff.instance.clone(),
+            request: kickoff.request.clone(),
+            result: Err("The agent did not start on the prompt.".into()),
+        })
+        .unwrap();
+
+    let actions = pane.component().retry();
+    assert!(matches!(
+        actions.as_slice(),
+        [Action::Explore(review_explore::Command::Retry(_))]
+    ));
+    pane.bus
+        .publish(ExplorePosted {
+            request: kickoff,
+            result: Err("The agent is working.".into()),
+        })
+        .unwrap();
+
+    let component = pane.component();
+    assert!(component.progress == Progress::Retryable);
+    assert_eq!(component.status, "The agent is working.");
+    let retry_again = pane.component().retry();
+    assert!(matches!(
+        retry_again.as_slice(),
+        [Action::Explore(review_explore::Command::Retry(_))]
+    ));
+}
+
+#[test]
 fn the_pane_follows_cancel_answer_on_the_page() {
     let round = asked_round();
     let mut pane = Pane::showing(&round);

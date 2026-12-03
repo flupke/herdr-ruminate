@@ -249,7 +249,7 @@ impl ExploreComponent {
                     self.drafts.remove(&self.draft_key());
                 }
                 if self.durable.enabled {
-                    self.durable.posting = Some(request.clone());
+                    self.durable.posting = Some(persistence::Posting::Turn(request.clone()));
                 }
                 self.status = requested_status(self.durable.enabled, contributed).into();
                 self.progress = Progress::Waiting;
@@ -549,7 +549,7 @@ impl ExploreComponent {
         match exploration.retry() {
             Ok(request) => {
                 if self.durable.enabled {
-                    self.durable.posting = Some(request.clone());
+                    self.durable.posting = Some(persistence::Posting::Retry(request.clone()));
                 }
                 self.status = "Retrying interview turn…".into();
                 self.progress = Progress::Waiting;

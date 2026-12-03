@@ -51,7 +51,7 @@ impl ExploreComponent {
             .durable
             .posting
             .as_ref()
-            .is_some_and(|request| request.request == event.request.request);
+            .is_some_and(|posting| posting.is_turn_for(&event.request.request));
         if !posted || !event.request.is_kickoff() {
             return false;
         }
