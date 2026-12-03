@@ -61,6 +61,7 @@ pub enum RoundStage {
         implementation: Option<PageImplementation>,
         quiz: PageQuiz,
         response: TurnResponse,
+        answer_cancelled: bool,
     },
     StorageFailed {
         failure: String,

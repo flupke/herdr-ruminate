@@ -95,6 +95,7 @@ pub(crate) trait RoundData: Send + Sync {
             implementation,
             quiz,
             response: self.conclusion_response(),
+            answer_cancelled: false,
         }
     }
 

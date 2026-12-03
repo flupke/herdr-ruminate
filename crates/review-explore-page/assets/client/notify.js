@@ -1,5 +1,6 @@
-/** @import { PageView, TabTitle } from "./types.ts" */
+/** @import { PageView } from "./types.ts" */
 
+import { readFlag, writeFlag } from './prefs.js';
 import { revisionText } from './revision.js';
 
 const KEY = 'explore-notify';
@@ -10,11 +11,7 @@ export class Notifier {
   /** @param {() => void} changed */
   constructor(changed) {
     this.changed = changed;
-    this.wanted = read() === 'on';
-    /** @type {{ title: TabTitle | null } | null} */
-    this.last = null;
-    /** @type {Set<string>} */
-    this.replies = new Set();
+    this.wanted = readFlag(KEY);
   }
 
   /** @returns {NotifyState} */
@@ -32,64 +29,21 @@ export class Notifier {
     if (this.wanted && Notification.permission === 'default') {
       this.wanted = (await Notification.requestPermission()) === 'granted';
     }
-    write(this.wanted ? 'on' : 'off');
+    writeFlag(KEY, this.wanted);
     this.changed();
   }
 
-  /** @param {PageView} view */
-  update(view) {
-    const last = this.last;
-    this.last = { title: view.title };
-    let added = 0;
-    for (const message of view.conversation?.messages ?? []) {
-      if (message.author !== 'agent' || this.replies.has(message.id)) continue;
-      this.replies.add(message.id);
-      added += 1;
-    }
-    if (!last || this.state() !== 'on' || document.hasFocus()) return;
-    const finished = last.title?.kind === 'agent_working' ? turnEnd(view.title) : null;
-    const what = finished ?? (added > 0 ? replied(added) : null);
-    if (!what) return;
+  /**
+   * @param {string} what
+   * @param {PageView} view
+   */
+  notify(what, view) {
+    if (this.state() !== 'on' || document.hasFocus()) return;
     const review = view.review ? view.review.title || revisionText(view.review.revision) : 'Explore';
     const notification = new Notification(what, { body: review, tag: 'explore' });
     notification.onclick = () => {
       window.focus();
       notification.close();
     };
-  }
-}
-
-/** @param {TabTitle | null} title */
-function turnEnd(title) {
-  switch (title?.kind) {
-    case 'your_turn':
-      return `Question ${title.question} is ready`;
-    case 'conclusion':
-      return 'The conclusion is ready';
-    case 'retry_needed':
-      return 'The agent stopped: the round needs a retry';
-    default:
-      return null;
-  }
-}
-
-/** @param {number} count */
-function replied(count) {
-  return count === 1 ? 'The agent replied in the chat' : `The agent replied ${count} times in the chat`;
-}
-
-function read() {
-  try {
-    return localStorage.getItem(KEY);
-  } catch {
-    return null;
-  }
-}
-
-/** @param {'on' | 'off'} value */
-function write(value) {
-  try {
-    localStorage.setItem(KEY, value);
-  } catch {
   }
 }

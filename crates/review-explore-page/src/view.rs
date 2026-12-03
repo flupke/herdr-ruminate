@@ -19,7 +19,9 @@ use self::sent::SentView;
 use crate::blind::FirstPicks;
 use crate::conversation::ThreadsSnapshot;
 use crate::past::{PastChange, PastRound};
-use crate::round::{LatestAnswer, ReviewName, RoundSnapshot, RoundStage, TurnResponse};
+use crate::round::{
+    Interruption, LatestAnswer, ReviewName, RoundSnapshot, RoundStage, TurnResponse,
+};
 use crate::status::StatusCard;
 
 #[derive(Debug, Serialize, TS)]
@@ -45,6 +47,32 @@ pub(crate) struct PageView {
     glossary: std::collections::BTreeMap<String, String>,
     past: Option<PastView>,
     past_rounds: Option<Vec<PastChange>>,
+    live: LiveRoundView,
+}
+
+#[derive(Debug, Serialize, TS)]
+struct LiveRoundView {
+    round: Option<String>,
+    state: LiveTurnState,
+    agent_replies: Option<Vec<String>>,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum LiveTurnState {
+    Idle,
+    Working,
+    Paused,
+    RetryNeeded,
+    Question {
+        number: usize,
+        id: String,
+        version: u32,
+        answer_cancelled: bool,
+    },
+    Conclusion {
+        answer_cancelled: bool,
+    },
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -114,6 +142,22 @@ impl PageView {
         picks: &FirstPicks,
         threads: Option<&ThreadsSnapshot>,
     ) -> Self {
+        Self::build(
+            round,
+            picks,
+            threads,
+            None,
+            LiveRoundView::of(round, threads),
+        )
+    }
+
+    fn build(
+        round: &RoundSnapshot,
+        picks: &FirstPicks,
+        threads: Option<&ThreadsSnapshot>,
+        past: Option<PastView>,
+        live: LiveRoundView,
+    ) -> Self {
         let offers_actions = !round.earlier;
         let cards = StatusCard::above_stage(round, offers_actions);
         let start = round.stage.offered_start().map(|start| StartView {
@@ -165,8 +209,9 @@ impl PageView {
                 .as_ref()
                 .map(|overview| overview.glossary.clone())
                 .unwrap_or_default(),
-            past: None,
+            past,
             past_rounds: None,
+            live,
         }
     }
 
@@ -183,21 +228,80 @@ impl PageView {
                     .is_some_and(|unit| live.threads(unit).is_some())
             })
             .unwrap_or(&past.threads);
-        Self {
-            past: Some(PastView {
+        Self::build(
+            &past.snapshot,
+            &FirstPicks::default(),
+            Some(threads),
+            Some(PastView {
                 round: past.id().to_owned(),
                 saved_at_ms: past.saved_at_ms,
                 current_waits: followed.waits_for_reviewer(),
                 references: past.references.clone(),
             }),
-            ..Self::new(&past.snapshot, &FirstPicks::default(), Some(threads))
-        }
+            LiveRoundView::of(followed, live),
+        )
     }
 
     pub(crate) fn listing(self, past_rounds: Option<Vec<PastChange>>) -> Self {
         Self {
             past_rounds,
             ..self
+        }
+    }
+}
+
+impl LiveRoundView {
+    fn of(round: &RoundSnapshot, threads: Option<&ThreadsSnapshot>) -> Self {
+        let agent_replies = threads.and_then(|threads| {
+            let (id, unit) = round.conversation_round()?;
+            threads.threads(unit)?;
+            Some(
+                threads
+                    .conversation(unit, id)
+                    .messages
+                    .into_iter()
+                    .filter(|message| message.author == review_threads::Author::Agent)
+                    .map(|message| message.id.as_str().to_owned())
+                    .collect(),
+            )
+        });
+        Self {
+            round: round.round.clone(),
+            state: LiveTurnState::of(&round.stage),
+            agent_replies,
+        }
+    }
+}
+
+impl LiveTurnState {
+    fn of(stage: &RoundStage) -> Self {
+        match stage {
+            RoundStage::AgentWorking { .. } => Self::Working,
+            RoundStage::Question {
+                number,
+                question,
+                answer_cancelled,
+                ..
+            } => Self::Question {
+                number: *number,
+                id: question.id.clone(),
+                version: question.version,
+                answer_cancelled: *answer_cancelled,
+            },
+            RoundStage::Conclusion {
+                answer_cancelled, ..
+            } => Self::Conclusion {
+                answer_cancelled: *answer_cancelled,
+            },
+            RoundStage::Interrupted {
+                interruption: Interruption::Stopped,
+                ..
+            } => Self::Paused,
+            RoundStage::Interrupted { .. } => Self::RetryNeeded,
+            RoundStage::NoRound { .. }
+            | RoundStage::Starting { .. }
+            | RoundStage::StartFailed { .. }
+            | RoundStage::StorageFailed { .. } => Self::Idle,
         }
     }
 }

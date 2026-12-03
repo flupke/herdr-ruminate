@@ -1,5 +1,6 @@
 /** @import { DesignView, PageView, RailStep, ReviewName, Step, TabTitle } from "./types.ts" */
 /** @import { Notifier, NotifyState } from "./notify.js" */
+/** @import { Sound, SoundState } from "./sound.js" */
 
 import { requestChat } from './chat.js';
 import { DESK } from './desk.js';
@@ -21,11 +22,13 @@ export class Masthead {
    * @param {HTMLElement} header
    * @param {() => void} redraw
    * @param {Notifier} notifier
+   * @param {Sound} sound
    */
-  constructor(header, redraw, notifier) {
+  constructor(header, redraw, notifier, sound) {
     this.header = header;
     this.redraw = redraw;
     this.notifier = notifier;
+    this.sound = sound;
     const identity = h('div', { class: 'identity' }, h('p', { class: 'product' }, 'Explore'));
     header.replaceChildren(identity);
     this.review = new Region(identity, 'review');
@@ -100,6 +103,7 @@ export class Masthead {
     const round = view.reset;
     const chat = view.conversation !== null;
     const notify = this.notifier.state();
+    const sound = this.sound.state();
     const asked = view.question?.answerable ? view.question : null;
     const pastRounds = view.past_rounds ?? [];
     const shownPast = view.past?.round ?? null;
@@ -108,7 +112,7 @@ export class Masthead {
       if (asked !== null && this.confirming === 'drawing-board') return drawingBoardConfirmation(asked);
       return null;
     };
-    const key = [view.review, round, view.rail.length > 0, this.confirming, chat, notify, this.boardFor, pastRounds.length > 0, shownPast];
+    const key = [view.review, round, view.rail.length > 0, this.confirming, chat, notify, sound, this.boardFor, pastRounds.length > 0, shownPast];
     this.menu.show(keyOf(key), () =>
       h(
         'div',
@@ -147,6 +151,7 @@ export class Masthead {
                     )
                   : null,
                 notifyItem(notify, () => this.toggleNotify()),
+                soundItem(sound, () => this.toggleSound()),
                 pastRounds.length > 0
                   ? h(
                       'button',
@@ -227,7 +232,17 @@ export class Masthead {
 
   async toggleNotify() {
     await this.notifier.toggle();
-    const entry = this.header.querySelector('#round-menu [data-focus-key="notify"]');
+    this.focusMenuItem('notify');
+  }
+
+  toggleSound() {
+    this.sound.toggle();
+    this.focusMenuItem('sound');
+  }
+
+  /** @param {string} key */
+  focusMenuItem(key) {
+    const entry = this.header.querySelector(`#round-menu [data-focus-key="${key}"]`);
     if (entry instanceof HTMLElement) entry.focus({ preventScroll: true });
   }
 
@@ -461,23 +476,41 @@ function designMap(design, close) {
 }
 
 /**
- * @param {NotifyState} state
+ * @param {string} label
+ * @param {string} note
+ * @param {boolean} pressed
+ * @param {boolean} unavailable
+ * @param {string} focusKey
  * @param {() => void} toggle
  */
-function notifyItem(state, toggle) {
-  const unavailable = state === 'unavailable' || state === 'blocked';
+function menuToggle(label, note, pressed, unavailable, focusKey, toggle) {
   return h(
     'button',
     {
       class: 'menu-item',
       type: 'button',
-      'aria-pressed': state === 'on' ? 'true' : 'false',
+      'aria-pressed': pressed ? 'true' : 'false',
       'aria-disabled': unavailable ? 'true' : false,
-      'data-focus-key': 'notify',
+      'data-focus-key': focusKey,
       onclick: toggle,
     },
+    label,
+    h('span', { class: 'menu-note' }, note),
+  );
+}
+
+/**
+ * @param {NotifyState} state
+ * @param {() => void} toggle
+ */
+function notifyItem(state, toggle) {
+  return menuToggle(
     'Notify me when the agent finishes',
-    h('span', { class: 'menu-note' }, NOTIFY_NOTES[state]),
+    NOTIFY_NOTES[state],
+    state === 'on',
+    state === 'unavailable' || state === 'blocked',
+    'notify',
+    toggle,
   );
 }
 
@@ -487,6 +520,28 @@ const NOTIFY_NOTES = {
   off: 'off',
   blocked: "blocked in the browser's settings",
   unavailable: 'needs localhost or the tunnel',
+};
+
+/**
+ * @param {SoundState} state
+ * @param {() => void} toggle
+ */
+function soundItem(state, toggle) {
+  return menuToggle(
+    'Sound when the agent finishes',
+    SOUND_NOTES[state],
+    state === 'on',
+    state === 'unavailable',
+    'sound',
+    toggle,
+  );
+}
+
+/** @type {Record<SoundState, string>} */
+const SOUND_NOTES = {
+  on: 'on',
+  off: 'off',
+  unavailable: 'not available in this browser',
 };
 
 /** @param {string} label */

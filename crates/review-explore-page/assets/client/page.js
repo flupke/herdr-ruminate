@@ -13,6 +13,8 @@ import { h, keyOf, Region } from './dom.js';
 import { Masthead } from './masthead.js';
 import { Meter } from './meter.js';
 import { Notifier } from './notify.js';
+import { Sound } from './sound.js';
+import { TurnEvents } from './turn-events.js';
 import { QuestionScreen } from './question.js';
 import { itemOpens, quizOpens, QuizScreen, railShowing } from './quiz.js';
 import { pastBanner, PastList } from './past.js';
@@ -34,8 +36,10 @@ export class Page {
     const redraw = () => {
       if (this.view) this.render(this.view);
     };
+    this.sound = new Sound(redraw);
     this.notifier = new Notifier(redraw);
-    this.masthead = new Masthead(header, redraw, this.notifier);
+    this.turns = new TurnEvents();
+    this.masthead = new Masthead(header, redraw, this.notifier, this.sound);
     this.meter = new Meter(/** @type {HTMLElement} */ (header.querySelector('#masthead-line')));
     this.favicon = new Favicon();
     this.chat = new Chat(/** @type {HTMLElement} */ (header.querySelector('#masthead-chat')), call, () => {
@@ -122,7 +126,11 @@ export class Page {
     this.masthead.neighbours([screens[shown - 1]?.step, screens[shown + 1]?.step]);
     this.meter.update(view);
     this.favicon.update(view);
-    this.notifier.update(view);
+    const finished = this.turns.update(view);
+    if (finished) {
+      this.sound.play();
+      this.notifier.notify(finished, view);
+    }
     drawDiagrams(this.main);
   }
 

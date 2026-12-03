@@ -310,3 +310,53 @@ async fn a_past_round_saved_again_shows_again_on_the_open_socket() {
     let view = next(&mut socket).await["params"]["view"].clone();
     assert_eq!(view["question"]["id"], "q2");
 }
+
+#[tokio::test]
+async fn a_past_round_carries_the_followed_rounds_turn_state_and_agent_replies() {
+    let publisher = PastRoundsPublisher::default();
+    let owner = with_past(
+        Owner::new(working("turn-1")),
+        &publisher,
+        vec![change(&[PAST])],
+    );
+    let address = serve(owner.clone()).await;
+    let path = format!("/ws?past={PAST}");
+    let mut socket = Upgrade::of(address)
+        .connect_to(address, &path)
+        .await
+        .unwrap();
+
+    let view = first_view(&mut socket).await;
+    assert_eq!(view["live"]["round"], ROUND);
+    assert_eq!(view["live"]["state"]["kind"], "working");
+    assert!(view["live"]["agent_replies"].is_null());
+
+    owner.publish(interrupted("turn-1", "attempt-1"));
+    let view = next(&mut socket).await["params"]["view"].clone();
+    assert_eq!(view["live"]["state"]["kind"], "paused");
+
+    owner.publish(RoundStage::Interrupted {
+        request: Some("turn-1".into()),
+        attempt: Some("attempt-2".into()),
+        interruption: Interruption::NotStarted,
+        answer: None,
+    });
+    let view = next(&mut socket).await["params"]["view"].clone();
+    assert_eq!(view["live"]["state"]["kind"], "retry_needed");
+
+    {
+        let mut book = lock(&owner.book);
+        book.post(Post::to_round(ROUND, "Why?".into(), None, None))
+            .unwrap();
+        owner.threads.loaded(book.clone());
+    }
+    let view = next(&mut socket).await["params"]["view"].clone();
+    assert_eq!(view["live"]["agent_replies"], json!([]));
+
+    owner.agent_replies("Because the draft is per question.");
+    let view = next(&mut socket).await["params"]["view"].clone();
+    assert_eq!(
+        view["live"]["agent_replies"].as_array().map(Vec::len),
+        Some(1)
+    );
+}

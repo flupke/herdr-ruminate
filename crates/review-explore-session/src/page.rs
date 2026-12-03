@@ -482,6 +482,7 @@ pub(crate) fn latest_turn(
                 takes_answers: latest.takes_quiz_answers,
             },
             response,
+            answer_cancelled: exploration.cancelled_since_last_turn(),
         };
     }
     match &turn.update.next {

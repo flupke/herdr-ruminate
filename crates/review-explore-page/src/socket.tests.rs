@@ -143,6 +143,7 @@ impl Owner {
                     conclusion,
                     quiz,
                     response,
+                    answer_cancelled,
                     ..
                 } = stage
                 else {
@@ -161,6 +162,7 @@ impl Owner {
                     implementation: Some(implementation),
                     quiz,
                     response,
+                    answer_cancelled,
                 };
                 ("implement", Some(next))
             }
@@ -171,6 +173,7 @@ impl Owner {
                     implementation,
                     mut quiz,
                     response: turn,
+                    answer_cancelled,
                 } = stage
                 else {
                     panic!("no conclusion");
@@ -184,6 +187,7 @@ impl Owner {
                     implementation,
                     quiz,
                     response: turn,
+                    answer_cancelled,
                 };
                 ("quiz", Some(next))
             }
@@ -316,6 +320,7 @@ fn concluding() -> RoundStage {
             takes_answers: true,
         },
         response: crate::TurnResponse::default(),
+        answer_cancelled: false,
     }
 }
 
@@ -1613,6 +1618,7 @@ fn implemented(state: ImplementationState) -> RoundStage {
         conclusion,
         quiz,
         response,
+        answer_cancelled,
         ..
     } = concluding()
     else {
@@ -1630,6 +1636,7 @@ fn implemented(state: ImplementationState) -> RoundStage {
         }),
         quiz,
         response,
+        answer_cancelled,
     }
 }
 

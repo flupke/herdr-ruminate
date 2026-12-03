@@ -226,6 +226,46 @@ fn a_question_whose_answer_was_cancelled_shows_so_until_the_next_turn() {
     assert!(!answer_cancelled(&harness.page.stage()));
 }
 
+fn conclusion_answer_cancelled(stage: &RoundStage) -> bool {
+    match stage {
+        RoundStage::Conclusion {
+            answer_cancelled, ..
+        } => *answer_cancelled,
+        other => panic!("the page shows {other:?}"),
+    }
+}
+
+#[test]
+fn a_conclusion_whose_reply_was_cancelled_shows_so_until_the_next_turn() {
+    let mut harness = Harness::start();
+    harness.conclude();
+    assert!(!conclusion_answer_cancelled(&harness.page.stage()));
+
+    let reply_request = harness.request(Some(AnswerInput {
+        text: "Wait, check one more thing.".into(),
+        ..AnswerInput::default()
+    }));
+    harness.turn(&reply_request);
+    let reply = harness.exploration().retry_request().unwrap().clone();
+    harness.session.handle(Input::Command(Command::CancelAnswer(
+        reply.answer.unwrap().id,
+    )));
+    let cancelled = harness.next::<ui_events::ExploreAnswerCancelled>();
+    harness.exploration = Some(cancelled.result.unwrap().exploration.clone());
+    assert!(conclusion_answer_cancelled(&harness.page.stage()));
+
+    let next_request = harness.request(Some(AnswerInput {
+        text: "Also cover reload.".into(),
+        ..AnswerInput::default()
+    }));
+    let access = harness.turn(&next_request);
+    let next = harness.exploration().retry_request().unwrap().clone();
+    assert!(applied(
+        harness.submit(&access, conclusion(&next, "Updated conclusion."))
+    ));
+    assert!(!conclusion_answer_cancelled(&harness.page.stage()));
+}
+
 #[test]
 fn the_page_names_the_review_it_belongs_to_as_the_panes_header_does() {
     let harness = Harness::start();
