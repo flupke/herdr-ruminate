@@ -269,6 +269,7 @@ pub enum DiscardReason {
     QuestionGone,
     SessionMoved,
     ChatMessage,
+    /// No longer produced: run-ahead is always on. Kept so fork records saved before still read.
     TurnedOff,
     Reset,
     NewRound,

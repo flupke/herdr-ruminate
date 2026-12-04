@@ -153,7 +153,6 @@ pub enum ExploreStartShortcut {
 pub enum ExploreSettingShortcut {
     Whose,
     WritingStyle,
-    RunAhead,
     Page(ExplorePageSettingShortcut),
 }
 

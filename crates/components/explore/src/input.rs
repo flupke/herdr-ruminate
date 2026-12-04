@@ -62,7 +62,6 @@ impl ExploreComponent {
                 Vec::new()
             }
             ExploreSettingShortcut::WritingStyle => self.round_settings.cycle_writing(),
-            ExploreSettingShortcut::RunAhead => self.round_settings.cycle_run_ahead(),
             ExploreSettingShortcut::Page(setting) => {
                 self.page_settings.change(setting, &self.keymap)
             }

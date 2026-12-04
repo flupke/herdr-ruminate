@@ -82,11 +82,6 @@ impl CodexRunAhead {
             arguments,
             &[("PATH", &path_env), (review_api::PORT_ENV, &port_str)],
         );
-        fixture
-            .runtime
-            .store
-            .save_explore_run_ahead(RunAhead::Every)
-            .unwrap();
         Self {
             run: RunAheadFlow {
                 flow: ExploreFlow::start_on(fixture),

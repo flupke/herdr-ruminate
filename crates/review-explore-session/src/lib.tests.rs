@@ -103,6 +103,8 @@ impl Harness {
             .clone();
         let publisher = review_explore_page::RoundPublisher::default();
         let page = publisher.subscribe();
+        let forks = run_ahead::FakeForks::default();
+        forks.unfork("this test takes no fork");
         let mut harness = Self {
             session: ExploreSession::new(Collaborators {
                 repository: repository.clone(),
@@ -139,7 +141,7 @@ impl Harness {
             page,
             delivered: 0,
             threads,
-            forks: run_ahead::FakeForks::default(),
+            forks,
             hooks: None,
             herdr_bowtie: HerdrBowtie::absent(),
             files,

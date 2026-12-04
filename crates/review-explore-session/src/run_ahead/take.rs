@@ -6,7 +6,6 @@ use std::sync::Arc;
 use agent_fork::ProcessStamp;
 use herdr_client::protocol::{Agent, PaneId};
 use review_explore::{Alternative, AnswerInput, Comparison, ExploreRound, Question};
-use review_explore_round_settings::RunAhead;
 use review_explore_runner::{RoundData, TurnInstructions, Unreviewed};
 use review_run_ahead::{Failure, ForkPoint, ForkRecord, ForkStart, OwnedFork, RoundForks};
 use review_types::MarkAuthor;
@@ -114,7 +113,7 @@ impl ExploreSession {
         }
         let question = armed.asked.question.clone();
         let agent = self.agent_to_fork(&pane)?;
-        let choices = self.choices_to_prepare(&question)?;
+        let choices = question.alternatives.clone();
         let point = self.run_ahead.host.point(&agent).map_err(Refusal::failed)?;
         let round = self.state.round.clone().ok_or("no round")?;
         let comparison = self.state.comparison.clone().ok_or("no change captured")?;
@@ -232,24 +231,6 @@ impl ExploreSession {
             Some(why) => Err(why.into()),
             None => Ok(agent),
         }
-    }
-
-    fn choices_to_prepare(&self, question: &Question) -> Result<Vec<Alternative>, Refusal> {
-        let run_ahead = self.rounds.run_ahead().map_err(Refusal::failed)?;
-        let choices: Vec<_> = question
-            .alternatives
-            .iter()
-            .filter(|choice| run_ahead.prepares(choice.recommendation.is_some()))
-            .cloned()
-            .collect();
-        if choices.is_empty() {
-            return Err(match run_ahead {
-                RunAhead::Off => "run-ahead is off",
-                _ => "the question recommends no choice",
-            }
-            .into());
-        }
-        Ok(choices)
     }
 
     fn unreviewed_after_answer(

@@ -1,4 +1,4 @@
-use review_explore_round_settings::{ExploreRoundSettings, RunAhead, WritingStyle};
+use review_explore_round_settings::{ExploreRoundSettings, WritingStyle};
 use ui_actions::{Action, SettingsAction};
 use ui_events::{ExploreRoundSettingsLoaded, ExploreRunAheadUnavailable};
 use ui_shortcuts::ExploreSettingShortcut;
@@ -25,36 +25,18 @@ impl RoundSettings {
         ))]
     }
 
-    pub(super) fn cycle_run_ahead(&mut self) -> Vec<Action> {
-        self.saved.run_ahead.cycle();
-        vec![Action::Settings(SettingsAction::SaveExploreRunAhead(
-            self.saved.run_ahead,
-        ))]
-    }
-
     fn lay_out(&self, layout: &mut ConversationLayout, palette: Palette) {
         let style = match self.saved.writing {
             WritingStyle::Plain => "plain",
             WritingStyle::SimplifiedTechnicalEnglish => "Simplified Technical English",
             WritingStyle::Concise => "concise",
         };
-        let run_ahead = match self.saved.run_ahead {
-            RunAhead::Off => "off",
-            RunAhead::Recommended => "the recommended choice",
-            RunAhead::Every => "every choice",
-        };
         layout.gap();
         layout.text("Explore round settings:", palette.dim, None);
-        layout.controls([
-            (
-                format!("Writing style of the next round: {style}"),
-                Control::Setting(ExploreSettingShortcut::WritingStyle),
-            ),
-            (
-                format!("Run ahead (experimental): {run_ahead}"),
-                Control::Setting(ExploreSettingShortcut::RunAhead),
-            ),
-        ]);
+        layout.controls([(
+            format!("Writing style of the next round: {style}"),
+            Control::Setting(ExploreSettingShortcut::WritingStyle),
+        )]);
         if let Some(why) = &self.run_ahead_unavailable {
             layout.text(
                 format!("Run-ahead is not available for this agent: {why}."),

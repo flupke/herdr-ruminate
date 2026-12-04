@@ -339,16 +339,7 @@ fn the_fake_agent_revises_the_open_question_in_the_pane() {
 fn fork_submit_plays_a_fork_and_a_bare_answer_continues_as_it() {
     let (mut fixture, _) = Fixture::start();
     fixture.wait_for("math.rs");
-    fixture.keys(&["e"]);
-    let every = fixture.keys(&["z", "z"]);
-    assert!(
-        every
-            .text
-            .contains("Run ahead (experimental): every choice"),
-        "{}",
-        every.text
-    );
-    fixture.keys(&["p"]);
+    fixture.keys(&["e", "p"]);
     fixture.ask();
 
     let forks = fixture.session.forks(Some(2), GUARD).unwrap();
@@ -407,7 +398,7 @@ fn fork_submit_plays_a_fork_and_a_bare_answer_continues_as_it() {
 
 fn ask_with_run_ahead(fixture: &mut Fixture) {
     fixture.wait_for("math.rs");
-    fixture.keys(&["e", "z", "z", "p"]);
+    fixture.keys(&["e", "p"]);
     fixture.ask();
 }
 

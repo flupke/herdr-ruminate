@@ -64,7 +64,6 @@ pub enum SettingsAction {
     SaveEditorKeymap(review_types::EditorKeymap),
     SaveExplorePage(review_explore_page_settings::ExplorePageSetting),
     SaveExploreWritingStyle(review_explore_round_settings::WritingStyle),
-    SaveExploreRunAhead(review_explore_round_settings::RunAhead),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

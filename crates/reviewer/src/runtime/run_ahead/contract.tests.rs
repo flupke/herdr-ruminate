@@ -284,7 +284,6 @@ fn continue_as_the_fork_of_a_bare_answer(mut contract: ContractRun) {
     let fork = ContractRun::fork_with_a_turn(&saved);
 
     contract.rests_on(Assumption::ResumeFollowed);
-    contract.stop_running_ahead();
     let request = contract.run.answer_bare(&fork.choice);
     let round = contract.wait_for_turns(2);
     let turn = &round.exploration.conversation.last().unwrap().update;
@@ -368,16 +367,6 @@ impl ContractRun {
         );
     }
 
-    fn stop_running_ahead(&self) {
-        self.run
-            .flow
-            .fixture
-            .runtime
-            .store
-            .save_explore_run_ahead(RunAhead::Off)
-            .unwrap();
-    }
-
     fn check_only_the_fork_s_transcript_stays(&self, fork: &ForkRecord) {
         self.wait_for_saved("the other forks' clean-up", |saved| {
             saved
@@ -439,7 +428,6 @@ fn settle_back_on_the_agent_s_own_session(mut contract: ContractRun) {
         let continued = &saved.fork(&fork.session)?.continued;
         matches!(continued, Some(Continuation::Undone { .. })).then_some(())
     });
-    contract.stop_running_ahead();
     let resumed = contract.resumed(2);
 
     contract.rests_on(Assumption::TypedInOrder);
@@ -584,11 +572,6 @@ fn real_run(session: &str, waits: review_run_ahead::ForkWaits) -> RunAheadFlow {
         );
         thread::sleep(Duration::from_millis(100));
     }
-    fixture
-        .runtime
-        .store
-        .save_explore_run_ahead(RunAhead::Every)
-        .unwrap();
     RunAheadFlow {
         flow: ExploreFlow::start_on(fixture),
     }

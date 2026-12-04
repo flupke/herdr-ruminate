@@ -74,7 +74,7 @@ impl PlainReason {
     fn not_ready_line(&self) -> Option<&'static str> {
         match self {
             Self::NoForks { .. } => Some("Not prepared: nothing was prepared for this question"),
-            Self::NotForked => Some("Not prepared: only the recommended choice is prepared"),
+            Self::NotForked => Some("Not prepared: no turn was prepared for this choice"),
             Self::StillWorking => Some("Not prepared: the turn for this choice was not ready yet"),
             Self::NoTurn => Some("Not prepared: the turn for this choice did not finish"),
             Self::StoppedWaiting => Some("Not prepared: you stopped waiting for it"),

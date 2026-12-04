@@ -9,24 +9,15 @@ fn settings_saved_without_a_value_take_its_default() {
 
 #[test]
 fn settings_read_back_as_they_were_saved() {
-    for (writing, run_ahead, saved) in [
-        (
-            WritingStyle::Plain,
-            RunAhead::Every,
-            r#"{"writing":"plain","run_ahead":"every"}"#,
-        ),
+    for (writing, saved) in [
+        (WritingStyle::Plain, r#"{"writing":"plain"}"#),
         (
             WritingStyle::SimplifiedTechnicalEnglish,
-            RunAhead::Recommended,
-            r#"{"writing":"simplified_technical_english","run_ahead":"recommended"}"#,
+            r#"{"writing":"simplified_technical_english"}"#,
         ),
-        (
-            WritingStyle::Concise,
-            RunAhead::Off,
-            r#"{"writing":"concise","run_ahead":"off"}"#,
-        ),
+        (WritingStyle::Concise, r#"{"writing":"concise"}"#),
     ] {
-        let settings = ExploreRoundSettings { writing, run_ahead };
+        let settings = ExploreRoundSettings { writing };
 
         assert_eq!(serde_json::to_string(&settings).unwrap(), saved);
         assert_eq!(
@@ -34,6 +25,14 @@ fn settings_read_back_as_they_were_saved() {
             settings
         );
     }
+}
+
+#[test]
+fn settings_saved_with_the_run_ahead_setting_still_read() {
+    let saved: ExploreRoundSettings =
+        serde_json::from_str(r#"{"writing":"plain","run_ahead":"off"}"#).unwrap();
+
+    assert_eq!(saved.writing, WritingStyle::Plain);
 }
 
 #[test]
@@ -46,34 +45,4 @@ fn the_writing_style_cycles_through_simplified_technical_english_and_concise_bac
     assert_eq!(writing, WritingStyle::Concise);
     writing.cycle();
     assert_eq!(writing, WritingStyle::Plain);
-}
-
-#[test]
-fn run_ahead_is_off_by_default_and_in_settings_saved_before_it_existed() {
-    let saved: ExploreRoundSettings = serde_json::from_str(r#"{"writing":"plain"}"#).unwrap();
-
-    assert_eq!(saved.run_ahead, RunAhead::Off);
-    assert_eq!(saved.writing, WritingStyle::Plain);
-}
-
-#[test]
-fn run_ahead_cycles_through_the_recommended_choice_and_every_choice_back_to_off() {
-    let mut run_ahead = RunAhead::Off;
-
-    run_ahead.cycle();
-    assert_eq!(run_ahead, RunAhead::Recommended);
-    run_ahead.cycle();
-    assert_eq!(run_ahead, RunAhead::Every);
-    run_ahead.cycle();
-    assert_eq!(run_ahead, RunAhead::Off);
-}
-
-#[test]
-fn run_ahead_prepares_the_choices_its_value_names() {
-    assert!(!RunAhead::Off.prepares(true));
-    assert!(RunAhead::Recommended.prepares(true));
-    assert!(!RunAhead::Recommended.prepares(false));
-    assert!(RunAhead::Every.prepares(false));
-    assert!(!RunAhead::Off.is_on());
-    assert!(RunAhead::Recommended.is_on());
 }

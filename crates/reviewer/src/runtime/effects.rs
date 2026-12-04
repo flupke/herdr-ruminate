@@ -641,13 +641,6 @@ impl ActionExecutors for Performer<'_, '_> {
                     .messages
                     .send(ui_events::ExploreRoundSettingsLoaded(saved));
             }
-            SettingsAction::SaveExploreRunAhead(run_ahead) => {
-                let saved = settings.save_explore_run_ahead(run_ahead)?;
-                let _ = self
-                    .effects
-                    .messages
-                    .send(ui_events::ExploreRoundSettingsLoaded(saved));
-            }
         }
         Ok(())
     }

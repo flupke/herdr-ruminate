@@ -4,7 +4,7 @@ use change_references_finder::ReferencesFinder;
 use review_explore::{
     DispatchResult, ExploreHistory, ExploreRound, InterviewUpdate, ReviewCompletion, ViewSave,
 };
-use review_explore_round_settings::{RunAhead, WritingStyle};
+use review_explore_round_settings::WritingStyle;
 use review_repository::repository::SnapshotIdentity;
 use review_run_ahead::RoundForks;
 use review_store::{Error, Result, ReviewStore};
@@ -76,10 +76,6 @@ impl SavedRounds {
 
     pub(crate) fn reviewer_notes(&self) -> Result<Option<String>> {
         self.store.explore_reviewer_notes()
-    }
-
-    pub(crate) fn run_ahead(&self) -> Result<RunAhead> {
-        Ok(self.store.explore_round_settings()?.run_ahead)
     }
 
     pub(crate) fn forks(&self, unit: &ReviewUnit, instance: &str) -> Result<RoundForks> {

@@ -269,27 +269,16 @@ impl ExploreSession {
     pub(crate) fn run_ahead_reconcile(&mut self) {
         self.run_ahead_withdraw_finishing();
         let waiting = self.question_for_forks();
-        let rounds = self.rounds.clone();
-        let on = move || {
-            rounds
-                .run_ahead()
-                .is_ok_and(review_explore_round_settings::RunAhead::is_on)
-        };
         let armed_for_it = self.run_ahead.armed.as_ref().is_some_and(|armed| {
             waiting
                 .as_ref()
                 .is_some_and(|(round, question)| armed.is_for(round, question))
         });
         if armed_for_it {
-            if !on() {
-                self.run_ahead_discard(DiscardReason::TurnedOff);
-            }
             return;
         }
         self.run_ahead_discard(DiscardReason::QuestionGone);
-        if let Some((round, question)) = waiting
-            && on()
-        {
+        if let Some((round, question)) = waiting {
             self.run_ahead_arm(round, question);
         }
     }

@@ -1,9 +1,8 @@
 # Run-ahead in a vision session
 
-## Turn it on and watch it
+## Watch it
 
-- In the Explore tab, `key` `z` twice before the round starts: the pane shows `Run ahead
-  (experimental): every choice`. Once shows `the recommended choice`.
+- Run-ahead is always on: each question of a round gets a fork for each of its choices.
 - After a question, `forks` with `count` waits until that many forks started. It lists each
   fork's session, choice, prompt (its access and Answer ID are among the turn's files) and how
   far it got, the agent's session, and run-ahead's log (`run_ahead_log` in `start`'s result,

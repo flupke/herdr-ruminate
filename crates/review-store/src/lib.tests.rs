@@ -246,28 +246,6 @@ fn a_saved_writing_style_is_read_back_and_keeps_the_other_settings() {
 }
 
 #[test]
-fn a_saved_run_ahead_is_read_back_and_keeps_the_writing_style() {
-    let fixture = Fixture::new();
-    fixture
-        .store()
-        .save_explore_writing_style(WritingStyle::Plain)
-        .unwrap();
-
-    let saved = fixture
-        .store()
-        .save_explore_run_ahead(review_explore_round_settings::RunAhead::Every)
-        .unwrap();
-
-    let settings = fixture.store().explore_round_settings().unwrap();
-    assert_eq!(settings, saved);
-    assert_eq!(
-        settings.run_ahead,
-        review_explore_round_settings::RunAhead::Every
-    );
-    assert_eq!(settings.writing, WritingStyle::Plain);
-}
-
-#[test]
 fn the_reviewer_notes_are_the_file_beside_the_settings_unless_it_is_missing_or_blank() {
     let fixture = Fixture::new();
     assert_eq!(fixture.store().explore_reviewer_notes().unwrap(), None);

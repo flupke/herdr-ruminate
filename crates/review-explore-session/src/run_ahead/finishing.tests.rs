@@ -2,7 +2,7 @@ use super::*;
 
 impl Harness {
     fn answer_before_the_fork_submits(&mut self) -> (TurnRequest, String, TurnRequest, String) {
-        self.ask(RunAhead::Every);
+        self.ask();
         let saved = self.forks_saved();
         let (fork, other) = (
             saved.forks[0].session.clone(),
@@ -26,7 +26,7 @@ impl Harness {
 
 #[test]
 fn a_bare_answer_waits_for_its_fork_then_the_agent_switches_to_it_once_it_submits() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (request, fork, told, other) = harness.answer_before_the_fork_submits();
 
     assert_eq!(harness.forks.discarded(), [other], "the other fork goes");
@@ -87,7 +87,7 @@ fn a_bare_answer_waits_for_its_fork_then_the_agent_switches_to_it_once_it_submit
 
 #[test]
 fn stop_waiting_for_the_fork_gives_the_answer_to_the_agent_in_the_pane() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (request, fork, told, _) = harness.answer_before_the_fork_submits();
 
     harness.session.handle(Input::Command(Command::Cancel));
@@ -120,7 +120,7 @@ fn stop_waiting_for_the_fork_gives_the_answer_to_the_agent_in_the_pane() {
 
 #[test]
 fn a_fork_that_ends_without_its_turn_gives_the_answer_to_the_agent_in_the_pane() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (request, fork, _, _) = harness.answer_before_the_fork_submits();
 
     harness.forks.end(&fork);
@@ -136,7 +136,7 @@ fn a_fork_that_ends_without_its_turn_gives_the_answer_to_the_agent_in_the_pane()
 
 #[test]
 fn a_chat_message_written_while_the_answer_waits_gives_it_to_the_agent_once_the_fork_submits() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (request, fork, told, _) = harness.answer_before_the_fork_submits();
     harness.write_in_chat("Why does the policy exist?");
 
@@ -153,7 +153,7 @@ fn a_chat_message_written_while_the_answer_waits_gives_it_to_the_agent_once_the_
 
 #[test]
 fn cancelling_the_answer_that_waits_discards_its_fork_and_forks_the_question_again() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (request, fork, told, _) = harness.answer_before_the_fork_submits();
 
     harness.session.handle(Input::Command(Command::CancelAnswer(
@@ -177,8 +177,8 @@ fn cancelling_the_answer_that_waits_discards_its_fork_and_forks_the_question_aga
 
 #[test]
 fn after_cancelling_the_answer_that_waits_the_agent_revises_the_question_with_its_access() {
-    let mut harness = Harness::start();
-    let (first, access) = harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    let (first, access) = harness.ask();
     let request = harness.post_answer(Some("keep"), "");
 
     harness.session.handle(Input::Command(Command::CancelAnswer(
@@ -193,7 +193,7 @@ fn after_cancelling_the_answer_that_waits_the_agent_revises_the_question_with_it
 #[test]
 fn stop_waiting_while_the_agent_switches_to_the_fork_gives_the_answer_to_the_agent_on_its_session()
 {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (request, fork, told, _) = harness.answer_before_the_fork_submits();
     assert!(applied(harness.submit_as_fork(&fork, question(&told, 2))));
     assert_eq!(harness.forks.switches(), std::slice::from_ref(&fork));
@@ -225,7 +225,7 @@ fn stop_waiting_while_the_agent_switches_to_the_fork_gives_the_answer_to_the_age
 
 #[test]
 fn stop_waiting_on_the_page_tells_the_pane_before_the_answer_goes_to_the_agent() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (request, _, _, _) = harness.answer_before_the_fork_submits();
     while harness.events.try_recv().is_ok() {}
 
@@ -252,7 +252,7 @@ fn stop_waiting_on_the_page_tells_the_pane_before_the_answer_goes_to_the_agent()
 
 #[test]
 fn a_reviewer_that_closes_while_the_answer_waits_records_no_prepared_turn() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     harness.answer_before_the_fork_submits();
 
     harness.reopen();
@@ -271,9 +271,9 @@ fn a_reviewer_that_closes_while_the_answer_waits_records_no_prepared_turn() {
 
 #[test]
 fn an_answer_whose_unreviewed_lines_changed_does_not_wait_for_its_fork() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     harness.files.write("other.rs", b"pub fn other() {}\n");
-    harness.ask(RunAhead::Every);
+    harness.ask();
     let snapshot = complete_repository_snapshot(&harness.repository);
     let other = snapshot
         .files

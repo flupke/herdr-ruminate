@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use review_explore_page_settings::{ExplorePageSetting, ExplorePageSettings};
-use review_explore_round_settings::{ExploreRoundSettings, RunAhead, WritingStyle};
+use review_explore_round_settings::{ExploreRoundSettings, WritingStyle};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -162,10 +162,6 @@ impl ReviewStore {
         writing: WritingStyle,
     ) -> Result<ExploreRoundSettings> {
         self.update_round_settings(|round| round.writing = writing)
-    }
-
-    pub fn save_explore_run_ahead(&self, run_ahead: RunAhead) -> Result<ExploreRoundSettings> {
-        self.update_round_settings(|round| round.run_ahead = run_ahead)
     }
 
     fn update_round_settings(

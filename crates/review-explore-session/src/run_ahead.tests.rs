@@ -3,7 +3,6 @@ use std::sync::{Condvar, Mutex};
 
 use agent_fork::ProcessStamp;
 use review_explore_page::RoundStage;
-use review_explore_round_settings::RunAhead;
 use review_run_ahead::{
     Continuation, DiscardReason, FAILURES_TO_HALT, ForkEnd, ForkHost, ForkPoint, ForkRecord,
     ForkStart, ForkTrace, HostFields, OwnedFork, PaneWatch, PlainReason, RoundForks, StatusReport,
@@ -108,7 +107,7 @@ impl FakeForks {
         self.host().deaf = true;
     }
 
-    fn unfork(&self, why: &str) {
+    pub(super) fn unfork(&self, why: &str) {
         self.host().unforkable = Some(why.into());
     }
 
@@ -276,8 +275,23 @@ impl ForkHost for FakeForks {
 }
 
 impl Harness {
-    fn ask(&mut self, run_ahead: RunAhead) -> (TurnRequest, String) {
-        self.store.save_explore_run_ahead(run_ahead).unwrap();
+    pub(super) fn forkable() -> Self {
+        let harness = Self::start();
+        harness.forks.host().unforkable = None;
+        harness
+    }
+
+    fn ask_while_the_agent_works(&mut self) {
+        self.capture();
+        let first = self.request(None);
+        let access = self.turn(&first);
+        let mut busy = agent();
+        busy.agent_status = AgentStatus::Working;
+        self.agents.upsert_agent(busy);
+        assert!(applied(self.submit(&access, question(&first, 1))));
+    }
+
+    fn ask(&mut self) -> (TurnRequest, String) {
         self.capture();
         let first = self.request(None);
         let access = self.turn(&first);
@@ -345,9 +359,9 @@ fn discarded_for(record: &ForkRecord) -> Option<DiscardReason> {
 
 #[test]
 fn every_choice_gets_a_fork_told_that_answer_with_its_own_request_answer_and_access() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
 
-    let (_, access) = harness.ask(RunAhead::Every);
+    let (_, access) = harness.ask();
 
     let started = harness.forks.started();
     let saved = harness.forks_saved();
@@ -385,26 +399,8 @@ fn every_choice_gets_a_fork_told_that_answer_with_its_own_request_answer_and_acc
 }
 
 #[test]
-fn with_run_ahead_off_no_fork_starts_and_nothing_is_saved_for_forks() {
-    let mut harness = Harness::start();
-
-    harness.ask(RunAhead::Off);
-
-    assert!(harness.forks.started().is_empty());
-    assert!(
-        harness.forks.host().reports.is_empty(),
-        "nothing watches the agent"
-    );
-    assert_eq!(harness.forks_saved(), RoundForks::default());
-}
-
-#[test]
-fn the_recommended_setting_forks_only_the_choice_the_agent_recommends() {
-    let mut harness = Harness::start();
-    harness
-        .store
-        .save_explore_run_ahead(RunAhead::Recommended)
-        .unwrap();
+fn a_question_that_recommends_a_choice_still_gets_a_fork_for_every_choice() {
+    let mut harness = Harness::forkable();
     harness.capture();
     let first = harness.request(None);
     let access = harness.turn(&first);
@@ -423,13 +419,13 @@ fn the_recommended_setting_forks_only_the_choice_the_agent_recommends() {
         .iter()
         .map(|fork| fork.choice.as_str())
         .collect();
-    assert_eq!(choices, ["change"]);
+    assert_eq!(choices, ["keep", "change"]);
 }
 
 #[test]
 fn a_fork_s_turn_is_kept_for_its_choice_and_shown_to_nobody() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let session = harness.forks.started()[0].0.clone();
     let request = harness.fork_request(&session);
     let before = harness.saved();
@@ -474,8 +470,8 @@ fn a_fork_s_turn_is_kept_for_its_choice_and_shown_to_nobody() {
 
 #[test]
 fn a_fork_may_submit_only_for_the_request_it_was_forked_for() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let started = harness.forks.started();
     let other = harness.fork_request(&started[1].0);
 
@@ -499,8 +495,8 @@ fn a_fork_may_submit_only_for_the_request_it_was_forked_for() {
 
 #[test]
 fn an_answer_discards_every_fork_and_their_calls_are_refused_from_then_on() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let started = harness.forks.started();
     let request = harness.fork_request(&started[0].0);
 
@@ -522,8 +518,8 @@ fn an_answer_discards_every_fork_and_their_calls_are_refused_from_then_on() {
 
 #[test]
 fn a_call_that_names_a_fork_s_session_is_the_fork_s_whatever_access_it_gives() {
-    let mut harness = Harness::start();
-    let (_, pane_access) = harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    let (_, pane_access) = harness.ask();
     let session = harness.forks.started()[0].0.clone();
     let request = harness.fork_request(&session);
     let before = harness.saved();
@@ -553,8 +549,8 @@ fn a_call_that_names_a_fork_s_session_is_the_fork_s_whatever_access_it_gives() {
 
 #[test]
 fn a_reset_discards_the_forks() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
 
     harness.session.handle(Input::Command(Command::Reset));
 
@@ -571,8 +567,8 @@ fn a_reset_discards_the_forks() {
 
 #[test]
 fn cancelling_the_answer_a_question_followed_discards_its_forks_and_forks_the_question_again() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let (answer, access) = harness.answer("Keep it.");
     assert!(applied(harness.submit(&access, question(&answer, 2))));
     let second: Vec<_> = harness.forks.started()[2..].to_vec();
@@ -601,8 +597,8 @@ fn cancelling_the_answer_a_question_followed_discards_its_forks_and_forks_the_qu
 
 #[test]
 fn forks_taken_before_the_agent_wrote_the_end_of_its_turn_are_taken_again_at_its_next_idle() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let first: Vec<_> = harness.forks.started();
 
     harness.forks.move_session("the-turn-s-end");
@@ -618,8 +614,8 @@ fn forks_taken_before_the_agent_wrote_the_end_of_its_turn_are_taken_again_at_its
 
 #[test]
 fn forks_are_taken_again_when_the_agent_worked_and_its_session_moved() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let first: Vec<_> = harness.forks.started();
 
     harness.forks.report(AgentStatus::Working);
@@ -665,8 +661,8 @@ fn forks_are_taken_again_when_the_agent_worked_and_its_session_moved() {
 
 #[test]
 fn a_fork_s_end_and_tokens_are_saved() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let session = harness.forks.started()[0].0.clone();
 
     harness.forks.end(&session);
@@ -686,8 +682,8 @@ fn a_fork_s_end_and_tokens_are_saved() {
 
 #[test]
 fn a_closing_reviewer_discards_its_forks_and_waits_for_them_to_stop() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     harness.forks.hold_stops(true);
     let forks = harness.forks.clone();
     let stopper = std::thread::spawn(move || forks.finish_stopping(2));
@@ -706,8 +702,8 @@ fn a_closing_reviewer_discards_its_forks_and_waits_for_them_to_stop() {
 
 #[test]
 fn a_closing_reviewer_gives_up_on_forks_that_do_not_stop_in_time() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     harness.forks.hold_stops(true);
     harness.session.wait_on_close(Duration::ZERO);
 
@@ -726,8 +722,8 @@ fn a_closing_reviewer_gives_up_on_forks_that_do_not_stop_in_time() {
 
 #[test]
 fn a_reopened_reviewer_discards_the_forks_a_stopped_reviewer_left_and_not_a_live_one_s() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let unit = harness.unit.clone();
     let instance = harness.exploration().instance.clone();
     let gone = ProcessStamp {
@@ -798,8 +794,8 @@ fn shown(result: Result<Response, String>) -> (bool, Option<String>) {
 
 #[test]
 fn a_fork_s_prompt_lists_the_unreviewed_lines_as_the_answer_leaves_them_and_marks_nothing() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let (answer, access) = harness.answer("Keep it.");
     let Operation::SubmitQuestion(mut update) = question(&answer, 2) else {
         unreachable!("a question");
@@ -832,24 +828,6 @@ fn a_fork_s_prompt_lists_the_unreviewed_lines_as_the_answer_leaves_them_and_mark
             .iter()
             .all(|state| state.status != review_state::ReviewStatus::Reviewed),
         "the reviewer's marks do not change before the answer"
-    );
-}
-
-#[test]
-fn turning_run_ahead_off_discards_the_forks_at_the_next_input() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
-
-    harness.store.save_explore_run_ahead(RunAhead::Off).unwrap();
-    harness.session.handle(Input::StorageChanged);
-
-    assert_eq!(harness.forks.discarded().len(), 2);
-    assert!(
-        harness
-            .forks_saved()
-            .forks
-            .iter()
-            .all(|fork| { discarded_for(fork) == Some(DiscardReason::TurnedOff) })
     );
 }
 
@@ -1016,8 +994,8 @@ fn turn_of(operation: &Operation) -> InterviewUpdate {
 
 #[test]
 fn a_bare_answer_whose_fork_submitted_switches_the_agent_to_it_and_takes_its_turn() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let (fork, _) = harness.fork_submits("keep");
     let other = harness.forks_saved().forks[1].session.clone();
     let fork_access = fork_line(&harness.fork_prompt(&fork), "Explore review access: ");
@@ -1105,9 +1083,9 @@ fn an_answer_the_fork_was_not_told_exactly_goes_to_the_agent_and_the_reason_is_r
     reason: &PlainReason,
     setup: impl FnOnce(&mut Harness) -> (Option<&'static str>, &'static str),
 ) {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     harness.files.write("other.rs", b"pub fn other() {}\n");
-    harness.ask(RunAhead::Every);
+    harness.ask();
     harness.fork_submits("keep");
     let (choice, text) = setup(&mut harness);
 
@@ -1148,10 +1126,10 @@ fn an_answer_to_an_agent_without_the_hooks_says_to_restart_it_whatever_the_answe
 
 #[test]
 fn no_fork_is_taken_of_an_agent_without_the_hooks() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     harness.forks.unhook();
 
-    harness.ask(RunAhead::Every);
+    harness.ask();
     let request = harness.post_answer(Some("keep"), "");
 
     assert_eq!(harness.forks.started(), Vec::new());
@@ -1187,8 +1165,8 @@ fn an_answer_none_of_the_above_goes_to_the_agent() {
 
 #[test]
 fn back_to_the_drawing_board_goes_to_the_agent_and_discards_the_forks() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     harness.fork_submits("keep");
     let request = harness.request(Some(AnswerInput {
         drawing_board: true,
@@ -1247,8 +1225,8 @@ fn an_answer_after_the_session_the_host_knows_moved_goes_to_the_agent() {
 
 #[test]
 fn a_bare_answer_uses_its_fork_while_the_host_knows_the_agent_where_the_forks_were_taken() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let (fork, _) = harness.fork_submits("keep");
     let forked_from = harness.forks.session(&agent()).unwrap();
     harness.forks.know_session(&forked_from);
@@ -1308,19 +1286,9 @@ fn an_answer_after_the_unreviewed_lines_changed_goes_to_the_agent() {
 }
 
 #[test]
-fn an_answer_whose_choice_has_no_fork_yet_says_why() {
-    let mut harness = Harness::start();
-    harness
-        .store
-        .save_explore_run_ahead(RunAhead::Every)
-        .unwrap();
-    harness.capture();
-    let first = harness.request(None);
-    let access = harness.turn(&first);
-    let mut busy = agent();
-    busy.agent_status = AgentStatus::Working;
-    harness.agents.upsert_agent(busy);
-    assert!(applied(harness.submit(&access, question(&first, 1))));
+fn an_answer_to_a_question_asked_while_the_agent_worked_says_why() {
+    let mut harness = Harness::forkable();
+    harness.ask_while_the_agent_works();
     let request = harness.post_answer(Some("keep"), "");
     assert!(matches!(
         harness.latest_path(),
@@ -1336,45 +1304,9 @@ fn an_answer_whose_choice_has_no_fork_yet_says_why() {
 }
 
 #[test]
-fn an_answer_whose_choice_the_setting_does_not_fork_says_why() {
-    let mut harness = Harness::start();
-    harness
-        .store
-        .save_explore_run_ahead(RunAhead::Recommended)
-        .unwrap();
-    harness.capture();
-    let first = harness.request(None);
-    let access = harness.turn(&first);
-    let Operation::SubmitQuestion(mut update) = question(&first, 1) else {
-        unreachable!("a question");
-    };
-    update.next.as_mut().unwrap().alternatives[1].recommendation = Some("Safer.".into());
-    assert!(applied(
-        harness.submit(&access, Operation::SubmitQuestion(update))
-    ));
-    harness.exploration = Some(harness.saved().exploration);
-    let request = harness.post_answer(Some("keep"), "");
-    let not_forked = TurnPath::Plain {
-        reason: PlainReason::NotForked,
-    };
-    assert_eq!(harness.latest_path(), not_forked);
-    assert_eq!(harness.agent_takes(&request), Some(not_forked));
-}
-
-#[test]
-fn with_run_ahead_off_an_answer_says_nothing_of_forks() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Off);
-    let request = harness.post_answer(Some("keep"), "Keep it, with a test.");
-    assert_eq!(harness.agent_takes(&request), None);
-    assert!(harness.paths_heard().is_empty());
-    assert!(harness.forks_saved().answers.is_empty());
-}
-
-#[test]
 fn a_message_in_the_chat_discards_every_fork_at_once_and_none_is_taken_before_the_agent_replied() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let (submitted, _) = harness.fork_submits("keep");
     let first: Vec<_> = harness.forks.started();
     harness
@@ -1419,8 +1351,8 @@ fn a_message_in_the_chat_discards_every_fork_at_once_and_none_is_taken_before_th
 
 #[test]
 fn a_talk_of_several_messages_takes_one_set_of_forks_once_it_was_quiet() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let first = harness.forks.started().len();
 
     let (conversation, message) = harness.say_in_chat("Why does the policy exist?");
@@ -1459,11 +1391,7 @@ fn a_talk_of_several_messages_takes_one_set_of_forks_once_it_was_quiet() {
 
 #[test]
 fn a_message_the_agent_has_not_replied_to_when_the_question_comes_holds_the_forks_until_it_did() {
-    let mut harness = Harness::start();
-    harness
-        .store
-        .save_explore_run_ahead(RunAhead::Every)
-        .unwrap();
+    let mut harness = Harness::forkable();
     harness.capture();
     let first = harness.request(None);
     let access = harness.turn(&first);
@@ -1480,11 +1408,7 @@ fn a_message_the_agent_has_not_replied_to_when_the_question_comes_holds_the_fork
 
 #[test]
 fn a_message_posted_before_the_question_s_turn_does_not_hold_its_forks() {
-    let mut harness = Harness::start();
-    harness
-        .store
-        .save_explore_run_ahead(RunAhead::Every)
-        .unwrap();
+    let mut harness = Harness::forkable();
     harness.capture();
     let first = harness.request(None);
     harness.write_in_chat("Anything to add?");
@@ -1505,9 +1429,9 @@ fn a_message_posted_before_the_question_s_turn_does_not_hold_its_forks() {
 
 #[test]
 fn the_forks_are_taken_again_once_the_quiet_wait_passed_after_the_agent_s_reply() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     harness.session.quiet_for(Duration::ZERO);
-    harness.ask(RunAhead::Every);
+    harness.ask();
     let first = harness.forks.started().len();
     let (conversation, message) = harness.say_in_chat("Why does the policy exist?");
 
@@ -1522,8 +1446,8 @@ fn the_forks_are_taken_again_once_the_quiet_wait_passed_after_the_agent_s_reply(
 
 #[test]
 fn after_a_talk_in_the_chat_forks_taken_again_hold_it_and_a_bare_answer_uses_one() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let first = harness.forks.started();
     let (conversation, message) = harness.say_in_chat("Why does the policy exist?");
     harness.agent_replies(&conversation, &message, "after-the-talk");
@@ -1550,8 +1474,8 @@ fn after_a_talk_in_the_chat_forks_taken_again_hold_it_and_a_bare_answer_uses_one
 
 #[test]
 fn after_a_talk_in_the_agent_s_pane_forks_taken_again_hold_it_and_a_bare_answer_uses_one() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let first = harness.forks.started();
     harness.fork_submits("keep");
 
@@ -1570,9 +1494,9 @@ fn after_a_talk_in_the_agent_s_pane_forks_taken_again_hold_it_and_a_bare_answer_
 
 #[test]
 fn a_fork_s_turn_carries_the_round_s_data_so_an_answer_still_switches_to_it() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     harness.write_reviewer_notes("Name commits by their subject.");
-    harness.ask(RunAhead::Every);
+    harness.ask();
     let (fork, _) = harness.fork_submits("keep");
     assert!(
         harness
@@ -1594,8 +1518,8 @@ fn a_fork_s_turn_carries_the_round_s_data_so_an_answer_still_switches_to_it() {
 
 #[test]
 fn a_switch_that_fails_leaves_the_answer_for_retry_which_goes_to_the_agent_in_the_pane() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let (fork, _) = harness.fork_submits("keep");
     let request = harness.post_answer(Some("keep"), "");
 
@@ -1635,8 +1559,8 @@ fn a_switch_that_fails_leaves_the_answer_for_retry_which_goes_to_the_agent_in_th
 
 #[test]
 fn a_reopened_reviewer_shows_the_prepared_turn_and_keeps_the_session_the_agent_runs() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let (fork, _) = harness.fork_submits("keep");
     let request = harness.post_answer(Some("keep"), "");
     let switched = harness.agent_on(&fork);
@@ -1675,8 +1599,8 @@ fn a_reopened_reviewer_shows_the_prepared_turn_and_keeps_the_session_the_agent_r
 
 #[test]
 fn a_turn_saved_while_the_agent_switches_waits_for_it_to_go_back_and_then_reaches_it() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let (fork, _) = harness.fork_submits("keep");
     let switching = harness.post_answer(Some("keep"), "");
     harness.session.handle(Input::Command(Command::CancelAnswer(
@@ -1731,7 +1655,7 @@ fn a_turn_saved_while_the_agent_switches_waits_for_it_to_go_back_and_then_reache
 
 impl Harness {
     fn answer_while_prepared(&mut self, choice: &str) -> (String, TurnRequest) {
-        self.ask(RunAhead::Every);
+        self.ask();
         let (fork, _) = self.fork_submits(choice);
         let request = self.post_answer(Some(choice), "");
         assert_eq!(self.forks.switches(), std::slice::from_ref(&fork));
@@ -1761,7 +1685,7 @@ fn unconfirmed() -> SwitchFailure {
 
 #[test]
 fn a_switch_that_failed_once_the_resume_was_typed_puts_the_agent_back_before_retry_reaches_it() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (fork, request) = harness.answer_while_prepared("keep");
 
     harness.forks.finish_switch(Err(unconfirmed()));
@@ -1811,7 +1735,7 @@ fn a_switch_that_failed_once_the_resume_was_typed_puts_the_agent_back_before_ret
 
 #[test]
 fn an_agent_that_could_not_be_put_back_gets_no_prompt_and_retry_tries_again() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (fork, request) = harness.answer_while_prepared("keep");
     harness.forks.finish_switch(Err(unconfirmed()));
     harness.pump();
@@ -1849,7 +1773,7 @@ fn an_agent_that_could_not_be_put_back_gets_no_prompt_and_retry_tries_again() {
 
 #[test]
 fn an_agent_restarted_without_the_hooks_gets_the_retried_prompt_without_being_put_back() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (fork, request) = harness.answer_while_prepared("keep");
     harness.forks.finish_switch(Err(unconfirmed()));
     harness.pump();
@@ -1872,7 +1796,7 @@ fn an_agent_restarted_without_the_hooks_gets_the_retried_prompt_without_being_pu
 
 #[test]
 fn a_prompt_goes_out_without_a_move_the_host_cannot_make() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (fork, request) = harness.answer_while_prepared("keep");
     harness.forks.finish_switch(Err(unconfirmed()));
     harness.pump();
@@ -1892,7 +1816,7 @@ fn a_prompt_goes_out_without_a_move_the_host_cannot_make() {
 
 #[test]
 fn stopping_the_wait_while_the_agent_switches_puts_it_back_and_retry_reaches_it_once() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (fork, request) = harness.answer_while_prepared("keep");
 
     harness.session.handle(Input::Command(Command::Cancel));
@@ -1927,7 +1851,7 @@ fn stopping_the_wait_while_the_agent_switches_puts_it_back_and_retry_reaches_it_
 
 #[test]
 fn a_reset_while_the_agent_switches_puts_it_back() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (fork, _) = harness.answer_while_prepared("keep");
 
     harness.session.handle(Input::Command(Command::Reset));
@@ -1949,7 +1873,7 @@ fn a_reset_while_the_agent_switches_puts_it_back() {
 
 #[test]
 fn a_reopened_reviewer_puts_back_an_agent_left_switching_before_its_answer_goes_out() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (fork, _) = harness.answer_while_prepared("keep");
     harness.forks.host().switches.clear();
 
@@ -1973,7 +1897,7 @@ fn a_reopened_reviewer_puts_back_an_agent_left_switching_before_its_answer_goes_
 
 #[test]
 fn a_reopened_reviewer_keeps_the_agent_on_a_fork_whose_turn_the_round_took() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (fork, request) = harness.answer_while_prepared("keep");
     harness.forks.finish_switch(Ok(harness.agent_on(&fork)));
     harness.pump();
@@ -2019,7 +1943,7 @@ fn a_reopened_reviewer_keeps_the_agent_on_a_fork_whose_turn_the_round_took() {
 
 #[test]
 fn cancelling_a_prepared_turn_names_the_answer_by_the_id_its_fork_was_told() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (fork, request) = harness.answer_while_prepared("keep");
     let told = fork_line(&harness.fork_prompt(&fork), "Answer ID: ");
     harness.forks.finish_switch(Ok(harness.agent_on(&fork)));
@@ -2051,7 +1975,7 @@ fn cancelling_a_prepared_turn_names_the_answer_by_the_id_its_fork_was_told() {
 
 #[test]
 fn after_a_prepared_turn_the_agent_reconsiders_the_answer_by_the_id_its_fork_was_told() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (fork, request) = harness.answer_while_prepared("keep");
     let told = fork_line(&harness.fork_prompt(&fork), "Answer ID: ");
     harness.forks.finish_switch(Ok(harness.agent_on(&fork)));
@@ -2086,8 +2010,8 @@ fn after_a_prepared_turn_the_agent_reconsiders_the_answer_by_the_id_its_fork_was
 
 #[test]
 fn an_answer_with_a_comment_to_a_prepared_choice_keeps_the_ids_its_fork_was_told() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let (fork, _) = harness.fork_submits("keep");
     let prompt = harness.fork_prompt(&fork);
 
@@ -2109,21 +2033,9 @@ fn an_answer_with_a_comment_to_a_prepared_choice_keeps_the_ids_its_fork_was_told
 
 #[test]
 fn an_answer_to_a_choice_with_no_fork_keeps_the_ids_its_front_end_gave() {
-    let mut harness = Harness::start();
-    harness
-        .store
-        .save_explore_run_ahead(RunAhead::Recommended)
-        .unwrap();
-    harness.capture();
-    let first = harness.request(None);
-    let access = harness.turn(&first);
-    let Operation::SubmitQuestion(mut update) = question(&first, 1) else {
-        unreachable!("a question");
-    };
-    update.next.as_mut().unwrap().alternatives[1].recommendation = Some("Safer.".into());
-    assert!(applied(
-        harness.submit(&access, Operation::SubmitQuestion(update))
-    ));
+    let mut harness = Harness::forkable();
+    harness.ask_while_the_agent_works();
+    assert!(harness.forks.started().is_empty());
     harness.exploration = Some(harness.saved().exploration);
     let posted = harness.request(Some(AnswerInput {
         option: Some("keep".into()),
@@ -2138,7 +2050,7 @@ fn an_answer_to_a_choice_with_no_fork_keeps_the_ids_its_front_end_gave() {
 
 #[test]
 fn no_prompt_of_the_thread_service_reaches_the_agent_while_it_switches_or_goes_back() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (fork, _) = harness.answer_while_prepared("keep");
     let prompts = harness.threads.prompt_sender();
     let (first, _first) = prompts.send(
@@ -2171,8 +2083,8 @@ fn a_fork_that_fails_leaves_its_choice_unprepared_and_its_answer_runs_the_plain_
     failure: &str,
     fail: impl FnOnce(&mut Harness, &TurnRequest, &str),
 ) {
-    let mut harness = Harness::start();
-    let (first, _) = harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    let (first, _) = harness.ask();
     let fork = harness.forks_saved().forks[0].clone();
     assert_eq!(fork.choice, "keep");
 
@@ -2260,8 +2172,8 @@ fn a_fork_that_submitted_a_refused_turn_leaves_its_choice_unprepared() {
 
 #[test]
 fn too_many_forks_failing_in_a_row_stops_run_ahead_for_the_round_with_a_notice() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     for fork in harness.forks_saved().forks {
         harness.forks.end_as(&fork.session, "exit status: 1", false);
     }
@@ -2307,7 +2219,7 @@ fn too_many_forks_failing_in_a_row_stops_run_ahead_for_the_round_with_a_notice()
 }
 
 fn a_failure_of_run_ahead_s_own_counts_once(failure: &str, fail: impl FnOnce(&mut Harness)) {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
 
     fail(&mut harness);
     harness.pump();
@@ -2320,7 +2232,7 @@ fn a_failure_of_run_ahead_s_own_counts_once(failure: &str, fail: impl FnOnce(&mu
 #[test]
 fn a_check_at_the_answer_that_could_not_be_made_is_a_failure() {
     a_failure_of_run_ahead_s_own_counts_once("check", |harness| {
-        harness.ask(RunAhead::Every);
+        harness.ask();
         harness.fork_submits("keep");
         harness.agents.remove_agent(&agent().pane_id);
 
@@ -2351,7 +2263,7 @@ fn a_failed_switch_is_a_failure() {
 fn a_refusal_to_take_forks_is_a_failure_once_per_question() {
     a_failure_of_run_ahead_s_own_counts_once("refusal", |harness| {
         harness.forks.refuse_points("unknown option --frobnicate");
-        harness.ask(RunAhead::Every);
+        harness.ask();
 
         harness.forks.report(AgentStatus::Working);
         harness.forks.report(AgentStatus::Idle);
@@ -2360,20 +2272,10 @@ fn a_refusal_to_take_forks_is_a_failure_once_per_question() {
 }
 
 #[test]
-fn a_question_that_needs_no_fork_is_no_failure() {
-    let mut harness = Harness::start();
-    harness.forks.refuse_points("unknown option --frobnicate");
-
-    harness.ask(RunAhead::Recommended);
-
-    assert_eq!(harness.forks_saved().failed_in_a_row, 0);
-}
-
-#[test]
 fn the_page_says_why_nothing_was_prepared_while_the_agent_works_on_the_answer() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     harness.forks.refuse_points("unknown option --frobnicate");
-    harness.ask(RunAhead::Every);
+    harness.ask();
 
     harness.answer("");
 
@@ -2388,9 +2290,9 @@ fn the_page_says_why_nothing_was_prepared_while_the_agent_works_on_the_answer() 
 
 #[test]
 fn the_pane_hears_why_run_ahead_is_not_available_for_the_agent_and_when_it_is_again() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     harness.forks.unhook();
-    harness.ask(RunAhead::Every);
+    harness.ask();
     assert_eq!(
         harness.availability_heard(),
         [Some("the fake agent runs without its hooks".to_owned())]
@@ -2406,21 +2308,21 @@ fn the_pane_hears_why_run_ahead_is_not_available_for_the_agent_and_when_it_is_ag
 
 #[test]
 fn an_agent_run_ahead_does_not_fork_is_no_failure() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     harness
         .forks
         .unfork("run-ahead forks Claude Code, and the agent's pane runs codex");
 
-    harness.ask(RunAhead::Every);
+    harness.ask();
 
     assert_eq!(harness.forks_saved().failed_in_a_row, 0);
 }
 
 #[test]
 fn a_refusal_to_take_forks_that_repeats_on_every_question_stops_run_ahead_with_one_notice() {
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     harness.forks.refuse_points("unknown option --frobnicate");
-    harness.ask(RunAhead::Every);
+    harness.ask();
     for version in 2..FAILURES_TO_HALT {
         let (request, access) = harness.answer("");
         assert!(applied(
@@ -2460,8 +2362,8 @@ fn a_refusal_to_take_forks_that_repeats_on_every_question_stops_run_ahead_with_o
 
 #[test]
 fn switches_that_fail_on_every_question_stop_run_ahead_though_each_fork_kept_a_turn() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     for failure in 1..=FAILURES_TO_HALT {
         let session = harness
             .forks_saved()
@@ -2510,8 +2412,8 @@ fn switches_that_fail_on_every_question_stop_run_ahead_though_each_fork_kept_a_t
 
 #[test]
 fn a_prepared_turn_used_starts_the_count_of_failures_again() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let change = harness.forks_saved().forks[1].clone();
     assert_eq!(change.choice, "change");
     harness
@@ -2535,8 +2437,10 @@ fn a_prepared_turn_used_starts_the_count_of_failures_again() {
 
 #[test]
 fn a_reviewer_does_not_fork_a_question_that_another_running_reviewer_forks() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Off);
+    let mut harness = Harness::forkable();
+    harness.capture();
+    let first = harness.request(None);
+    let access = harness.turn(&first);
     let other = RunningProcess::start();
     let instance = harness.exploration().instance.clone();
     harness
@@ -2564,12 +2468,8 @@ fn a_reviewer_does_not_fork_a_question_that_another_running_reviewer_forks() {
             });
         })
         .unwrap();
-    harness
-        .store
-        .save_explore_run_ahead(RunAhead::Every)
-        .unwrap();
 
-    harness.session.handle(Input::StorageChanged);
+    assert!(applied(harness.submit(&access, question(&first, 1))));
 
     assert!(
         harness.forks.started().is_empty(),
@@ -2594,8 +2494,8 @@ fn a_reviewer_does_not_fork_a_question_that_another_running_reviewer_forks() {
 
 #[test]
 fn a_reopened_reviewer_cleans_up_the_forks_a_stopped_reviewer_left_in_another_review() {
-    let mut harness = Harness::start();
-    harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    harness.ask();
     let mut comparison = (*harness.exploration().comparison).clone();
     comparison.checkpoint = review_source::ReviewCheckpoint::new("other-review", "checkpoint");
     let round = ExploreRound::new(Exploration::new(Arc::new(comparison)));
@@ -2637,7 +2537,7 @@ fn a_reopened_reviewer_cleans_up_the_forks_a_stopped_reviewer_left_in_another_re
 #[test]
 fn stopping_the_wait_and_retrying_from_the_explore_page_while_the_agent_switches_reach_it_once() {
     use review_explore_page::{PageCommand, Recovery};
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (fork, request) = harness.answer_while_prepared("keep");
 
     assert_eq!(harness.stop_on_page(), Ok(()));
@@ -2665,7 +2565,7 @@ fn stopping_the_wait_and_retrying_from_the_explore_page_while_the_agent_switches
 #[test]
 fn a_reset_from_the_explore_page_while_the_agent_switches_puts_it_back() {
     use review_explore_page::{PageCommand, Recovery};
-    let mut harness = Harness::start();
+    let mut harness = Harness::forkable();
     let (fork, _) = harness.answer_while_prepared("keep");
     let round = harness.page.round().expect("a running round");
 
@@ -2685,8 +2585,8 @@ fn a_reset_from_the_explore_page_while_the_agent_switches_puts_it_back() {
 
 #[test]
 fn after_cancelling_an_answer_the_agent_switched_for_it_revises_with_the_forks_access() {
-    let mut harness = Harness::start();
-    let (first, access) = harness.ask(RunAhead::Every);
+    let mut harness = Harness::forkable();
+    let (first, access) = harness.ask();
     let (fork, _) = harness.fork_submits("keep");
     let request = harness.post_answer(Some("keep"), "");
     harness.forks.finish_switch(Ok(harness.agent_on(&fork)));

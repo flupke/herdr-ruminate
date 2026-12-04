@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 
 use agent_fork::ProcessStamp;
 use review_explore::{AnswerInput, Command as ExploreCommand};
-use review_explore_round_settings::RunAhead;
 use review_run_ahead::{Continuation, DiscardReason, RoundForks};
 
 use super::explore_flow::ExploreFlow;
@@ -83,11 +82,6 @@ impl RunAheadFlow {
         let fixture = ReviewFlowFixture::start_on(repository_files, herdr, |setup, _| {
             setup.run_ahead.waits = waits;
         });
-        fixture
-            .runtime
-            .store
-            .save_explore_run_ahead(RunAhead::Every)
-            .unwrap();
         let mut flow = ExploreFlow::start_on(fixture);
         flow.holds_turns = true;
         Self { flow }

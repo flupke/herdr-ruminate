@@ -94,7 +94,7 @@ The private herdr-app is in the `visual-testing` skill.
    `HERDR_APP_HOME=<its app_home> scripts/herdr-app-mod install`. Run the `herdr-app` and `hc`
    commands below as `app-sandbox herdr-app <name>` and `app-sandbox hc <name>`.
 2. Write `<its directory>/state/herdr-progressive-reviewer/settings.json` with
-   `"explore_round":{"run_ahead":"recommended"}` and `"explore_page":{"pane_starts":"in_pane"}`.
+   `"explore_page":{"pane_starts":"in_pane"}`.
 3. Make a scratch jj repository with one change, then `herdr-app do space.new '{"folder": ...}'`.
 4. Type the agent into its terminal with `hc send`: `env` with the `CLAUDE*` variables unset and
    `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` unset, then
