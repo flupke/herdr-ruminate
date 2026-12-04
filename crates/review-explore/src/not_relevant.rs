@@ -10,8 +10,9 @@ use crate::{CodeLocation, Comparison, SourceSide};
 pub enum NotRelevantReason {
     /// Removed code whose removal is what the change is for.
     RemovedCode,
-    /// Mechanics (including straightforward code implementing what a clear spec already decides)
-    /// that are right or wrong rather than a choice, covered by the test named in `test`.
+    /// Mechanics (including straightforward code implementing what a clear spec that makes sense
+    /// already decides) that are right or wrong rather than a choice, covered by the test named in
+    /// `test`.
     TestedMechanics,
     /// Tests, docs and manifests that follow the code.
     FollowsCode,

@@ -41,7 +41,7 @@ impl ChangeAuthor {
 pub const ASK_AUTHOR: &str = "ask-author";
 
 /// One open design or code decision the change puts before the reviewer (not behavior a clear
-/// spec already decides).
+/// spec that makes sense already decides), or one place where the spec does not make sense.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, Eq, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Topic {
@@ -80,7 +80,8 @@ pub struct Alternative {
 }
 
 /// One single-choice question about a single open design or code decision; take what a clear spec
-/// already decides as given instead of challenging it or asking a new question to re-confirm it.
+/// that makes sense already decides as given instead of challenging it or asking a new question to
+/// re-confirm it, and challenge the spec only where it does not make sense.
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Question {
@@ -94,7 +95,8 @@ pub struct Question {
     pub topic: String,
     /// One single open decision, in one sentence, using the repository's glossary (if any) or
     /// plain words and universal concepts, with no code names. Never invite the reviewer to pick
-    /// more than one option, and do not challenge what a clear spec already decides.
+    /// more than one option, and do not challenge what a clear spec that makes sense already
+    /// decides.
     pub text: String,
     /// Context section body: short summary paragraph, then optional Markdown explanation.
     /// Write for a reviewer who has not read the code and knows none of its implementation names:
@@ -105,9 +107,9 @@ pub struct Question {
     /// Optional simplified/proposed sketch appended to Context; use a fenced Markdown block.
     pub visual: Option<String>,
     /// Two to five distinct, mutually exclusive choices for a single answer, each consistent with
-    /// what a clear spec already decides. The reviewer can pick only one option (or the automatic
-    /// None of the above), plus an optional comment, not multiple options at once. Do not bundle
-    /// independent decisions into one question's choices.
+    /// what a clear spec that makes sense already decides. The reviewer can pick only one option (or
+    /// the automatic None of the above), plus an optional comment, not multiple options at once. Do
+    /// not bundle independent decisions into one question's choices.
     #[schemars(length(min = 2, max = 5))]
     pub alternatives: Vec<Alternative>,
     /// The lines the question is about, most decisive first, each with notes

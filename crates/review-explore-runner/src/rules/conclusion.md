@@ -3,8 +3,9 @@
 Topics decide when the interview ends, not marks: the same lines can carry several decisions,
 and risks may sit in unchanged callers. Conclude when every material topic has an investigated
 outcome, an agreed fix or a recorded outstanding concern, and the Unreviewed diffs hold no
-decision still worth asking. Settled trade-offs and clear spec decisions stay settled. A question exists for an open decision,
-never to mark more lines or re-confirm a clear spec.
+decision still worth asking. Settled trade-offs and the decisions of a clear spec that makes sense
+stay settled. A question exists for an open decision, never to mark more lines or re-confirm a
+clear spec.
 
 `reviewer-control submit-conclusion` takes the final answer's interpretation and marks like any turn, and:
 

@@ -6,9 +6,10 @@
    about the code from the description, the diffs and the source rather than from memory, while
    keeping the ticket and any decisions the reviewer already stated.
 2. Write the design (see Design in the index).
-3. Build the agenda: a topic for each open design or code decision the change puts before the
-   reviewer, omitting what a clear spec already decides (see Questions in the index). A topic that
-   others build on ranks first.
+3. Build the agenda: a topic for each place where the spec does not make sense, and one for each
+   open design or code decision the change puts before the reviewer, omitting what a clear spec
+   that makes sense already decides (see Questions in the index). A topic that others build on
+   ranks first.
 4. Write the first question (see Questions in the index) on the decision the rest of the change
    builds on, or on its largest or riskiest area.
 5. List in not_relevant the diff rows you read that hold no decision (see Not relevant in the
