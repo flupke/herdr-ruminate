@@ -12,7 +12,6 @@ pub enum ButtonTone {
     Primary,
     Secondary,
     Danger,
-    Inactive,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -33,12 +32,11 @@ impl ActionButton {
         format!(" {} ", self.label)
     }
 
-    pub fn style(&self, palette: Palette) -> Style {
+    fn style(&self, palette: Palette) -> Style {
         let (foreground, background, weight) = match self.tone {
             ButtonTone::Primary => (palette.background, palette.insertion, Modifier::BOLD),
             ButtonTone::Secondary => (palette.text, palette.selection, Modifier::BOLD),
             ButtonTone::Danger => (palette.background, palette.deletion, Modifier::BOLD),
-            ButtonTone::Inactive => (palette.dim, palette.selection, Modifier::empty()),
         };
         Style::default()
             .fg(foreground)
@@ -52,6 +50,40 @@ impl ActionButton {
 
     pub fn span_with_text(&self, text: impl Into<String>, palette: Palette) -> Span<'static> {
         Span::styled(text.into(), self.style(palette))
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RadioOption {
+    label: String,
+    selected: bool,
+}
+
+impl RadioOption {
+    pub fn new(label: impl Into<String>, selected: bool) -> Self {
+        Self {
+            label: label.into(),
+            selected,
+        }
+    }
+
+    pub fn text(&self) -> String {
+        let mark = if self.selected { "●" } else { "○" };
+        format!("{mark} {}", self.label)
+    }
+
+    fn style(&self, palette: Palette) -> Style {
+        if self.selected {
+            Style::default()
+                .fg(palette.focus)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(palette.dim)
+        }
+    }
+
+    pub fn render(&self, area: Rect, buffer: &mut Buffer, palette: Palette) {
+        render_label(self.text(), self.style(palette), area, buffer);
     }
 }
 
@@ -136,5 +168,21 @@ mod tests {
 
         assert_eq!(buffer.cell((6, 0)).unwrap().bg, palette.insertion);
         assert_eq!(buffer.cell((7, 0)).unwrap().bg, Color::Reset);
+    }
+
+    #[test]
+    fn radio_option_renders_its_selection_mark_and_distinct_style() {
+        let palette = ui_theme::Theme::default().palette;
+        let area = Rect::new(0, 0, 20, 1);
+        let mut selected = Buffer::empty(area);
+        let mut unselected = Buffer::empty(area);
+
+        RadioOption::new("Mine", true).render(area, &mut selected, palette);
+        RadioOption::new("Others", false).render(area, &mut unselected, palette);
+
+        assert_eq!(selected.cell((0, 0)).unwrap().symbol(), "●");
+        assert_eq!(selected.cell((0, 0)).unwrap().fg, palette.focus);
+        assert_eq!(unselected.cell((0, 0)).unwrap().symbol(), "○");
+        assert_eq!(unselected.cell((0, 0)).unwrap().fg, palette.dim);
     }
 }

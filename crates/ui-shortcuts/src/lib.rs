@@ -6,10 +6,10 @@ pub use commands::{
     ApplicationCommand, ApplicationShortcut, CommentShortcut, ConversationCommand,
     ConversationShortcut, DiffGlobalShortcut, DiffPaneCommand, DiffShortcut, ExploreCommand,
     ExploreEvidenceShortcut, ExploreGlobalShortcut, ExplorePageSettingShortcut,
-    ExploreSettingShortcut, ExploreShortcut, ExploreStartShortcut, ExploreTurnShortcut,
-    FilesShortcut, HunkShortcut, LocationShortcut, LspShortcut, MovementShortcut, OverlayShortcut,
-    RevisionShortcut, SearchMatchShortcut, SearchShortcut, ShortcutCommand, ShortcutSubscription,
-    SourceShortcut, ThreadsCommand, ThreadsShortcut,
+    ExploreSettingShortcut, ExploreShortcut, ExploreTurnShortcut, FilesShortcut, HunkShortcut,
+    LocationShortcut, LspShortcut, MovementShortcut, OverlayShortcut, RevisionShortcut,
+    SearchMatchShortcut, SearchShortcut, ShortcutCommand, ShortcutSubscription, SourceShortcut,
+    ThreadsCommand, ThreadsShortcut,
 };
 pub use matcher::ShortcutMatcher;
 use table::{SHORTCUTS, ShortcutDefinition, ShortcutSequence, bindings};

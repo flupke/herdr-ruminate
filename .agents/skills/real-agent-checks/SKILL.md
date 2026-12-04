@@ -93,10 +93,8 @@ The private herdr-app is in the `visual-testing` skill.
    Claude Code needs the network; tall, so the pane shows a question's choices), and
    `HERDR_APP_HOME=<its app_home> scripts/herdr-app-mod install`. Run the `herdr-app` and `hc`
    commands below as `app-sandbox herdr-app <name>` and `app-sandbox hc <name>`.
-2. Write `<its directory>/state/herdr-progressive-reviewer/settings.json` with
-   `"explore_page":{"pane_starts":"in_pane"}`.
-3. Make a scratch jj repository with one change, then `herdr-app do space.new '{"folder": ...}'`.
-4. Type the agent into its terminal with `hc send`: `env` with the `CLAUDE*` variables unset and
+2. Make a scratch jj repository with one change, then `herdr-app do space.new '{"folder": ...}'`.
+3. Type the agent into its terminal with `hc send`: `env` with the `CLAUDE*` variables unset and
    `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` unset, then
    `claude --settings <file>`, the file holding `pluginConfigs` with this checkout's
    `bin/reviewer-control` as the plugin's `control`. Accept the folder's trust with
@@ -108,8 +106,9 @@ The private herdr-app is in the `visual-testing` skill.
    reviewer with every folder of herdr-bowtie out of its `PATH`, or a Start calls the user's
    herdr-bowtie. Quit the agent
    with `/exit`.
-5. `herdr-app do mod.open '{"name":"herdr-progressive-reviewer"}'`; in the pane, `e`, then `p`
-   (Start in the pane). Once `run-ahead.log` in the private state says the fork submitted,
+4. `herdr-app do mod.open '{"name":"herdr-progressive-reviewer"}'`; in the pane, `e`, start the
+   round on the Explore page, then press `i` (Continue in the pane). Once `run-ahead.log` in the
+   private state says the fork submitted,
    `end`, `1`, `ctrl+enter`: the pane shows the next turn with `Prepared while you were
    thinking`. Reset, to start a round again, takes two clicks within 5 s on the pane's Reset
    corner (`app-sandbox run <name> xdotool mousemove <x> <y> click 1`, at the pixels of `shot`),
@@ -137,7 +136,8 @@ user's tasks, and costs nothing.
    `target/debug` before `PATH` (quoted: the user's `PATH` has a space). The pane then
    reaches the session's daemon through the sandbox's `XDG_RUNTIME_DIR`; without the clone
    first on `PATH`, it runs the user's installed herdr-bowtie against that daemon.
-4. `key` `e`, then `p`. `fake_agents` lists the new agent's `started` with its model,
+4. `key` `e`, then start a round from the Explore page (`explore_page`). `fake_agents` lists the
+   new agent's `started` with its model,
    and its restart prompt. `fake_agent` `end_turn` on the worker's terminal ends that first
    turn, and the round's first prompt follows. `config settings` with another model for the role
    `human_reviews` shows the next Start's agent on it.

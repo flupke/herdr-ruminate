@@ -1,27 +1,28 @@
-use review_explore::RoundFront;
-
-use super::{Control, start::FrontControl};
+use super::{Control, network_page::NetworkControl, start::FrontControl};
 use ratatui::{
     buffer::Buffer,
     layout::Rect,
     style::Style,
     widgets::{Paragraph, Widget},
 };
-use ui_controls::{ActionButton, ButtonTone, NavigationLink, label_width};
+use ui_controls::{ActionButton, ButtonTone, NavigationLink, RadioOption, label_width};
 use ui_theme::Palette;
 
 #[derive(Clone)]
 pub(super) enum ControlVisual {
     Text(String),
+    Label(String),
     Action(ActionButton),
+    Radio(RadioOption),
     Link(NavigationLink),
 }
 
 impl ControlVisual {
     pub(super) fn text(&self) -> String {
         match self {
-            Self::Text(text) => text.clone(),
+            Self::Text(text) | Self::Label(text) => text.clone(),
             Self::Action(button) => button.text(),
+            Self::Radio(option) => option.text(),
             Self::Link(link) => link.text(),
         }
     }
@@ -109,7 +110,11 @@ impl Button {
     pub(super) fn render(&self, area: Rect, buffer: &mut Buffer, palette: Palette) {
         match &self.visual {
             ControlVisual::Action(button) => button.render(area, buffer, palette),
+            ControlVisual::Radio(option) => option.render(area, buffer, palette),
             ControlVisual::Link(link) => link.render(area, buffer, palette),
+            ControlVisual::Label(text) => Paragraph::new(text.as_str())
+                .style(Style::default().fg(palette.dim))
+                .render(area, buffer),
             ControlVisual::Text(text) => Paragraph::new(text.as_str())
                 .style(if self.control.is_some() {
                     NavigationLink::style(palette)
@@ -137,12 +142,12 @@ impl Control {
                 | Self::ConfirmReset
                 | Self::Setting(_)
                 | Self::PastRounds
+                | Self::Network(NetworkControl::Retry)
         ) {
             let tone = match self {
                 Self::Front(FrontControl::OpenPage) | Self::Send | Self::Implement => {
                     ButtonTone::Primary
                 }
-                Self::Front(FrontControl::Start(RoundFront::Page)) => ButtonTone::Primary,
                 Self::ConfirmReset => ButtonTone::Danger,
                 _ => ButtonTone::Secondary,
             };

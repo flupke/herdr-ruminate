@@ -5,21 +5,17 @@ use ui_controls::KeyHint;
 use ui_shortcuts::{ExploreCommand, ExploreShortcut, ExploreTurnShortcut};
 use ui_theme::Palette;
 
-use super::start::{FrontControl, PageRoundButton, StartButton};
+use super::start::{FrontControl, PageRoundButton, StartScreen};
 use super::{Control, ExploreComponent, Progress, flow::ConversationLayout};
 
 impl ExploreComponent {
     pub(super) fn shows_page_round(&self) -> bool {
-        self.front == RoundFront::Page
-            && (self.exploration.is_some()
-                || self.progress.awaiting_capture()
-                || self.awaiting_page_start())
+        self.front == RoundFront::Page && (self.exploration.is_some() || self.awaiting_page_start())
     }
 
     pub(super) fn front_control(&mut self, control: FrontControl) -> Vec<Action> {
         match control {
-            FrontControl::Start(front) => self.start(front),
-            FrontControl::OpenPage if self.shows_page_round() => {
+            FrontControl::OpenPage if self.shows_page_round() || self.shows_start_screen() => {
                 self.open_page(PageScreen::Current)
             }
             FrontControl::ContinueInPane if self.shows_page_round() => {
@@ -51,8 +47,8 @@ impl ExploreComponent {
         } else if self.shows_page_round() {
             PageRoundButton::hints()
         } else {
-            let starts = if self.offers_starts() {
-                StartButton::hints(self.start_block)
+            let starts = if self.shows_start_screen() {
+                StartScreen::hints()
             } else {
                 Vec::new()
             };
@@ -67,7 +63,6 @@ impl ExploreComponent {
 
     fn continue_in_pane(&mut self) {
         self.front = RoundFront::Pane;
-        self.open_page = false;
         if self.exploration.is_some() {
             self.reveal.set(Some(super::Reveal::Start));
             self.publish_evidence(self.view_id(), false);
@@ -94,8 +89,7 @@ impl ExploreComponent {
     }
 
     fn stops_start(&self) -> bool {
-        self.exploration.is_none()
-            && matches!(self.progress, Progress::Waiting | Progress::Capturing)
+        self.exploration.is_none() && self.progress == Progress::Waiting
     }
 
     fn page_round_state(&self) -> String {
@@ -110,9 +104,7 @@ impl ExploreComponent {
         }
         match self.progress {
             Progress::Retryable => format!("Interrupted: {}", self.status),
-            Progress::Waiting | Progress::Capturing | Progress::DiscardingCapture => {
-                "The agent is working.".into()
-            }
+            Progress::Waiting => "The agent is working.".into(),
             Progress::Ready if self.implementation_not_started() => {
                 "Concluded: the agent did not start on the implementation request. Look at the agent's pane, then Retry in the pane.".into()
             }

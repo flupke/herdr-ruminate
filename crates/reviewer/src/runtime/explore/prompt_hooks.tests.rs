@@ -27,11 +27,22 @@ fn hooked_flow() -> ExploreFlow {
 #[test]
 fn a_prompt_the_agents_hook_reports_is_delivered_though_herdr_never_sees_the_agent_start() {
     let mut flow = hooked_flow();
+    flow.turn(None, 1);
+    flow.skip_prompts();
     flow.fixture.herdr.swallow_prompts(true);
-    let request = flow.exploration.request(None, None).unwrap();
+    let question = flow.exploration.questions.last().cloned();
+    let request = flow
+        .exploration
+        .request(
+            Some(AnswerInput {
+                text: "Keep it.".into(),
+                ..Default::default()
+            }),
+            question.as_ref(),
+        )
+        .unwrap();
 
-    flow.fixture
-        .explore(ExploreCommand::Turn(Box::new(request.clone())));
+    let request = flow.post_turn(&request);
 
     flow.wait_for_prompt(&request);
     flow.wait_for_dispatch(&request, &DispatchState::Delivered);
@@ -41,12 +52,24 @@ fn a_prompt_the_agents_hook_reports_is_delivered_though_herdr_never_sees_the_age
 #[test]
 fn text_left_in_the_input_box_that_joins_a_prompt_is_blocked_and_retry_sends_the_prompt_alone() {
     let mut flow = hooked_flow();
+    flow.turn(None, 1);
+    flow.skip_prompts();
+    let before = flow.settled_prompts().len();
     let herdr = &flow.fixture.herdr;
     herdr.run_cli(&["pane", "send-text", &herdr.pane_id.0, "half a thought "]);
-    let request = flow.exploration.request(None, None).unwrap();
+    let question = flow.exploration.questions.last().cloned();
+    let request = flow
+        .exploration
+        .request(
+            Some(AnswerInput {
+                text: "Keep it.".into(),
+                ..Default::default()
+            }),
+            question.as_ref(),
+        )
+        .unwrap();
 
-    flow.fixture
-        .explore(ExploreCommand::Turn(Box::new(request.clone())));
+    let request = flow.post_turn(&request);
 
     let blocked = flow
         .fixture
@@ -72,7 +95,7 @@ fn text_left_in_the_input_box_that_joins_a_prompt_is_blocked_and_retry_sends_the
     let herdr = &flow.fixture.herdr;
     herdr.run_cli(&["pane", "send-keys", &herdr.pane_id.0, "ctrl+u"]);
     assert!(
-        flow.settled_prompts().is_empty(),
+        flow.settled_prompts()[before..].is_empty(),
         "the agent took no turn on the joined prompt"
     );
     flow.fixture
@@ -80,7 +103,8 @@ fn text_left_in_the_input_box_that_joins_a_prompt_is_blocked_and_retry_sends_the
 
     flow.wait_for_prompt(&request);
     flow.wait_for_dispatch(&request, &DispatchState::Delivered);
-    let prompts = flow.settled_prompts();
+    let settled = flow.settled_prompts();
+    let prompts = &settled[before..];
     assert_eq!(prompts.len(), 1, "{prompts:?}");
     assert!(!prompts[0].contains("half a thought"), "{prompts:?}");
     flow.finish();

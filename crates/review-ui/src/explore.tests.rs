@@ -11,7 +11,9 @@ use review_test_support::{
 };
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ui_events::{ExploreCaptured, ExploreFinished, ReviewNavigation, ReviewNavigationChanged};
+use ui_events::{
+    ExploreFinished, ExplorePageStart, ExplorePosted, ReviewNavigation, ReviewNavigationChanged,
+};
 
 #[path = "explore_browser.tests.rs"]
 mod browser;
@@ -56,7 +58,9 @@ impl ExploreUi {
     }
 
     fn with_versions(base: &[u8], policy: &[u8]) -> (Self, TurnRequest) {
-        Self::started(base, policy, 'p')
+        let (mut fixture, request) = Self::started_on_page(base, policy);
+        fixture.app.update(UserInput::Key(Key::Char('i')));
+        (fixture, request)
     }
 
     fn reset(&mut self) -> Vec<Action> {
@@ -64,13 +68,23 @@ impl ExploreUi {
         self.click_actions(" Confirm reset ")
     }
 
-    fn started(base: &[u8], policy: &[u8], start: char) -> (Self, TurnRequest) {
-        let mut fixture = Self::start_screen(base, policy);
-        fixture.app.update(UserInput::Key(Key::Char(start)));
-        let actions = fixture.app.publish(ExploreCaptured {
-            result: Ok(fixture.comparison.clone()),
+    fn start_round_on_page(&mut self) -> TurnRequest {
+        let mut exploration = review_explore::Exploration::new(self.comparison.clone());
+        let mut round = review_explore::ExploreRound::new(exploration.clone());
+        let request = exploration.request(None, None).unwrap();
+        round.post(&request).unwrap();
+        round.revision = 1;
+        self.app.publish(ExplorePageStart(Ok(())));
+        self.app.publish(ExplorePosted {
+            request: request.clone(),
+            result: Ok(Arc::new(round)),
         });
-        let request = Self::request(actions);
+        request
+    }
+
+    fn started_on_page(base: &[u8], policy: &[u8]) -> (Self, TurnRequest) {
+        let mut fixture = Self::start_screen(base, policy);
+        let request = fixture.start_round_on_page();
         (fixture, request)
     }
 
@@ -518,31 +532,13 @@ fn reset_returns_to_the_start_screen_where_a_new_round_starts() {
             .any(|action| matches!(action, Action::Explore(Command::Reset)))
     );
     let text = fixture.text();
-    assert!(text.contains(" Start ") && text.contains(" Start in the pane "));
+    let without_intro = text.replace("Start a question-first", "");
+    assert!(text.contains(" Open the Explore page "));
+    assert!(!without_intro.contains(" Start "));
+    assert!(!text.contains(" Start in the pane "));
     assert!(!text.contains("Question 1"));
-    fixture.app.update(UserInput::Key(Key::Char('p')));
-    let kickoff = ExploreUi::request(fixture.app.publish(ExploreCaptured {
-        result: Ok(fixture.comparison.clone()),
-    }));
+    let kickoff = fixture.start_round_on_page();
     assert_ne!(kickoff.instance, request.instance);
-}
-
-#[test]
-fn a_failed_capture_after_reset_offers_retry() {
-    let (mut fixture, request) = ExploreUi::new();
-    fixture.respond(&request, 1);
-    fixture.reset();
-    fixture.app.update(UserInput::Key(Key::Char('p')));
-    fixture.app.publish(ExploreCaptured {
-        result: Err("Capture failed".into()),
-    });
-    assert!(fixture.text().contains("Capture failed"));
-    let retry = fixture.app.update(UserInput::Key(Key::Char('r')));
-    assert!(
-        retry
-            .iter()
-            .any(|action| matches!(action, Action::Explore(Command::Start)))
-    );
 }
 
 #[test]

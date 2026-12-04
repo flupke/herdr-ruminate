@@ -299,14 +299,14 @@ mod explore_page {
     use herdr_client::protocol::{TabId, WorkspaceId};
     use review_explore_page::{CommandRefusal, CommandSender, PageRound, RoundPublisher};
     use review_explore_page_host::{
-        Browser, NetworkAccess, PageDirectory, PageHost, PageOpener, PanePlace, TunnelProgram,
-        TunnelState,
+        Browser, NetworkAccess, NetworkListener, PageDirectory, PageHost, PageOpener, PanePlace,
+        TunnelProgram, TunnelState,
     };
-    use review_explore_page_settings::{ExplorePageSetting, PaneStarts};
+    use review_explore_page_settings::ExplorePageSetting;
     use review_ui::ExplorePageAction;
     use ui_events::{
-        ExplorePageNotOpened, ExplorePageNotShared, ExplorePageOffNetwork,
-        ExplorePageSettingsLoaded, ExplorePageShared, ExplorePageTunnel,
+        ExplorePageNotOpened, ExplorePageNotShared, ExplorePageSettingsLoaded, ExplorePageShared,
+        ExplorePageTunnel,
     };
 
     use review_test_support::GUARD;
@@ -442,14 +442,7 @@ mod explore_page {
     }
 
     fn loopback() -> NetworkAccess {
-        let mut access = NetworkAccess::default();
-        access.set_interface(if cfg!(target_os = "linux") {
-            "lo"
-        } else {
-            "lo0"
-        });
-        access.first_port = 0;
-        access
+        NetworkAccess { first_port: 0 }
     }
 
     fn socket(url: &str) -> std::net::SocketAddr {
@@ -460,17 +453,16 @@ mod explore_page {
     fn sharing(host: &PageHost) -> (EffectsFixture, String) {
         let mut fixture = EffectsFixture::new(RepoType::Git);
         let access = loopback();
-        for setting in [
-            ExplorePageSetting::Interface(access.interface.clone()),
-            ExplorePageSetting::FirstPort(access.first_port),
-        ] {
-            fixture.store.save_explore_page_setting(setting).unwrap();
-        }
+        fixture
+            .store
+            .save_explore_page_setting(ExplorePageSetting::FirstPort(access.first_port))
+            .unwrap();
         let sharing = PageSharing::new(
             host.network(),
             fixture.background.clone(),
             missing_tunnel(fixture.state.path()),
-        );
+        )
+        .at_address(std::net::Ipv4Addr::LOCALHOST);
         sharing.apply(&access);
         let ExplorePageShared(url) = fixture.wait_for::<ExplorePageShared>();
         fixture.effects.share_page(sharing);
@@ -482,80 +474,83 @@ mod explore_page {
     }
 
     #[test]
-    fn turning_network_access_off_takes_the_page_off_the_network_and_on_brings_it_back() {
+    fn changing_first_port_moves_the_page_to_the_new_port() {
         let pages = tempfile::tempdir().unwrap();
         let host = host(pages.path());
         let (mut fixture, url) = sharing(&host);
+        let probe = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = probe.local_addr().unwrap().port();
+        drop(probe);
 
-        fixture.perform([save(ExplorePageSetting::NetworkEnabled(false))]);
+        fixture.perform([save(ExplorePageSetting::FirstPort(port))]);
 
-        fixture.wait_for::<ExplorePageOffNetwork>();
-        assert!(review_test_support::refuses_connections(socket(&url)));
+        let ExplorePageShared(moved) = fixture.wait_for::<ExplorePageShared>();
         let ExplorePageSettingsLoaded(saved) = fixture.wait_for::<ExplorePageSettingsLoaded>();
-        assert!(!saved.network.enabled);
+        assert_eq!(saved.network.first_port, port);
         assert_eq!(saved, fixture.store.explore_page_settings().unwrap());
-
-        fixture.perform([save(ExplorePageSetting::NetworkEnabled(true))]);
-        let ExplorePageShared(again) = fixture.wait_for::<ExplorePageShared>();
-        assert!(std::net::TcpStream::connect(socket(&again)).is_ok());
-        assert!(
-            fixture
-                .store
-                .explore_page_settings()
-                .unwrap()
-                .network
-                .enabled
-        );
-    }
-
-    #[test]
-    fn a_change_keeps_the_settings_another_reviewer_saved_and_shows_them() {
-        let pages = tempfile::tempdir().unwrap();
-        let host = host(pages.path());
-        let (mut fixture, url) = sharing(&host);
-        let other = ReviewStore::open(fixture.state.path(), fixture.repository.root()).unwrap();
-        other
-            .save_explore_page_setting(ExplorePageSetting::NetworkEnabled(false))
-            .unwrap();
-
-        fixture.perform([save(ExplorePageSetting::PaneStarts(PaneStarts::InPane))]);
-
-        let ExplorePageSettingsLoaded(saved) = fixture.wait_for::<ExplorePageSettingsLoaded>();
-        assert_eq!(saved.pane_starts, PaneStarts::InPane);
-        assert!(!saved.network.enabled, "the other reviewer's change stays");
+        assert_eq!(socket(&moved).port(), port);
+        assert!(std::net::TcpStream::connect(socket(&moved)).is_ok());
         assert!(review_test_support::refuses_connections(socket(&url)));
     }
 
     #[test]
-    fn an_interface_with_no_address_says_why_and_is_tried_again_when_saved_again() {
-        let pages = tempfile::tempdir().unwrap();
-        let host = host(pages.path());
-        let (mut fixture, url) = sharing(&host);
-        let unknown = ExplorePageSetting::Interface(Some("no-such-interface0".into()));
-
-        fixture.perform([save(unknown.clone())]);
-
-        let ExplorePageNotShared(reason) = fixture.wait_for::<ExplorePageNotShared>();
-        assert!(reason.contains("no-such-interface0"), "{reason}");
-        assert!(review_test_support::refuses_connections(socket(&url)));
-        fixture.perform([save(unknown)]);
-        fixture.wait_for::<ExplorePageNotShared>();
-    }
-
-    #[test]
-    fn a_setting_that_leaves_the_network_as_it_was_keeps_the_page_where_it_is() {
+    fn saving_the_same_first_port_keeps_the_page_where_it_is() {
         let pages = tempfile::tempdir().unwrap();
         let host = host(pages.path());
         let (mut fixture, url) = sharing(&host);
 
-        fixture.perform([save(ExplorePageSetting::PaneStarts(PaneStarts::InPane))]);
+        fixture.perform([save(ExplorePageSetting::FirstPort(0))]);
 
         let events = fixture.events_until::<ExplorePageSettingsLoaded>();
-        assert!(events.iter().all(|event| {
-            event.downcast_ref::<ExplorePageShared>().is_none()
-                && event.downcast_ref::<ExplorePageOffNetwork>().is_none()
-        }));
+        assert!(
+            events
+                .iter()
+                .all(|event| event.downcast_ref::<ExplorePageShared>().is_none())
+        );
         assert!(std::net::TcpStream::connect(socket(&url)).is_ok());
+    }
+
+    fn hold_consecutive_ports(count: u16) -> (u16, Vec<std::net::TcpListener>) {
+        for base in (49_152..=u16::MAX - count).step_by(usize::from(count)) {
+            let held: Vec<_> = (0..count)
+                .map_while(|offset| {
+                    std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, base + offset)).ok()
+                })
+                .collect();
+            if held.len() == usize::from(count) {
+                return (base, held);
+            }
+        }
+        panic!("no free range of {count} consecutive loopback ports");
+    }
+
+    #[test]
+    fn when_no_port_can_be_bound_it_reports_why_and_retries_on_save_or_retry() {
+        let pages = tempfile::tempdir().unwrap();
+        let host = host(pages.path());
+        let (mut fixture, url) = sharing(&host);
+        let (first_port, held) = hold_consecutive_ports(NetworkListener::PORTS_TRIED);
+        let busy = ExplorePageSetting::FirstPort(first_port);
+
+        fixture.perform([save(busy)]);
+
+        let ExplorePageNotShared(reason) = fixture.wait_for::<ExplorePageNotShared>();
+        assert!(!reason.is_empty());
+        assert!(review_test_support::refuses_connections(socket(&url)));
+        fixture.perform([save(busy)]);
+        fixture.wait_for::<ExplorePageNotShared>();
+        drop(held);
+
+        fixture.perform([Action::ExplorePage(ExplorePageAction::RetryShare)]);
+        let ExplorePageShared(recovered) = fixture.wait_for::<ExplorePageShared>();
+        let address = socket(&recovered);
+        assert!(
+            (first_port..first_port + NetworkListener::PORTS_TRIED).contains(&address.port()),
+            "expected recovered port in {first_port}..{}, got {}",
+            first_port + NetworkListener::PORTS_TRIED,
+            address.port()
+        );
+        assert!(std::net::TcpStream::connect(address).is_ok());
     }
 
     fn missing_tunnel(state: &Path) -> TunnelProgram {

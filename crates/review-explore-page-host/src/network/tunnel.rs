@@ -250,6 +250,7 @@ impl Rounds for TunnelRounds {
         (self.open.load(Ordering::SeqCst) && running.as_deref() == Some(self.round.as_str()))
             .then(|| self.tokens.find(token))
             .flatten()
+            .map(PageRound::without_past_rounds)
     }
 }
 

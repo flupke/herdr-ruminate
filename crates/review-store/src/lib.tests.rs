@@ -2,7 +2,7 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::time::{Duration, SystemTime};
 
-use review_explore_page_settings::{ExplorePageSetting, ExplorePageSettings, PaneStarts};
+use review_explore_page_settings::{ExplorePageSetting, ExplorePageSettings};
 use review_types::ReviewUnit;
 use tempfile::TempDir;
 
@@ -71,26 +71,19 @@ fn explore_page_settings_start_with_their_defaults() {
 fn a_saved_explore_page_setting_is_read_back_and_keeps_the_other_settings() {
     let fixture = Fixture::new();
     fixture.store().save_file_pane_width(42).unwrap();
-    fixture
-        .store()
-        .save_explore_page_setting(ExplorePageSetting::Interface(Some("tailscale0".into())))
-        .unwrap();
 
     let saved = fixture
         .store()
-        .save_explore_page_setting(ExplorePageSetting::NetworkEnabled(false))
+        .save_explore_page_setting(ExplorePageSetting::FirstPort(9000))
         .unwrap();
 
     let store = fixture.store();
     assert_eq!(store.explore_page_settings().unwrap(), saved);
-    assert!(!saved.network.enabled);
-    assert_eq!(saved.network.interface.as_deref(), Some("tailscale0"));
-    assert_eq!(saved.pane_starts, PaneStarts::OnPage);
+    assert_eq!(saved.network.first_port, 9000);
     assert_eq!(store.file_pane_width().unwrap(), Some(42));
     let file: serde_json::Value =
         serde_json::from_slice(&fs::read(fixture.state.join("settings.json")).unwrap()).unwrap();
-    assert_eq!(file["explore_page"]["network"]["enabled"], false);
-    assert_eq!(file["explore_page"]["network"]["interface"], "tailscale0");
+    assert_eq!(file["explore_page"]["network"]["first_port"], 9000);
 }
 
 #[test]
@@ -99,15 +92,13 @@ fn a_setting_saved_by_one_reviewer_keeps_the_setting_another_one_saved() {
     let first = fixture.store();
     let second = fixture.store();
 
-    first
-        .save_explore_page_setting(ExplorePageSetting::NetworkEnabled(false))
-        .unwrap();
+    first.save_file_pane_width(42).unwrap();
     let saved = second
-        .save_explore_page_setting(ExplorePageSetting::PaneStarts(PaneStarts::InPane))
+        .save_explore_page_setting(ExplorePageSetting::FirstPort(9100))
         .unwrap();
 
-    assert!(!saved.network.enabled);
-    assert_eq!(saved.pane_starts, PaneStarts::InPane);
+    assert_eq!(saved.network.first_port, 9100);
+    assert_eq!(first.file_pane_width().unwrap(), Some(42));
 }
 
 #[test]

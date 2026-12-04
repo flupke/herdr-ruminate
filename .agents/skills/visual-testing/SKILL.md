@@ -67,8 +67,8 @@ There, the reviewer needs a scratch repository (`jj git init` in a new folder un
 ## Gotchas
 
 - `click` and `drag` take window pixels only, not terminal cells or text. Read the pixels off
-  a `screenshot`, or use the reviewer's keys (`e` opens Explore, `p` starts a round in the
-  pane).
+  a `screenshot`, or use the reviewer's keys (`e` opens Explore, `o` opens the Explore page, `i`
+  continues a running round in the pane).
 - `screen` gives text only, without colors or its size.
 - `actions.jsonl` records the server's own tools only, not `screen`, `key` and the like.
 - `type` types each character as its key, a newline as Enter. `paste: true` pastes the text
@@ -83,8 +83,8 @@ There, the reviewer needs a scratch repository (`jj git init` in a new folder un
   `JjFixture`, as `crates/review-state/src/carried_marks.tests.rs` does.
 - While the reviewer has handed the terminal to `$EDITOR`, actions fail after their guard.
   Quit the editor through its own keys first.
-- On the Explore tab, `Start` runs the round on the Explore page, `Start in the pane` (`p`) in
-  the pane.
+- On the Explore tab, rounds start on the Explore page; once a round is running, `Continue in the
+  pane` (`i`) brings it into the pane.
 - A `drag` copies the selection to the sandbox's clipboard, never the user's.
 - `agent_prompt` types through `hc send`, without moving the focus.
 - Open issue (#22): an answer while `agent_working` shows the agent working still continues as
@@ -99,7 +99,8 @@ There, the reviewer needs a scratch repository (`jj git init` in a new folder un
 The reviewer's tools reject unknown and missing fields: start from the arguments in
 `tests/tui/examples`.
 
-A whole Explore round in the pane: `key` `e`, then `p`. `turn` returns the kickoff. `reply`
+A whole Explore round in the pane: `key` `e`, start the round on the Explore page (via
+`explore_page`), then `key` `i` once it is running. `turn` returns the kickoff. `reply`
 with `question.json` shows "Question 1". `key` `1`, then `ctrl+enter`, sends the answer. `turn`
 returns the wakeup. `reply` with `conclusion.json` shows "To be implemented".
 

@@ -40,23 +40,6 @@ impl Harness {
 const REFUSAL: &str = "the task has background work";
 
 #[test]
-fn a_refused_replacement_stops_the_start_in_the_pane_and_shows_why() {
-    let mut harness = Harness::start();
-    harness.install_herdr_bowtie(&format!("echo '{REFUSAL}' >&2; exit 1"));
-
-    harness.session.handle(Input::Command(Command::Start));
-    harness.await_fresh_agent();
-
-    let captured = harness.next::<ui_events::ExploreCaptured>();
-    assert_eq!(captured.result.err().as_deref(), Some(REFUSAL));
-    let RoundStage::StartFailed { failure, .. } = harness.page.stage() else {
-        panic!("{:?}", harness.page.stage());
-    };
-    assert_eq!(failure, REFUSAL);
-    assert!(harness.agents.prompts().is_empty());
-}
-
-#[test]
 fn a_refused_replacement_stops_a_start_from_the_page_and_shows_why() {
     let mut harness = Harness::start();
     harness.install_herdr_bowtie(&format!("echo '{REFUSAL}' >&2; exit 1"));
@@ -80,12 +63,10 @@ fn a_start_that_can_start_no_round_replaces_no_agent() {
     let mut harness = Harness::start();
     let asked = harness.state.path().join("asked");
     harness.install_herdr_bowtie(&format!("touch '{}'; exit 4", asked.display()));
-    harness.review_everything();
+    let (snapshot, reviewed) = harness.review_everything();
+    harness.session.marks_changed(&snapshot, &reviewed);
 
-    harness.session.handle(Input::Command(Command::Start));
-    harness.await_fresh_agent();
-
-    assert!(harness.next::<ui_events::ExploreCaptured>().result.is_err());
+    assert!(harness.start_on_page().is_err());
     assert!(!asked.exists(), "the agent beside the pane stays");
 }
 
@@ -98,14 +79,7 @@ fn the_kickoff_goes_to_the_agent_that_took_the_place_of_the_earlier_one() {
     new.agent_session.as_mut().unwrap().value = "new-session".into();
     harness.agents.upsert_agent(new);
 
-    harness.session.handle(Input::Command(Command::Start));
-    harness.await_fresh_agent();
-    let captured = harness.next::<ui_events::ExploreCaptured>();
-    harness.exploration = Some(Exploration::new(captured.result.unwrap()));
-    let kickoff = harness.request(None);
-    harness
-        .session
-        .handle(Input::Command(Command::Turn(Box::new(kickoff))));
+    assert_eq!(harness.start_on_page(), Ok(()));
 
     harness.threads.prompt_sender().flush();
     let prompts = harness.agents.prompts();
@@ -117,7 +91,14 @@ fn the_kickoff_goes_to_the_agent_that_took_the_place_of_the_earlier_one() {
 fn the_start_shows_what_it_waits_for_and_a_stop_in_the_pane_ends_it() {
     let mut harness = Harness::start();
     harness.set_status(AgentStatus::Working);
-    harness.session.handle(Input::Command(Command::Start));
+    let (reply, _replied) = CommandReply::channel();
+    harness.session.handle(Input::Page {
+        command: PageCommand::Start {
+            choices: RoundChoices::default(),
+            start: harness.offered_start(),
+        },
+        reply,
+    });
 
     harness.handle_until_step("finish its turn");
     let RoundStage::Starting {
@@ -130,10 +111,6 @@ fn the_start_shows_what_it_waits_for_and_a_stop_in_the_pane_ends_it() {
 
     harness.session.handle(Input::Command(Command::Cancel));
     assert!(matches!(harness.page.stage(), RoundStage::NoRound { .. }));
-    assert!(
-        harness.next::<ui_events::ExploreCaptured>().result.is_err(),
-        "the pane stops waiting for the capture"
-    );
     let late = harness.inbox.recv().unwrap();
     harness.session.handle(late);
     assert!(harness.agents.prompts().is_empty());

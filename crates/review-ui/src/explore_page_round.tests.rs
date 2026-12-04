@@ -15,8 +15,8 @@ impl ExploreUi {
 }
 
 #[test]
-fn a_round_started_with_start_runs_on_the_page_and_the_pane_shows_no_interview() {
-    let (mut fixture, request) = ExploreUi::started(BASE, POLICY, 's');
+fn a_round_started_on_the_page_shows_no_interview_in_the_pane() {
+    let (mut fixture, request) = ExploreUi::started_on_page(BASE, POLICY);
     assert!(fixture.shows_page_round(), "{}", fixture.text());
     assert!(fixture.text().contains("The agent is working"));
 
@@ -31,8 +31,9 @@ fn a_round_started_with_start_runs_on_the_page_and_the_pane_shows_no_interview()
 }
 
 #[test]
-fn a_round_started_in_the_pane_shows_the_interview() {
-    let (mut fixture, request) = ExploreUi::started(BASE, POLICY, 'p');
+fn continuing_in_the_pane_shows_the_interview() {
+    let (mut fixture, request) = ExploreUi::started_on_page(BASE, POLICY);
+    fixture.app.update(UserInput::Key(Key::Char('i')));
 
     fixture.respond(&request, 1);
 
@@ -42,7 +43,7 @@ fn a_round_started_in_the_pane_shows_the_interview() {
 
 #[test]
 fn the_page_round_view_opens_the_page_again_and_ignores_interview_keys() {
-    let (mut fixture, request) = ExploreUi::started(BASE, POLICY, 's');
+    let (mut fixture, request) = ExploreUi::started_on_page(BASE, POLICY);
     fixture.respond(&request, 1);
 
     let opened = fixture.click_actions(" Open the Explore page ");
@@ -77,7 +78,7 @@ fn the_page_round_view_opens_the_page_again_and_ignores_interview_keys() {
 
 #[test]
 fn the_keys_of_the_page_round_buttons_show_in_the_footer_and_act() {
-    let (mut fixture, request) = ExploreUi::started(BASE, POLICY, 's');
+    let (mut fixture, request) = ExploreUi::started_on_page(BASE, POLICY);
     fixture.respond(&request, 1);
     let footer = fixture.footer();
     assert!(footer.contains("o ") && footer.contains("i "), "{footer:?}");
@@ -101,7 +102,7 @@ fn the_keys_of_the_page_round_buttons_show_in_the_footer_and_act() {
 
 #[test]
 fn continue_in_the_pane_is_kept_with_the_saved_view_across_reopening() {
-    let (mut fixture, request) = ExploreUi::started(BASE, POLICY, 's');
+    let (mut fixture, request) = ExploreUi::started_on_page(BASE, POLICY);
     let round = round(&fixture, &request);
     let on_page = saved(restore(
         &mut fixture,
@@ -128,29 +129,8 @@ fn continue_in_the_pane_is_kept_with_the_saved_view_across_reopening() {
 }
 
 #[test]
-fn continue_in_the_pane_while_the_round_starts_opens_nothing() {
-    let mut fixture = ExploreUi::start_screen(BASE, POLICY);
-    fixture.app.update(UserInput::Key(Key::Char('s')));
-    assert!(fixture.shows_page_round(), "{}", fixture.text());
-
-    fixture.app.update(UserInput::Key(Key::Char('i')));
-    let captured = fixture.app.publish(ExploreCaptured {
-        result: Ok(fixture.comparison.clone()),
-    });
-
-    assert!(
-        !captured.contains(&Action::ExplorePage(ExplorePageAction::Open(
-            review_explore_page_opening::PageScreen::Current
-        )))
-    );
-    let request = ExploreUi::request(captured);
-    fixture.respond(&request, 1);
-    assert!(fixture.text().contains("Question 1"));
-}
-
-#[test]
 fn a_saved_round_without_a_saved_front_shows_in_the_pane() {
-    let (mut fixture, request) = ExploreUi::started(BASE, POLICY, 's');
+    let (mut fixture, request) = ExploreUi::started_on_page(BASE, POLICY);
     let round = round(&fixture, &request);
 
     restore(&mut fixture, &round, None);
@@ -160,7 +140,7 @@ fn a_saved_round_without_a_saved_front_shows_in_the_pane() {
 
 #[test]
 fn the_state_line_follows_the_round() {
-    let (mut fixture, request) = ExploreUi::started(BASE, POLICY, 's');
+    let (mut fixture, request) = ExploreUi::started_on_page(BASE, POLICY);
     let mut response = fixture.response(&request, 1);
     response.request = "another request".into();
     fixture.app.publish(ExploreFinished {
@@ -183,7 +163,7 @@ fn the_state_line_follows_the_round() {
 
 #[test]
 fn a_concluded_round_on_the_page_says_so() {
-    let (mut fixture, request) = ExploreUi::started(BASE, POLICY, 's');
+    let (mut fixture, request) = ExploreUi::started_on_page(BASE, POLICY);
     let mut update = fixture.response(&request, 1);
     update.next = None;
     update.conclusion = Some(conclusion("Nothing else to ask."));

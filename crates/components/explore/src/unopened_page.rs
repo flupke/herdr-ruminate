@@ -1,7 +1,11 @@
 use ui_events::ExplorePageNotOpened;
 use ui_theme::Palette;
 
-use super::{Control, ExploreComponent, flow::ConversationLayout, network_page::SharedLink};
+use super::{
+    Control, ExploreComponent,
+    flow::ConversationLayout,
+    network_page::{NetworkControl, SharedLink},
+};
 
 impl ExploreComponent {
     pub(super) fn page_not_opened(&mut self, event: &ExplorePageNotOpened) {
@@ -19,7 +23,7 @@ impl ExploreComponent {
             layout.link(
                 url.clone(),
                 palette.text,
-                Control::CopyLink(SharedLink::Local),
+                Control::Network(NetworkControl::CopyLink(SharedLink::Local)),
             );
         }
     }

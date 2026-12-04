@@ -6,7 +6,7 @@ use review_explore_page::RoundStage;
 
 use super::*;
 use crate::test_page::{
-    PAST, Shared, loopback, no_round, path, published, share_on_loopback, status, working,
+    PAST, Shared, no_round, path, published, share_on_loopback, status, working,
 };
 
 #[test]
@@ -118,7 +118,7 @@ fn first_view(
 }
 
 #[test]
-fn only_the_page_on_this_machine_lists_and_opens_past_rounds() {
+fn the_tailscale_page_lists_and_opens_past_rounds() {
     let shared = Shared::start();
     let path = format!("/ws?past={PAST}");
     let loopback = shared.host.url().to_owned();
@@ -132,14 +132,14 @@ fn only_the_page_on_this_machine_lists_and_opens_past_rounds() {
     let here = std::net::SocketAddr::from(([127, 0, 0, 1], port));
 
     let mut on_this_machine = socket(here, &loopback, &path);
-    let mut on_the_network = socket(shared.address, &shared.first, &path);
+    let mut on_tailscale = socket(shared.address, &shared.first, &path);
 
     let view = first_view(&mut on_this_machine);
     assert_eq!(view["past"]["round"], PAST);
     assert_eq!(view["past_rounds"][0]["rounds"][0]["id"], PAST);
-    let view = first_view(&mut on_the_network);
-    assert!(view["past"].is_null(), "{}", view["past"]);
-    assert!(view["past_rounds"].is_null(), "{}", view["past_rounds"]);
+    let view = first_view(&mut on_tailscale);
+    assert_eq!(view["past"]["round"], PAST);
+    assert_eq!(view["past_rounds"][0]["rounds"][0]["id"], PAST);
 }
 
 #[test]
@@ -218,26 +218,13 @@ fn a_taken_port_moves_the_page_to_the_next_free_one() {
     let taken = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = taken.local_addr().unwrap().port();
 
-    let listener = NetworkListener::bind(&loopback(port)).unwrap().unwrap();
+    let listener = NetworkListener::bind_at(Ipv4Addr::LOCALHOST, port).unwrap();
 
     let chosen = listener.address().port();
-    assert!(chosen > port && chosen < port + PORTS_TRIED, "{chosen}");
-}
-
-#[test]
-fn an_unknown_interface_is_an_error() {
-    let mut access = loopback(0);
-    access.set_interface("no-such-interface0");
-
-    assert!(NetworkListener::bind(&access).is_err());
-}
-
-#[test]
-fn network_access_turned_off_listens_nowhere() {
-    let mut access = loopback(0);
-    access.enabled = false;
-
-    assert!(NetworkListener::bind(&access).unwrap().is_none());
+    assert!(
+        chosen > port && chosen <= port.saturating_add(NetworkListener::PORTS_TRIED - 1),
+        "{chosen}"
+    );
 }
 
 #[test]
@@ -281,57 +268,57 @@ fn the_port_of_the_page_taken_off_the_network_is_free_at_once() {
 
     shared.host.network().unshare();
 
-    let again = NetworkListener::bind(&loopback(shared.address.port()))
-        .unwrap()
-        .unwrap();
+    let again = NetworkListener::bind_at(Ipv4Addr::LOCALHOST, shared.address.port()).unwrap();
     assert_eq!(again.address(), shared.address);
 }
 
 #[test]
-fn the_route_to_the_internet_serves_the_page_on_a_local_network_only() {
-    let local = [
-        "192.168.1.105",
-        "10.202.52.18",
-        "172.16.0.1",
-        "169.254.3.4",
-        "100.64.0.1",
-        "100.127.255.254",
-    ];
-    for address in local {
-        let ip: Ipv4Addr = address.parse().unwrap();
-        assert_eq!(
-            on_local_network(ip, Some("wlan0")).unwrap(),
-            ip,
-            "{address}"
-        );
-    }
-    let public = [
-        "84.32.54.13",
-        "8.8.8.8",
-        "172.32.0.1",
-        "100.63.255.255",
-        "100.128.0.1",
-    ];
-    for address in public {
-        let error = on_local_network(address.parse().unwrap(), None).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{address}");
-        assert!(error.to_string().contains(address), "{error}");
-    }
-}
+fn tailscale_address_uses_cli_status_or_falls_back_to_interfaces() {
+    let cli = Ipv4Addr::new(100, 100, 1, 2);
+    let ts_if = Ipv4Addr::new(100, 64, 0, 5);
+    let utun = Ipv4Addr::new(100, 127, 255, 254);
+    let lan = Ipv4Addr::new(192, 168, 1, 45);
+    let public = Ipv4Addr::new(84, 32, 54, 13);
 
-#[test]
-fn a_public_address_refused_names_its_interface_when_known() {
-    let ip = Ipv4Addr::new(84, 32, 54, 13);
-
-    let named = on_local_network(ip, Some("eth0")).unwrap_err().to_string();
-    let unnamed = on_local_network(ip, None).unwrap_err().to_string();
-
-    assert!(
-        named.contains("name eth0 in the Interface setting"),
-        "{named}"
+    assert_eq!(
+        resolve_tailscale_ip(TailscaleCli::Connected(cli), || {
+            panic!("interfaces should not be queried when the CLI returns an IP")
+        })
+        .unwrap(),
+        cli
     );
-    assert!(
-        unnamed.contains("name its interface in the Interface setting"),
-        "{unnamed}"
+    let disconnected = resolve_tailscale_ip(TailscaleCli::Disconnected, || {
+        Ok(vec![("tailscale0".into(), ts_if), ("utun4".into(), utun)])
+    })
+    .unwrap_err();
+    assert_eq!(disconnected.kind(), io::ErrorKind::NotFound);
+
+    assert_eq!(
+        resolve_tailscale_ip(TailscaleCli::Unavailable, || {
+            Ok(vec![("wlan0".into(), lan), ("tailscale0".into(), ts_if)])
+        })
+        .unwrap(),
+        ts_if
     );
+    assert_eq!(
+        resolve_tailscale_ip(TailscaleCli::Unavailable, || {
+            Ok(vec![
+                ("en0".into(), lan),
+                ("utun0".into(), Ipv4Addr::new(10, 0, 0, 2)),
+                ("utun4".into(), utun),
+            ])
+        })
+        .unwrap(),
+        utun
+    );
+    let error = resolve_tailscale_ip(TailscaleCli::Unavailable, || {
+        Ok(vec![
+            ("eth0".into(), public),
+            ("wlan0".into(), lan),
+            ("utun0".into(), Ipv4Addr::new(100, 63, 255, 255)),
+            ("utun1".into(), Ipv4Addr::new(100, 128, 0, 1)),
+        ])
+    })
+    .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
 }

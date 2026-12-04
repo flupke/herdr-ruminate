@@ -12,7 +12,7 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 use std::ops::Range;
-use ui_controls::{ActionButton, ButtonTone};
+use ui_controls::RadioOption;
 use ui_events::{DiffViewportChanged, EvidenceView, ExploreViewports};
 use ui_panes::SplitPane;
 use ui_shortcuts::MovementShortcut;
@@ -168,14 +168,20 @@ impl ConversationLayout {
         self.push_control_rows(Button::wrap(self.area.width, labels));
     }
 
-    pub(super) fn inactive_controls(&mut self, labels: impl IntoIterator<Item = String>) {
-        let labels = labels.into_iter().map(|label| {
-            (
-                ControlVisual::Action(ActionButton::new(label, ButtonTone::Inactive)),
-                None,
-            )
-        });
-        self.push_control_rows(Button::wrap(self.area.width, labels));
+    pub(super) fn radio_group<'a>(
+        &mut self,
+        label: &str,
+        options: impl IntoIterator<Item = (&'a str, bool, Control)>,
+    ) {
+        let items = std::iter::once((ControlVisual::Label(label.to_owned()), None)).chain(
+            options.into_iter().map(|(text, selected, control)| {
+                (
+                    ControlVisual::Radio(RadioOption::new(text, selected)),
+                    Some(control),
+                )
+            }),
+        );
+        self.push_control_rows(Button::wrap(self.area.width, items));
     }
 
     pub(super) fn controls_right(&mut self, controls: impl IntoIterator<Item = (String, Control)>) {

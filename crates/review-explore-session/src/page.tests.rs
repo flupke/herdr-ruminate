@@ -1428,3 +1428,21 @@ fn the_page_shows_the_answer_the_agents_turn_carries_and_when_the_turn_went_out(
     };
     assert_eq!(stopped, sent);
 }
+
+#[test]
+fn setting_whose_change_in_the_pane_updates_the_pages_start_author() {
+    let mut harness = Harness::start();
+    assert_eq!(
+        harness.page.start_author(),
+        review_explore::ChangeAuthor::Reviewer
+    );
+
+    harness.session.handle(Input::Command(Command::SetAuthor(
+        review_explore::ChangeAuthor::Other,
+    )));
+
+    assert_eq!(
+        harness.page.start_author(),
+        review_explore::ChangeAuthor::Other
+    );
+}

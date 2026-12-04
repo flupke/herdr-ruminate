@@ -13,7 +13,6 @@ impl ExploreComponent {
             && self.cancelling.is_none()
             && self.durable.posting.is_none()
             && !self.implementation_requested
-            && !self.progress.awaiting_capture()
             && self
                 .exploration
                 .as_ref()

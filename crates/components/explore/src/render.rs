@@ -1,4 +1,4 @@
-use super::start::StartButton;
+use super::start::StartScreen;
 use super::{
     ComposeScope, Control, EditorTarget, ExploreComponent, Progress,
     flow::{Content, ConversationLayout},
@@ -603,25 +603,19 @@ impl ExploreComponent {
         }
     }
 
-    pub(super) fn offers_starts(&self) -> bool {
-        self.exploration.is_none()
-            && match self.progress {
-                Progress::Ready => true,
-                Progress::Retryable => self.start_block.is_some(),
-                _ => false,
-            }
+    pub(super) fn shows_start_screen(&self) -> bool {
+        self.exploration.is_none() && matches!(self.progress, Progress::Ready | Progress::Retryable)
     }
 
     pub(super) fn status_controls(&self, layout: &mut ConversationLayout, palette: Palette) {
         layout.gap();
-        if matches!(self.progress, Progress::Waiting | Progress::Capturing) {
+        if self.progress == Progress::Waiting {
             layout.controls([("Stop waiting".into(), Control::Cancel)]);
-        } else if self.offers_starts() {
-            StartButton::lay_out(self.start_block, self.author, layout, palette);
+        } else if self.shows_start_screen() {
+            StartScreen::lay_out(self.start_block, self.author, layout, palette);
         } else if self.progress == Progress::Retryable {
             layout.controls([("Retry".into(), Control::Retry)]);
         }
-        self.lay_out_past_rounds(layout);
     }
 
     fn render_map(&self, layout: &mut ConversationLayout, palette: Palette) {

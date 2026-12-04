@@ -147,11 +147,7 @@ impl ExploreComponent {
         if event.mode == ui_events::ReviewNavigation::Explore {
             self.durable.focus = event.focus;
         }
-        if !self.durable.enabled
-            || !self.durable.persisted
-            || self.durable.error.is_some()
-            || self.progress.awaiting_capture()
-        {
+        if !self.durable.enabled || !self.durable.persisted || self.durable.error.is_some() {
             return None;
         }
         let round = self.exploration.as_ref()?;
@@ -437,8 +433,7 @@ impl ExploreComponent {
                 .send(Err("No Explore round is displayed".into()));
             return;
         };
-        if previous.instance != event.round.exploration.instance || self.progress.awaiting_capture()
-        {
+        if previous.instance != event.round.exploration.instance {
             let _ = event.response.send(Err(
                 "Saved response belongs to another displayed round; reopen its history".into(),
             ));

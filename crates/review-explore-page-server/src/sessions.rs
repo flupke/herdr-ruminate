@@ -1121,6 +1121,19 @@ impl Sessions {
         true
     }
 
+    pub(crate) fn set_start_author(
+        &self,
+        token: &str,
+        author: review_explore::ChangeAuthor,
+    ) -> bool {
+        let mut sessions = self.lock();
+        let Some(session) = find(&mut sessions, token) else {
+            return false;
+        };
+        session.round.set_start_author(author);
+        true
+    }
+
     pub(crate) fn mark_by_hand(&self, token: &str) -> bool {
         let mut sessions = self.lock();
         let Some(session) = find(&mut sessions, token) else {

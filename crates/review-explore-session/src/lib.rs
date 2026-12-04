@@ -387,7 +387,7 @@ impl ExploreSession {
 
     fn command(&mut self, command: Command) {
         match command {
-            Command::Start => self.start(),
+            Command::SetAuthor(author) => self.page.set_start_author(author),
             Command::Reset => self.reset(),
             Command::SaveView(view) => self.save_view(*view),
             Command::Turn(request) => {
@@ -421,29 +421,6 @@ impl ExploreSession {
         }
     }
 
-    fn start(&mut self) {
-        if self.state.storage_error.is_some() || !self.cancel_record() {
-            let error = self
-                .state
-                .storage_error
-                .clone()
-                .unwrap_or_else(|| "Explore could not save its state".into());
-            self.state.start_failed(&error);
-            let _ = self
-                .events
-                .send(ui_events::ExploreCaptured { result: Err(error) });
-            return;
-        }
-        self.state.stop_turn_activity();
-        self.state.implementation = None;
-        self.state.pending = None;
-        self.state.awaited_agent = None;
-        self.state.start.begin();
-        if let Err(error) = self.await_fresh_agent(fresh_agent::StartedFrom::Pane) {
-            self.captured(Err(error));
-        }
-    }
-
     pub fn start_from_page(
         &mut self,
         choices: review_explore::RoundChoices,
@@ -467,7 +444,7 @@ impl ExploreSession {
         self.publish_page();
         reply.send(Ok(()));
         let _ = self.events.send(ui_events::ExplorePageStart(Ok(())));
-        if let Err(error) = self.await_fresh_agent(fresh_agent::StartedFrom::Page(choices)) {
+        if let Err(error) = self.await_fresh_agent(choices) {
             self.page_start_failed(&error);
             self.publish_page();
         }

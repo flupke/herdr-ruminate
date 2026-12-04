@@ -77,7 +77,7 @@ impl PrivateHerdrServer {
             ),
         ]);
         let mut settings = ExplorePageSettings::default();
-        settings.network.enabled = false;
+        settings.network.first_port = 0;
         write_reviewer_settings(&state_directory, &settings);
         let mut server = Self {
             directory,

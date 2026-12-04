@@ -111,9 +111,9 @@ machine too, whose focus it then follows. The pane itself opens the Explore page
 browser of that machine: press `ctrl-b o` in its tab to open the page in your browser, through
 an ssh forward of its port that lasts as long as the pane and your herdr-app. That needs a
 machine you added over ssh (`hc machine add <host>`, or `--via 'ssh ...'`); for another, share a
-round over a tunnel with `O` in the pane. On a machine whose route to the internet has a public
-address, the page stays off the network unless you name an interface in its Interface setting,
-such as your VPN's.
+round over a tunnel with `O` in the pane. The Explore page is always served on this machine's
+Tailscale IPv4 address (starting at First port, 8790 by default), so you can open it from any
+computer or phone on Tailscale using the URL or QR code in the Explore tab.
 
 ## Get started
 

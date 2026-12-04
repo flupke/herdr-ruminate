@@ -88,6 +88,7 @@ struct StartView {
     start: String,
     idle: bool,
     block: Option<String>,
+    others: bool,
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -164,6 +165,7 @@ impl PageView {
             start: start.to_owned(),
             idle: !StatusCard::say_start(&cards),
             block: StatusCard::start_block(&cards).map(str::to_owned),
+            others: round.start_author == review_explore::ChangeAuthor::Other,
         });
         let storage_failed = matches!(round.stage, RoundStage::StorageFailed { .. });
         Self {

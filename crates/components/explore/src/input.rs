@@ -1,6 +1,8 @@
 use super::navigation::History;
-use super::start::{FrontControl, StartButton};
-use super::{ComposeScope, Control, EditorTarget, ExploreComponent, Progress, Reveal};
+use super::start::FrontControl;
+use super::{
+    ComposeScope, Control, EditorTarget, ExploreComponent, Progress, Reveal, SettingControl,
+};
 use component_core::{AnyInput, ComponentSubscriptions, InputMatcher, InputResolution, InputScope};
 use ui_actions::Action;
 use ui_events::{
@@ -57,13 +59,19 @@ impl ExploreComponent {
     pub(super) fn setting(&mut self, setting: ExploreSettingShortcut) -> Vec<Action> {
         self.editing = false;
         match setting {
-            ExploreSettingShortcut::Whose => {
-                self.turn_over_whose();
-                Vec::new()
-            }
+            ExploreSettingShortcut::Whose => self.turn_over_whose(),
             ExploreSettingShortcut::Page(setting) => {
                 self.page_settings.change(setting, &self.keymap)
             }
+        }
+    }
+
+    fn setting_control(&mut self, control: SettingControl) -> Vec<Action> {
+        self.editing = false;
+        match control {
+            SettingControl::Shortcut(setting) => self.setting(setting),
+            SettingControl::Author(author) => self.set_author(author),
+            SettingControl::Tunnel(enabled) => self.page_settings.set_tunnel(enabled),
         }
     }
 
@@ -72,12 +80,16 @@ impl ExploreComponent {
             return self.reset(std::time::Instant::now());
         }
         self.reset.cancel();
-        if !matches!(control, Control::Setting(_) | Control::CopyLink(_)) {
+        if !matches!(
+            control,
+            Control::Setting(_)
+                | Control::Network(super::network_page::NetworkControl::CopyLink(_))
+        ) {
             self.leave_page_setting();
         }
         match control {
             Control::Front(control) => return self.front_control(control),
-            Control::Setting(setting) => return self.setting(setting),
+            Control::Setting(control) => return self.setting_control(control),
             Control::Implement | Control::NewImplementation | Control::CancelImplementation => {
                 return self.implementation_control(control);
             }
@@ -85,7 +97,7 @@ impl ExploreComponent {
             Control::Cancel | Control::Retry | Control::CancelAnswer(_) => {
                 return self.recovery_control(control);
             }
-            Control::CopyLink(link) => return self.copy_link(link),
+            Control::Network(control) => return self.network_control(control),
             Control::PastRounds => return self.open_past_rounds(),
             control => self.navigate(control),
         }
@@ -111,13 +123,8 @@ impl ExploreComponent {
         if let Some(exploration) = &mut self.exploration {
             exploration.cancel();
         }
-        if self.progress.awaiting_capture() {
-            self.progress = Progress::DiscardingCapture;
-            self.status = "Stopped. Waiting for preparation to finish before Retry.".into();
-        } else {
-            self.progress = Progress::Retryable;
-            self.status = stopped.into();
-        }
+        self.progress = Progress::Retryable;
+        self.status = stopped.into();
         vec![Action::Explore(review_explore::Command::Cancel)]
     }
 
@@ -321,26 +328,17 @@ impl ExploreComponent {
 
     fn turn_control(command: ExploreTurnShortcut) -> Control {
         match command {
-            ExploreTurnShortcut::Start(_) | ExploreTurnShortcut::PastRounds => {
-                Self::start_screen_control(command)
-            }
+            ExploreTurnShortcut::PastRounds => Control::PastRounds,
             ExploreTurnShortcut::OpenPage => Control::Front(FrontControl::OpenPage),
             ExploreTurnShortcut::ContinueInPane => Control::Front(FrontControl::ContinueInPane),
-            ExploreTurnShortcut::Setting(setting) => Control::Setting(setting),
+            ExploreTurnShortcut::Setting(setting) => {
+                Control::Setting(SettingControl::Shortcut(setting))
+            }
             ExploreTurnShortcut::Cancel => Control::Cancel,
             ExploreTurnShortcut::Retry => Control::Retry,
             ExploreTurnShortcut::PreviousTurn => Control::History(History::Previous),
             ExploreTurnShortcut::NextTurn => Control::History(History::Next),
             ExploreTurnShortcut::ToggleMap => Control::Map,
-        }
-    }
-
-    fn start_screen_control(command: ExploreTurnShortcut) -> Control {
-        match command {
-            ExploreTurnShortcut::Start(shortcut) => {
-                Control::Front(FrontControl::Start(StartButton::of(shortcut).front))
-            }
-            _ => Control::PastRounds,
         }
     }
 

@@ -110,6 +110,7 @@ impl ContractRun {
         let kickoff = flow.post_turn(&kickoff);
         flow.wait_for_prompt(&kickoff);
         self.agent_turn(&kickoff, 1);
+        self.session = self.run.session();
         self.run
             .flow
             .exploration

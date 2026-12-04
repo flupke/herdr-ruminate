@@ -1,4 +1,5 @@
 use super::*;
+use crate::ExplorePageAction;
 
 const URL: &str = "http://192.168.1.23:8790/?token=0123456789abcdef0123456789abcdef";
 const NEXT_URL: &str = "http://192.168.1.23:8790/?token=fedcba9876543210fedcba9876543210";
@@ -76,6 +77,10 @@ fn a_page_that_cannot_be_shared_says_why_in_place_of_the_address() {
         .publish(ui_events::ExplorePageNotShared(REASON.into()));
     assert!(fixture.text().contains(REASON), "{}", fixture.text());
     assert!(!fixture.shows_qr_code());
+    assert_eq!(
+        fixture.click_actions("Retry"),
+        [Action::ExplorePage(ExplorePageAction::RetryShare)]
+    );
 
     fixture.respond(&request, 1);
     fixture.scroll_to_end();

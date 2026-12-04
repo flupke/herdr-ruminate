@@ -28,6 +28,7 @@ pub(crate) fn router(sessions: Sessions) -> Router {
                 block_starts(state, path, Some(StartBlock::NothingToReview))
             }),
         )
+        .route("/test/sessions/{token}/start-author", post(start_author))
         .route("/test/sessions/{token}/mark-by-hand", post(mark_by_hand))
         .route("/test/sessions/{token}/actions", get(actions))
         .route("/test/sessions/{token}/messages", get(messages))
@@ -183,6 +184,25 @@ async fn quiz(State(sessions): State<Sessions>, Path(token): Path<String>) -> Re
         Some(quiz) => Json(quiz).into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
     }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StartAuthorRequest {
+    others: bool,
+}
+
+async fn start_author(
+    State(sessions): State<Sessions>,
+    Path(token): Path<String>,
+    Json(body): Json<StartAuthorRequest>,
+) -> StatusCode {
+    let author = if body.others {
+        review_explore::ChangeAuthor::Other
+    } else {
+        review_explore::ChangeAuthor::Reviewer
+    };
+    found(sessions.set_start_author(&token, author))
 }
 
 fn found(changed: bool) -> StatusCode {

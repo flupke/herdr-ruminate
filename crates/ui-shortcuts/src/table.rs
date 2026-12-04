@@ -2,10 +2,9 @@ use crate::Key;
 use crate::commands::{
     ApplicationShortcut, CommentShortcut, ConversationShortcut, DiffGlobalShortcut, DiffShortcut,
     ExploreEvidenceShortcut, ExploreGlobalShortcut, ExplorePageSettingShortcut,
-    ExploreSettingShortcut, ExploreShortcut, ExploreStartShortcut, ExploreTurnShortcut,
-    FilesShortcut, HunkShortcut, LocationShortcut, LspShortcut, MovementShortcut, OverlayShortcut,
-    RevisionShortcut, SearchMatchShortcut, SearchShortcut, ShortcutCommand, SourceShortcut,
-    ThreadsShortcut,
+    ExploreSettingShortcut, ExploreShortcut, ExploreTurnShortcut, FilesShortcut, HunkShortcut,
+    LocationShortcut, LspShortcut, MovementShortcut, OverlayShortcut, RevisionShortcut,
+    SearchMatchShortcut, SearchShortcut, ShortcutCommand, SourceShortcut, ThreadsShortcut,
 };
 
 const fn application(command: ApplicationShortcut) -> ShortcutCommand {
@@ -82,10 +81,6 @@ const fn explore_turn(command: ExploreTurnShortcut) -> ShortcutCommand {
 
 const fn explore_setting(command: ExploreSettingShortcut) -> ShortcutCommand {
     explore_turn(ExploreTurnShortcut::Setting(command))
-}
-
-const fn explore_start(command: ExploreStartShortcut) -> ShortcutCommand {
-    explore_turn(ExploreTurnShortcut::Start(command))
 }
 
 const fn explore_evidence(command: ExploreEvidenceShortcut) -> ShortcutCommand {
@@ -630,30 +625,14 @@ pub(crate) const SHORTCUTS: &[ShortcutDefinition] = &[
         ],
     },
     ShortcutDefinition {
-        description: Some("Explore: start a round and open its page"),
-        bindings: &[ShortcutBinding::one(
-            Key::Char('s'),
-            explore_start(ExploreStartShortcut::Start),
-        )],
-    },
-    ShortcutDefinition {
-        description: Some("Explore: start a round in the pane only"),
-        bindings: &[ShortcutBinding::one(
-            Key::Char('p'),
-            explore_start(ExploreStartShortcut::StartInPane),
-        )],
-    },
-    ShortcutDefinition {
-        description: Some("Explore: turn over whose change the next round reviews"),
+        description: Some("Explore: switch whose change the next round reviews"),
         bindings: &[ShortcutBinding::one(
             Key::Char('a'),
             explore_setting(ExploreSettingShortcut::Whose),
         )],
     },
     ShortcutDefinition {
-        description: Some(
-            "Explore: open the page of a round on the page / continue it in the pane",
-        ),
+        description: Some("Explore: open the Explore page / continue a round in the pane"),
         bindings: &[
             ShortcutBinding::one(Key::Char('o'), explore_turn(ExploreTurnShortcut::OpenPage)),
             ShortcutBinding::one(
@@ -670,40 +649,13 @@ pub(crate) const SHORTCUTS: &[ShortcutDefinition] = &[
         )],
     },
     ShortcutDefinition {
-        description: Some(
-            "Explore page settings: turn over opening the page on Start / network access",
-        ),
-        bindings: &[
-            ShortcutBinding::one(
-                Key::Char('w'),
-                explore_setting(ExploreSettingShortcut::Page(
-                    ExplorePageSettingShortcut::PaneStarts,
-                )),
-            ),
-            ShortcutBinding::one(
-                Key::Char('n'),
-                explore_setting(ExploreSettingShortcut::Page(
-                    ExplorePageSettingShortcut::Network,
-                )),
-            ),
-        ],
-    },
-    ShortcutDefinition {
-        description: Some("Explore page settings: edit the network interface / first port"),
-        bindings: &[
-            ShortcutBinding::one(
-                Key::Char('N'),
-                explore_setting(ExploreSettingShortcut::Page(
-                    ExplorePageSettingShortcut::Interface,
-                )),
-            ),
-            ShortcutBinding::one(
-                Key::Char('#'),
-                explore_setting(ExploreSettingShortcut::Page(
-                    ExplorePageSettingShortcut::FirstPort,
-                )),
-            ),
-        ],
+        description: Some("Explore page settings: edit the first port"),
+        bindings: &[ShortcutBinding::one(
+            Key::Char('#'),
+            explore_setting(ExploreSettingShortcut::Page(
+                ExplorePageSettingShortcut::FirstPort,
+            )),
+        )],
     },
     ShortcutDefinition {
         description: Some("Explore page: share the running round over a tunnel / stop sharing it"),

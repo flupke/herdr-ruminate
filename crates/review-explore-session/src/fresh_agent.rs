@@ -20,15 +20,9 @@ enum News {
 }
 
 #[derive(Debug)]
-pub(crate) enum StartedFrom {
-    Pane,
-    Page(RoundChoices),
-}
-
-#[derive(Debug)]
 pub(crate) struct AwaitedAgent {
     id: String,
-    from: StartedFrom,
+    choices: RoundChoices,
     stop: EventCanceller,
 }
 
@@ -39,14 +33,14 @@ impl Drop for AwaitedAgent {
 }
 
 impl ExploreSession {
-    pub(crate) fn await_fresh_agent(&mut self, from: StartedFrom) -> eyre::Result<()> {
+    pub(crate) fn await_fresh_agent(&mut self, choices: RoundChoices) -> eyre::Result<()> {
         self.snapshot_to_start()?;
         self.run_ahead_discard(review_run_ahead::DiscardReason::NewRound);
         let id = uuid::Uuid::new_v4().to_string();
         let stop = EventCanceller::default();
         self.state.awaited_agent = Some(AwaitedAgent {
             id: id.clone(),
-            from,
+            choices,
             stop: stop.clone(),
         });
         self.state.kept_conversation = None;
@@ -86,16 +80,8 @@ impl ExploreSession {
         let captured = result
             .map_err(eyre::Report::msg)
             .and_then(|fresh| self.capture_for(fresh));
-        match &awaited.from {
-            StartedFrom::Pane => {
-                self.captured(captured);
-                None
-            }
-            StartedFrom::Page(choices) => {
-                let kickoff = captured.and_then(|comparison| Self::kickoff(comparison, choices));
-                kickoff.map_err(|error| self.page_start_failed(&error)).ok()
-            }
-        }
+        let kickoff = captured.and_then(|comparison| Self::kickoff(comparison, &awaited.choices));
+        kickoff.map_err(|error| self.page_start_failed(&error)).ok()
     }
 
     fn capture_for(&mut self, fresh: Fresh) -> eyre::Result<Arc<Comparison>> {
@@ -121,15 +107,6 @@ impl ExploreSession {
         exploration.request(None, None)
     }
 
-    pub(crate) fn captured(&mut self, result: eyre::Result<Arc<Comparison>>) {
-        if let Err(error) = &result {
-            self.state.start_failed(error);
-        }
-        let _ = self.events.send(ui_events::ExploreCaptured {
-            result: result.map_err(|error| error.to_string()),
-        });
-    }
-
     pub(crate) fn page_start_failed(&mut self, error: &eyre::Report) {
         let _ = self
             .events
@@ -138,13 +115,7 @@ impl ExploreSession {
     }
 
     pub(crate) fn stop_awaiting_agent(&mut self) {
-        if let Some(awaited) = self.state.awaited_agent.take()
-            && matches!(awaited.from, StartedFrom::Pane)
-        {
-            let _ = self.events.send(ui_events::ExploreCaptured {
-                result: Err(fresh_agent::STOPPED.into()),
-            });
-        }
+        self.state.awaited_agent = None;
     }
 
     fn start_step(&mut self, step: String) {

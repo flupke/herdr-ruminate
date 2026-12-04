@@ -4,11 +4,6 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 #[derive(Clone, Debug)]
-pub struct ExploreCaptured {
-    pub result: Result<Arc<Comparison>, String>,
-}
-
-#[derive(Clone, Debug)]
 pub struct ExploreRestored {
     pub result: Result<Option<Arc<review_explore::ExploreRound>>, String>,
     pub view: Option<review_explore::ViewSave>,
@@ -70,9 +65,6 @@ pub struct ExplorePageShared(pub String);
 
 #[derive(Clone, Debug)]
 pub struct ExplorePageNotShared(pub String);
-
-#[derive(Clone, Copy, Debug)]
-pub struct ExplorePageOffNetwork;
 
 #[derive(Clone, Debug)]
 pub struct ExplorePageTunnel(pub review_explore_page_tunnel::TunnelState);

@@ -599,10 +599,9 @@ fn revised_conclusions_retain_each_edited_list_reply_and_draft_in_posting_order(
 
 #[test]
 fn an_implementation_request_the_agent_did_not_start_on_shows_in_the_state_line_of_a_page_round() {
-    let (mut fixture, kickoff) = ExploreUi::started(
+    let (mut fixture, kickoff) = ExploreUi::started_on_page(
         b"pub fn policy() -> bool { false }\n",
         b"pub fn policy() -> bool { true }\n",
-        's',
     );
     let conclusion = finish(&mut fixture, &kickoff);
     let request = ImplementationRequest {

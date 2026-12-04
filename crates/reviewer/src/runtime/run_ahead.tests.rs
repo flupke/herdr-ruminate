@@ -784,6 +784,13 @@ fn an_agent_in_code_mode_without_the_plugin_is_not_told_to_restart() {
 
 // Claude Code 2.1.329 resumes a session started in Code Mode only in its interactive terminal.
 fn answers_of_an_agent_in_code_mode_say_why(mut run: RunAheadFlow) {
+    let from = run.herdr().received().len();
+    let kickoff = run.flow.start_from_page();
+    run.flow.wait_for_prompt(&kickoff);
+    run.herdr()
+        .wait_for_agent_event(from, "the agent's turn", &fake_agent::Event::TurnStarted);
+    let statuses = run.herdr().server.agent_statuses(&run.herdr().pane_id);
+    statuses.wait_for(herdr_client::protocol::AgentStatus::Working);
     let agent = run.session();
     let transcript = run.transcript(&agent);
     fs::create_dir_all(transcript.parent().unwrap()).unwrap();
@@ -801,7 +808,12 @@ fn answers_of_an_agent_in_code_mode_say_why(mut run: RunAheadFlow) {
         .as_bytes(),
     )
     .unwrap();
-    run.flow.turn(None, 1);
+    let accepted = run.flow.submit(&explore_flow::agent_update(&kickoff, 1));
+    assert!(accepted.is_ok(), "{accepted:?}");
+    run.herdr()
+        .events()
+        .send(&agent_role(), &fake_agent::Command::EndTurn);
+    statuses.wait_for(herdr_client::protocol::AgentStatus::Idle);
     let prompts = run.herdr().prompts().len();
     run.flow.state.wait_until(
         "run-ahead's refusal",

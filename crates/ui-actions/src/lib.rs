@@ -22,6 +22,7 @@ pub enum Action {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ExplorePageAction {
     Open(review_explore_page_opening::PageScreen),
+    RetryShare,
     OpenTunnel,
     CloseTunnel,
 }

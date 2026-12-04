@@ -1,6 +1,6 @@
 use review_explore_page_tunnel::TunnelState;
 use toasts::ToastKind;
-use ui_actions::{Action, TerminalAction};
+use ui_actions::{Action, ExplorePageAction, TerminalAction};
 use ui_events::ToastRequested;
 use ui_qr_code::QrCode;
 use ui_theme::Palette;
@@ -12,6 +12,12 @@ pub(super) enum SharedLink {
     Local,
     Network,
     Tunnel,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum NetworkControl {
+    CopyLink(SharedLink),
+    Retry,
 }
 
 pub(super) struct PageLink {
@@ -28,13 +34,14 @@ impl PageLink {
     }
 
     fn lay_out(&self, layout: &mut ConversationLayout, palette: Palette, link: SharedLink) {
-        layout.link(self.url.clone(), palette.text, Control::CopyLink(link));
+        let control = Control::Network(NetworkControl::CopyLink(link));
+        layout.link(self.url.clone(), palette.text, control);
         if let Some(code) = self
             .code
             .as_ref()
             .filter(|code| code.width() <= layout.area.width)
         {
-            layout.picture(code.text(), code.height(), Some(Control::CopyLink(link)));
+            layout.picture(code.text(), code.height(), Some(control));
         }
     }
 }
@@ -73,11 +80,6 @@ impl ExploreComponent {
         self.network_page = Some(NetworkPage::NotShared(event.0.clone()));
     }
 
-    #[allow(clippy::trivially_copy_pass_by_ref)]
-    pub(super) fn page_off_network(&mut self, _: &ui_events::ExplorePageOffNetwork) {
-        self.network_page = None;
-    }
-
     pub(super) fn lay_out_network_page(&self, layout: &mut ConversationLayout, palette: Palette) {
         let Some(page) = &self.network_page else {
             return;
@@ -87,23 +89,31 @@ impl ExploreComponent {
             NetworkPage::Shared(link) => link,
             NetworkPage::NotShared(reason) => {
                 layout.text(
-                    format!("The page is not shared on the network: {reason}"),
+                    format!("The Explore page is not served on Tailscale: {reason}"),
                     palette.dim,
                     None,
                 );
+                layout.controls([("Retry".into(), Control::Network(NetworkControl::Retry))]);
                 return;
             }
         };
         let invitation = if self.exploration.is_some() {
-            "Open this round on a phone on the same network:"
+            "Open this round from any computer or phone on Tailscale:"
         } else {
-            "Start a round from a phone on the same network:"
+            "Open the Explore page from any computer or phone on Tailscale:"
         };
         layout.text(invitation, palette.dim, None);
         link.lay_out(layout, palette, SharedLink::Network);
     }
 
-    pub(super) fn copy_link(&self, link: SharedLink) -> Vec<Action> {
+    pub(super) fn network_control(&self, control: NetworkControl) -> Vec<Action> {
+        match control {
+            NetworkControl::CopyLink(link) => self.copy_link(link),
+            NetworkControl::Retry => vec![Action::ExplorePage(ExplorePageAction::RetryShare)],
+        }
+    }
+
+    fn copy_link(&self, link: SharedLink) -> Vec<Action> {
         let (url, copied) = match link {
             SharedLink::Local => match self
                 .unopened_page

@@ -19,11 +19,6 @@ use super::session::AGENT;
 // refuses an `.envrc`, which fails the language servers.
 const REPOSITORIES: &str = "/var/tmp";
 
-#[cfg(target_os = "linux")]
-const LOOPBACK: &str = "lo";
-#[cfg(not(target_os = "linux"))]
-const LOOPBACK: &str = "lo0";
-
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Seed {
     pub(crate) base: BTreeMap<String, String>,
@@ -85,7 +80,6 @@ impl Scratch {
         fs::create_dir_all(scratch.turns())?;
         fs::create_dir_all(scratch.agent_directory().path())?;
         let mut settings = ExplorePageSettings::default();
-        settings.network.set_interface(LOOPBACK);
         settings.network.first_port = scratch.page_port.number();
         write_reviewer_settings(&scratch.state(), &settings);
         scratch.write_browser()?;
@@ -178,7 +172,15 @@ impl Scratch {
         fs::create_dir_all(self.agent_bin())?;
         reviewer_fake_agent::install(&program, &self.agent_program())?;
         self.write_agent_run()?;
-        self.write_herdr_bowtie()
+        self.write_herdr_bowtie()?;
+        self.write_tailscale()
+    }
+
+    fn write_tailscale(&self) -> Result<()> {
+        write_script(
+            &self.agent_bin().join("tailscale"),
+            "#!/bin/sh\nif [ \"$1\" = ip ] && [ \"$2\" = -4 ]; then\n  echo 127.0.0.1\n  exit 0\nfi\nexit 1\n",
+        )
     }
 
     fn write_agent_run(&self) -> Result<()> {

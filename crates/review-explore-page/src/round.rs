@@ -422,6 +422,7 @@ pub(crate) struct RoundSnapshot {
     pub(crate) stage: RoundStage,
     pub(crate) review: Option<ReviewName>,
     pub(crate) start_block: Option<StartBlock>,
+    pub(crate) start_author: review_explore::ChangeAuthor,
     pub(crate) tally: Option<Arc<MarkTally>>,
 }
 
@@ -565,6 +566,7 @@ impl RoundSnapshot {
             stage,
             review,
             start_block,
+            start_author: review_explore::ChangeAuthor::Reviewer,
             tally: None,
         }
     }
@@ -626,8 +628,10 @@ impl RoundPublisher {
                 snapshot.revision += 1;
             } else {
                 let kept = snapshot.tally.take();
+                let start_author = snapshot.start_author;
                 *snapshot = RoundSnapshot {
                     tally: kept,
+                    start_author,
                     ..RoundSnapshot::new(
                         snapshot.revision + 1,
                         round,
@@ -662,6 +666,17 @@ impl RoundPublisher {
             }
             snapshot.revision += 1;
             snapshot.start_block = block;
+            true
+        });
+    }
+
+    pub fn set_start_author(&self, author: review_explore::ChangeAuthor) {
+        self.0.send_if_modified(|snapshot| {
+            if snapshot.start_author == author {
+                return false;
+            }
+            snapshot.revision += 1;
+            snapshot.start_author = author;
             true
         });
     }
@@ -727,6 +742,10 @@ impl RoundFeed {
 
     pub fn start_block(&self) -> Option<StartBlock> {
         self.0.borrow().start_block
+    }
+
+    pub fn start_author(&self) -> review_explore::ChangeAuthor {
+        self.0.borrow().start_author
     }
 
     pub fn tally(&self) -> Option<Arc<MarkTally>> {

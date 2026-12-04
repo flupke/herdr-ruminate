@@ -72,7 +72,7 @@ impl ExploreComponent {
     }
 
     fn on_start_screen(&self) -> bool {
-        self.exploration.is_none() && !self.progress.awaiting_capture()
+        self.exploration.is_none()
     }
 
     fn page_start_failed(&mut self, reason: &str) {

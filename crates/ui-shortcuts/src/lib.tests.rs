@@ -161,18 +161,24 @@ fn explore_help_comes_from_the_table() {
             "Explore: fit evidence to its wrapped relevant range",
         ),
         ("[ / ]", "Explore: visit previous / next interview turn"),
-        ("s", "Explore: start a round and open its page"),
-        ("p", "Explore: start a round in the pane only"),
+        ("a", "Explore: switch whose change the next round reviews"),
         (
             "o / i",
-            "Explore: open the page of a round on the page / continue it in the pane",
+            "Explore: open the Explore page / continue a round in the pane",
         ),
+        ("#", "Explore page settings: edit the first port"),
     ] {
         assert!(
             lines.contains(&(line.0.to_owned(), line.1)),
             "missing help line {line:?}"
         );
     }
+    assert!(
+        !lines
+            .iter()
+            .any(|(keys, description)| description.starts_with("Explore")
+                && (keys == "s" || keys == "p"))
+    );
 }
 
 #[test]

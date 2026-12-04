@@ -213,44 +213,6 @@ fn a_bookmark_set_on_the_change_during_an_automatic_review_does_not_cancel_it() 
 
 #[test_case::test_case(RepoType::Git; "git")]
 #[test_case::test_case(RepoType::Jj; "jj")]
-fn an_explore_kickoff_waits_for_jev_to_mark_what_it_dismisses(kind: RepoType) {
-    let files = repository_fixture(kind);
-    files.write("file.rs", &text(&[]));
-    files.new_change("review");
-    files.write("file.rs", &text(&[(3, "three"), (20, "twenty")]));
-    let mut fixture = EffectsFixture::start(files, |setup| {
-        setup.jev = review_significance::JevClassifier::enabled(std::sync::Arc::new(LINE_THREE));
-    });
-    fixture.refreshed_checkpoint();
-    fixture.perform([Action::Explore(review_explore::Command::Start)]);
-    let comparison = fixture
-        .wait_for::<ui_events::ExploreCaptured>()
-        .result
-        .unwrap();
-    let mut exploration = review_explore::Exploration::new(comparison);
-    let kickoff = exploration.request(None, None).unwrap();
-
-    fixture.perform([Action::Explore(review_explore::Command::Turn(Box::new(
-        kickoff,
-    )))]);
-
-    let events = fixture.events_until::<ui_events::ExplorePosted>();
-    let marked = events.iter().any(|event| {
-        event
-            .downcast_ref::<ReviewStateSaved>()
-            .is_some_and(|saved| {
-                saved.path == "file.rs"
-                    && saved.result.map(|state| state.status) == Ok(ReviewStatus::PartiallyReviewed)
-            })
-    });
-    assert!(
-        marked,
-        "Jev marked line three before the kickoff was posted"
-    );
-}
-
-#[test_case::test_case(RepoType::Git; "git")]
-#[test_case::test_case(RepoType::Jj; "jj")]
 fn a_round_started_from_the_page_waits_for_jev_to_mark_what_it_dismisses(kind: RepoType) {
     let files = repository_fixture(kind);
     files.write("file.rs", &text(&[]));
@@ -326,25 +288,31 @@ fn a_kickoff_is_not_sent_once_jev_marked_every_changed_line() {
     files.write("file.rs", &text(&[]));
     files.new_change("review");
     files.write("file.rs", &text(&[(3, "three"), (20, "twenty")]));
+    let mut page = None;
     let mut fixture = EffectsFixture::start(files, |setup| {
         setup.jev = review_significance::JevClassifier::enabled(std::sync::Arc::new(
             InsignificantLines(&[3, 20]),
         ));
+        page = Some(setup.page.subscribe());
     });
     fixture.refreshed_checkpoint();
-    fixture.perform([Action::Explore(review_explore::Command::Start)]);
-    let comparison = fixture
-        .wait_for::<ui_events::ExploreCaptured>()
-        .result
-        .unwrap();
-    let kickoff = review_explore::Exploration::new(comparison)
-        .request(None, None)
-        .unwrap();
+    let (reply, replied) = review_explore_page::CommandReply::channel();
+    let review_explore_page::RoundStage::NoRound { start } = page.unwrap().stage() else {
+        panic!("the page offers no start");
+    };
 
-    fixture.perform([Action::Explore(review_explore::Command::Turn(Box::new(
-        kickoff,
-    )))]);
+    fixture
+        .effects
+        .explore_inbox()
+        .deliver(review_explore_session::Input::Page {
+            command: review_explore_page::PageCommand::Start {
+                choices: review_explore::RoundChoices::default(),
+                start,
+            },
+            reply,
+        });
 
+    assert_eq!(replied.blocking_recv(), Ok(Ok(())));
     let posted = fixture.wait_for::<ui_events::ExplorePosted>();
     assert_eq!(
         posted.result.err().as_deref(),

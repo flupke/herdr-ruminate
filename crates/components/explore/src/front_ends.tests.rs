@@ -14,7 +14,6 @@ use ui_events::{
 
 use super::rows;
 use crate::flow::ConversationLayout;
-use crate::start::StartButton;
 use crate::{Control, ExploreComponent, Progress};
 
 #[path = "finishing.tests.rs"]
@@ -371,25 +370,6 @@ fn a_failed_kickoff_of_a_round_started_elsewhere_offers_retry_in_the_pane() {
 }
 
 #[test]
-fn a_round_started_elsewhere_leaves_a_pane_that_is_starting_its_own() {
-    let mut pane = Pane::starting();
-    let actions = pane.component().start(StartButton::START_IN_PANE.front);
-    assert!(!actions.is_empty(), "the pane asks the session to capture");
-    let (kickoff, round) = started_elsewhere();
-
-    pane.bus
-        .publish(ExplorePosted {
-            request: kickoff,
-            result: Ok(Arc::new(round)),
-        })
-        .unwrap();
-
-    let component = pane.component();
-    assert!(component.exploration.is_none());
-    assert!(component.progress == Progress::Capturing);
-}
-
-#[test]
 fn a_round_starting_on_the_page_shows_in_the_pane_until_its_kickoff_is_saved() {
     let mut pane = Pane::starting();
 
@@ -397,10 +377,6 @@ fn a_round_starting_on_the_page_shows_in_the_pane_until_its_kickoff_is_saved() {
 
     let component = pane.component();
     assert!(component.progress == Progress::Waiting);
-    assert!(
-        component.start(StartButton::START_IN_PANE.front).is_empty(),
-        "no second start from the pane"
-    );
     let (kickoff, round) = started_elsewhere();
     pane.bus
         .publish(ExplorePosted {

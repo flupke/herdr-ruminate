@@ -8,20 +8,16 @@ fn a_new_round_saves_its_view_only_after_its_first_post_is_durable() {
     previous.revision = 50;
     restore(&mut fixture, &previous, None);
     fixture.reset();
-    fixture.app.update(UserInput::Key(Key::Char('p')));
-    let actions = fixture.app.publish(ui_events::ExploreCaptured {
-        result: Ok(fixture.comparison.clone()),
-    });
+    let actions = fixture.app.publish(ExplorePageStart(Ok(())));
     assert!(
         !actions
             .iter()
             .any(|action| matches!(action, Action::Explore(Command::SaveView(_))))
     );
-    let kickoff = ExploreUi::request(actions);
-    assert_ne!(kickoff.instance, first.instance);
     let mut exploration = review_explore::Exploration::new(fixture.comparison.clone());
-    exploration.instance.clone_from(&kickoff.instance);
-    let mut new = ExploreRound::new(exploration);
+    let mut new = ExploreRound::new(exploration.clone());
+    let kickoff = exploration.request(None, None).unwrap();
+    assert_ne!(kickoff.instance, first.instance);
     new.post(&kickoff).unwrap();
     new.revision = 1;
     let view = saved(fixture.app.publish(ui_events::ExplorePosted {

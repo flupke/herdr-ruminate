@@ -69,19 +69,6 @@ fn the_pane_and_the_page_hear_whether_the_review_marks_leave_something_to_review
 }
 
 #[test]
-fn a_fully_reviewed_review_cannot_start_a_round_through_the_session() {
-    let mut harness = Harness::start();
-    harness.review_everything();
-
-    harness.session.handle(Input::Command(Command::Start));
-
-    let captured = harness.next::<ui_events::ExploreCaptured>();
-    assert_eq!(captured.result.err(), Some(nothing_to_review()));
-    assert_eq!(failure(&harness), Some(nothing_to_review()));
-    assert!(harness.agents.prompts().is_empty());
-}
-
-#[test]
 fn a_fully_reviewed_review_cannot_start_a_round_from_the_page() {
     let mut harness = Harness::start();
     let (snapshot, reviewed) = harness.review_everything();
@@ -106,36 +93,30 @@ fn a_fully_reviewed_review_cannot_start_a_round_from_the_page() {
 
 #[test]
 fn a_start_that_finds_nothing_left_to_review_sends_no_kickoff() {
-    for from_page in [false, true] {
-        let mut harness = Harness::start();
-        let kickoff = if from_page {
-            let (reply, replied) = CommandReply::channel();
-            let start = harness.offered_start();
-            harness
-                .session
-                .start_from_page(review_explore::RoundChoices::default(), &start, reply);
-            assert_eq!(replied.blocking_recv().unwrap(), Ok(()));
-            let kickoff = harness.await_fresh_agent_as_worker();
-            kickoff.expect("the kickoff, for the worker to send")
-        } else {
-            harness.capture();
-            harness.request(None)
-        };
-        harness.review_everything();
+    let mut harness = Harness::start();
+    let (reply, replied) = CommandReply::channel();
+    let start = harness.offered_start();
+    harness
+        .session
+        .start_from_page(review_explore::RoundChoices::default(), &start, reply);
+    assert_eq!(replied.blocking_recv().unwrap(), Ok(()));
+    let kickoff = harness
+        .await_fresh_agent_as_worker()
+        .expect("the kickoff, for the worker to send");
+    harness.review_everything();
 
-        harness
-            .session
-            .handle(Input::Command(Command::Turn(Box::new(kickoff))));
+    harness
+        .session
+        .handle(Input::Command(Command::Turn(Box::new(kickoff))));
 
-        let posted = harness.next::<ui_events::ExplorePosted>();
-        assert_eq!(posted.result.err(), Some(nothing_to_review()));
-        assert_eq!(failure(&harness), Some(nothing_to_review()));
-        assert!(harness.agents.prompts().is_empty(), "no kickoff");
-        assert!(
-            harness.history().restorable().is_none(),
-            "no round is saved"
-        );
-    }
+    let posted = harness.next::<ui_events::ExplorePosted>();
+    assert_eq!(posted.result.err(), Some(nothing_to_review()));
+    assert_eq!(failure(&harness), Some(nothing_to_review()));
+    assert!(harness.agents.prompts().is_empty(), "no kickoff");
+    assert!(
+        harness.history().restorable().is_none(),
+        "no round is saved"
+    );
 }
 
 #[test]

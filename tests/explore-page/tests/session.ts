@@ -130,6 +130,8 @@ export interface Session {
   starts(): Promise<SentStart[]>;
   /** The reviewer marks every changed line as reviewed: nothing is left to review. */
   reviewEverything(): Promise<void>;
+  /** Sets the pane's "Whose change" choice for the next round. */
+  setStartAuthor(others: boolean): Promise<void>;
   /** The reviewer marks three more lines of the change by hand; the round stays where it is. */
   markByHand(): Promise<void>;
   /**
@@ -175,6 +177,7 @@ export const CHAT_REPLY = 'The draft lives in the round';
 async function control(baseUrl: string | undefined, path: string, body?: object): Promise<Response> {
   const response = await fetch(new URL(path, baseUrl), {
     method: 'POST',
+    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`POST ${path}: ${response.status} ${await response.text()}`);
@@ -237,6 +240,7 @@ export async function openSession(baseUrl: string | undefined, page: SessionPage
     failStart: () => step('fail-start'),
     starts: () => read<SentStart[]>('starts'),
     reviewEverything: () => step('review-everything'),
+    setStartAuthor: (others: boolean) => step('start-author', { others }),
     markByHand: () => step('mark-by-hand'),
     actions: () => read<string[]>('actions'),
     holdPage: () => step('hold'),

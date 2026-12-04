@@ -382,6 +382,12 @@ impl Effects {
         });
     }
 
+    fn retry_share(&self) {
+        if let Some(sharing) = &self.page_sharing {
+            sharing.retry();
+        }
+    }
+
     fn share_round(&self, on: bool) {
         use review_explore_page_host::TunnelState;
         match (&self.page_sharing, on) {
@@ -570,6 +576,7 @@ impl ActionExecutors for Performer<'_, '_> {
     fn explore_page(&mut self, action: ExplorePageAction) -> eyre::Result<()> {
         match action {
             ExplorePageAction::Open(screen) => self.effects.open_page(screen),
+            ExplorePageAction::RetryShare => self.effects.retry_share(),
             ExplorePageAction::OpenTunnel => self.effects.share_round(true),
             ExplorePageAction::CloseTunnel => self.effects.share_round(false),
         }

@@ -603,6 +603,7 @@ struct ReviewFlowFixture {
     herdr: IsolatedHerdrServer,
     review_unit: ReviewUnit,
     endpoint: review_api::Endpoint,
+    page: review_explore_page::RoundFeed,
     _port: review_test_support::TestPort,
 }
 
@@ -658,12 +659,14 @@ impl ReviewFlowFixture {
             "--pane",
             &herdr.pane_id.0,
         ]);
+        let mut page = None;
         let mut runtime = EffectsFixture::start(repository_files, |setup| {
             setup.agents = Arc::new(herdr.client());
             setup.target = AgentTarget::new(herdr.tab_id.clone(), Some(herdr.pane_id.clone()));
             setup.endpoint = Ok(endpoint);
             setup.hook_directory = Some(herdr.hook_directory());
             adjust(setup, &herdr);
+            page = Some(setup.page.subscribe());
         });
         let review_unit = runtime.refreshed_checkpoint().review_unit;
         Self {
@@ -671,6 +674,7 @@ impl ReviewFlowFixture {
             herdr,
             review_unit,
             endpoint,
+            page: page.unwrap(),
             _port: port,
         }
     }

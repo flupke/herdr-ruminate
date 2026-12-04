@@ -217,9 +217,17 @@ impl Harness {
     }
 
     fn capture(&mut self) {
-        self.session.handle(Input::Command(Command::Start));
-        self.await_fresh_agent();
-        let comparison = self.next::<ui_events::ExploreCaptured>().result.unwrap();
+        self.session.state.round = None;
+        self.session.state.start = Start::default();
+        self.session.publish_page();
+        let (reply, replied) = CommandReply::channel();
+        let start = self.offered_start();
+        self.session
+            .start_from_page(review_explore::RoundChoices::default(), &start, reply);
+        assert_eq!(replied.blocking_recv().unwrap(), Ok(()));
+        let _ = self.await_fresh_agent_as_worker().unwrap();
+        while self.events.try_recv().is_ok() {}
+        let comparison = self.session.state.comparison.clone().unwrap();
         self.exploration = Some(Exploration::new(comparison));
     }
 

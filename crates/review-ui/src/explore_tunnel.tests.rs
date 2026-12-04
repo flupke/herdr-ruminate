@@ -32,7 +32,7 @@ fn shows_qr_code(text: &str) -> bool {
 #[test]
 fn the_reviewer_shares_the_running_round_and_gets_its_link_and_qr_code() {
     let (mut fixture, _) = ExploreUi::new();
-    assert!(fixture.end().contains("Share over a tunnel: off"));
+    assert!(fixture.end().contains("Share over a tunnel: ● Off ○ On"));
 
     let actions = fixture.share_key();
 
@@ -40,18 +40,39 @@ fn the_reviewer_shares_the_running_round_and_gets_its_link_and_qr_code() {
         actions,
         [Action::ExplorePage(ExplorePageAction::OpenTunnel)]
     );
-    assert!(fixture.end().contains("Share over a tunnel: opening"));
+    assert!(fixture.end().contains("Share over a tunnel: ○ Off ● On"));
+    assert!(fixture.end().contains("Opening a tunnel with cloudflared"));
     fixture.report(TunnelState::Opening);
     fixture.report(TunnelState::Open { url: LINK.into() });
     let text = fixture.end();
-    assert!(text.contains("Share over a tunnel: on"), "{text}");
+    assert!(text.contains("Share over a tunnel: ○ Off ● On"), "{text}");
     assert!(text.contains(LINK), "{text}");
     assert!(shows_qr_code(&text), "{text}");
 }
 
 #[test]
-fn what_the_switch_did_shows_right_under_the_settings_before_the_phones_page() {
-    const PHONE: &str = "http://192.168.1.23:8790/?token=0123456789abcdef0123456789abcdef";
+fn clicking_the_tunnel_radio_buttons_opens_and_closes_the_tunnel_idempotently() {
+    let (mut fixture, _) = ExploreUi::new();
+    fixture.end();
+
+    assert_eq!(fixture.click_actions("● Off"), []);
+    assert_eq!(
+        fixture.click_actions("○ On"),
+        [Action::ExplorePage(ExplorePageAction::OpenTunnel)]
+    );
+    fixture.report(TunnelState::Open { url: LINK.into() });
+    fixture.end();
+    assert_eq!(fixture.click_actions("● On"), []);
+    assert_eq!(
+        fixture.click_actions("○ Off"),
+        [Action::ExplorePage(ExplorePageAction::CloseTunnel)]
+    );
+    assert!(fixture.end().contains("Share over a tunnel: ● Off ○ On"));
+}
+
+#[test]
+fn what_the_switch_did_shows_right_under_the_settings_before_the_tailscale_page() {
+    const PHONE: &str = "http://100.64.0.23:8790/?token=0123456789abcdef0123456789abcdef";
     let (mut fixture, _) = ExploreUi::new();
     fixture
         .app
@@ -61,7 +82,7 @@ fn what_the_switch_did_shows_right_under_the_settings_before_the_phones_page() {
     fixture.report(TunnelState::Open { url: LINK.into() });
 
     let text = fixture.end();
-    let switch = text.find("Share over a tunnel: on").unwrap();
+    let switch = text.find("Share over a tunnel: ○ Off ● On").unwrap();
     let link = text.find(LINK).unwrap();
     let phone = text.find(PHONE).unwrap();
     assert!(switch < link && link < phone, "{text}");
@@ -80,7 +101,7 @@ fn turning_the_tunnel_off_stops_it_and_takes_its_link_away() {
         [Action::ExplorePage(ExplorePageAction::CloseTunnel)]
     );
     let text = fixture.end();
-    assert!(text.contains("Share over a tunnel: off"), "{text}");
+    assert!(text.contains("Share over a tunnel: ● Off ○ On"), "{text}");
     assert!(!text.contains(LINK), "{text}");
 }
 
@@ -95,7 +116,7 @@ fn a_tunnel_that_did_not_open_says_why_and_can_be_tried_again() {
 
     let text = fixture.end();
     assert!(text.contains(REASON), "{text}");
-    assert!(text.contains("Share over a tunnel: off"), "{text}");
+    assert!(text.contains("Share over a tunnel: ● Off ○ On"), "{text}");
     assert_eq!(
         fixture.share_key(),
         [Action::ExplorePage(ExplorePageAction::OpenTunnel)]
@@ -113,7 +134,7 @@ fn the_link_goes_when_the_tunnel_ends_with_its_round() {
 
     let text = fixture.end();
     assert!(!text.contains(LINK), "{text}");
-    assert!(text.contains("Share over a tunnel: off"), "{text}");
+    assert!(text.contains("Share over a tunnel: ● Off ○ On"), "{text}");
 }
 
 #[test]

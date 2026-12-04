@@ -41,3 +41,21 @@ test("the reviewer starts a round on someone else's change, which ends in a revi
   const review = screen.getByRole('region', 'Review to post');
   await expect(review.getByRole('button', 'Post review')).toBeVisible();
 });
+
+test('the start screen follows the pane choice for whose change it is', async ({ explore, screen }) => {
+  await explore.reset();
+  await explore.setStartAuthor(true);
+  await explore.open();
+
+  await expect(screen.getByRole('radio', /^Someone else/)).toBeChecked();
+  await expect(screen.getByRole('textbox', /^Your name/)).toBeVisible();
+
+  await explore.setStartAuthor(false);
+  await expect(screen.getByRole('radio', 'Mine')).toBeChecked();
+
+  await explore.setStartAuthor(true);
+  await expect(screen.getByRole('radio', /^Someone else/)).toBeChecked();
+  await screen.getByRole('button', 'Start').tap();
+  await expect(screen.getByRole('status')).toContainText('Preparing the round');
+  expect(await explore.starts()).toEqual([{ others: true }]);
+});

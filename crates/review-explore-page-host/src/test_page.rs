@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
@@ -12,7 +12,7 @@ use review_explore_page::{
     RoundStage,
 };
 
-use crate::{NetworkAccess, NetworkListener, PageDirectory, PageHost, PanePlace};
+use crate::{NetworkListener, PageDirectory, PageHost, PanePlace};
 
 pub(crate) fn published(id: &str) -> PublishedRound<'_> {
     PublishedRound {
@@ -54,19 +54,6 @@ pub(crate) fn working() -> RoundStage {
         answer: None,
     }
 }
-
-pub(crate) fn loopback(first_port: u16) -> NetworkAccess {
-    NetworkAccess {
-        enabled: true,
-        interface: Some(LOOPBACK.into()),
-        first_port,
-    }
-}
-
-#[cfg(target_os = "linux")]
-pub(crate) const LOOPBACK: &str = "lo";
-#[cfg(not(target_os = "linux"))]
-pub(crate) const LOOPBACK: &str = "lo0";
 
 pub(crate) fn path(url: &str) -> &str {
     let rest = url.split_once("://").unwrap().1;
@@ -227,7 +214,7 @@ impl Shared {
 }
 
 pub(crate) fn share_on_loopback(host: &PageHost) -> (SocketAddr, mpsc::Receiver<String>) {
-    let listener = NetworkListener::bind(&loopback(0)).unwrap().unwrap();
+    let listener = NetworkListener::bind_at(Ipv4Addr::LOCALHOST, 0).unwrap();
     let address = listener.address();
     let (announce, announced) = mpsc::channel();
     host.network().share(listener, move |url| {

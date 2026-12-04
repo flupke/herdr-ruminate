@@ -4,96 +4,33 @@ use review_explore_page_opening::PageNotOpened;
 
 const PAGE: &str = "http://127.0.0.1:41234/?token=0123456789abcdef0123456789abcdef";
 
-#[derive(Clone, Copy, Debug)]
-enum Trigger {
-    Key(char),
-    Button(&'static str),
-}
-
-const STARTS: [(Trigger, bool); 4] = [
-    (Trigger::Key('s'), true),
-    (Trigger::Key('p'), false),
-    (Trigger::Button(" Start  "), true),
-    (Trigger::Button(" Start in the pane "), false),
-];
-
 fn opens_page(actions: &[Action]) -> bool {
     actions.contains(&Action::ExplorePage(ExplorePageAction::Open(
         review_explore_page_opening::PageScreen::Current,
     )))
 }
 
-impl ExploreUi {
-    fn start_with(&mut self, trigger: Trigger) -> (Vec<Action>, Vec<Action>) {
-        let started = match trigger {
-            Trigger::Key(key) => self.app.update(UserInput::Key(Key::Char(key))),
-            Trigger::Button(label) => self.click_actions(label),
-        };
-        let captured = self.app.publish(ExploreCaptured {
-            result: Ok(self.comparison.clone()),
-        });
-        (started, captured)
-    }
-}
-
 #[test]
-fn only_start_opens_the_page_once_the_change_is_captured() {
-    for (trigger, opens) in STARTS {
-        let mut fixture = ExploreUi::start_screen(BASE, POLICY);
-
-        let (started, captured) = fixture.start_with(trigger);
-
-        assert!(
-            started.contains(&Action::Explore(Command::Start)),
-            "{trigger:?} starts a round"
-        );
-        assert!(!opens_page(&started), "{trigger:?} waits for the capture");
-        assert_eq!(opens_page(&captured), opens, "{trigger:?}");
-        ExploreUi::request(captured);
-    }
-}
-
-#[test]
-fn retry_after_a_failed_capture_opens_nothing() {
+fn opening_the_explore_page_works_by_key_and_button_on_the_start_screen() {
     let mut fixture = ExploreUi::start_screen(BASE, POLICY);
-    fixture.app.update(UserInput::Key(Key::Char('s')));
-    fixture.app.publish(ExploreCaptured {
-        result: Err("Repository comparison is not ready; retry Start".into()),
-    });
-
-    let retried = fixture.app.update(UserInput::Key(Key::Char('r')));
-    let captured = fixture.app.publish(ExploreCaptured {
-        result: Ok(fixture.comparison.clone()),
-    });
-
-    assert!(retried.contains(&Action::Explore(Command::Start)));
-    assert!(!opens_page(&retried) && !opens_page(&captured));
-    ExploreUi::request(captured);
-    assert!(
-        fixture.text().contains("runs on the Explore page"),
-        "the round Start began stays on the page"
-    );
+    assert!(opens_page(
+        &fixture.app.update(UserInput::Key(Key::Char('o')))
+    ));
+    assert!(opens_page(
+        &fixture.click_actions(" Open the Explore page ")
+    ));
 }
 
 #[test]
-fn a_reset_and_a_new_round_in_the_pane_open_nothing() {
-    let (mut fixture, request) = ExploreUi::started(BASE, POLICY, 's');
-    fixture.respond(&request, 1);
-
-    let reset = fixture.reset();
-    let (started, captured) = fixture.start_with(Trigger::Key('p'));
-
-    assert!(!opens_page(&reset) && !opens_page(&started) && !opens_page(&captured));
-}
-
-#[test]
-fn the_footer_of_the_start_screen_shows_the_keys_of_the_starts() {
+fn the_footer_of_the_start_screen_shows_whose_change_open_page_and_past_rounds() {
     let mut fixture = ExploreUi::start_screen(BASE, POLICY);
 
     let footer = fixture.footer();
-    for key in ["s start", "p in the pane"] {
+    for key in ["a whose change", "o open the page", "H past rounds"] {
         assert!(footer.contains(key), "{key:?} missing from {footer:?}");
     }
+    assert!(!footer.contains("s start"), "{footer:?}");
+    assert!(!footer.contains("p in the pane"), "{footer:?}");
     assert!(footer.contains("? help"));
 
     fixture
@@ -102,13 +39,14 @@ fn the_footer_of_the_start_screen_shows_the_keys_of_the_starts() {
     assert_eq!(
         fixture.footer().trim_end(),
         "? help",
-        "Files has no start keys"
+        "Files has no Explore keys"
     );
 
     fixture
         .app
         .publish(ReviewNavigationChanged(ReviewNavigation::Explore));
-    fixture.start_with(Trigger::Key('p'));
+    fixture.start_round_on_page();
+    fixture.app.update(UserInput::Key(Key::Char('i')));
     assert_eq!(
         fixture.footer().trim_end(),
         "? help",
@@ -117,9 +55,9 @@ fn the_footer_of_the_start_screen_shows_the_keys_of_the_starts() {
 }
 
 #[test]
-fn a_page_the_browser_could_not_open_shows_why_and_its_address_until_the_next_start() {
+fn a_page_the_browser_could_not_open_shows_why_and_its_address_until_opened_again() {
     const REASON: &str = "xdg-open failed (exit status: 3)";
-    let (mut fixture, request) = ExploreUi::started(BASE, POLICY, 's');
+    let (mut fixture, request) = ExploreUi::started_on_page(BASE, POLICY);
 
     fixture
         .app
@@ -139,14 +77,13 @@ fn a_page_the_browser_could_not_open_shows_why_and_its_address_until_the_next_st
     assert!(fixture.text().contains(REASON), "the round still shows it");
     assert!(fixture.text().contains(PAGE));
 
-    fixture.reset();
-    fixture.start_with(Trigger::Key('p'));
-    assert!(!fixture.text().contains(REASON), "a new start forgets it");
+    fixture.app.update(UserInput::Key(Key::Char('o')));
+    assert!(!fixture.text().contains(REASON), "opening again forgets it");
 }
 
 #[test]
 fn a_click_on_the_address_of_a_page_the_browser_could_not_open_copies_it() {
-    let (mut fixture, _) = ExploreUi::started(BASE, POLICY, 's');
+    let (mut fixture, _) = ExploreUi::started_on_page(BASE, POLICY);
     fixture
         .app
         .publish(ui_events::ExplorePageNotOpened(PageNotOpened {

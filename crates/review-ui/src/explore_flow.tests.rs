@@ -941,36 +941,6 @@ fn delayed_search_results_stay_with_their_evidence_window() {
 }
 
 #[test]
-fn cancelling_the_first_capture_rejects_its_late_completion() {
-    let (mut fixture, _) = ExploreUi::new();
-    fixture.app = ReviewApplication::new(Theme::default(), None, fixture.files.root().into());
-    fixture
-        .app
-        .publish(ReviewNavigationChanged(ReviewNavigation::Explore));
-    fixture.app.update(UserInput::Key(Key::Char('p')));
-    fixture.app.update(UserInput::Key(Key::Char('c')));
-    let retry = fixture.app.update(UserInput::Key(Key::Char('r')));
-    assert!(
-        !retry
-            .iter()
-            .any(|action| matches!(action, Action::Explore(Command::Start))),
-        "a retry must wait until the cancelled capture drains"
-    );
-    let actions = fixture.app.publish(ExploreCaptured {
-        result: Ok(fixture.comparison.clone()),
-    });
-    assert!(
-        !actions
-            .iter()
-            .any(|action| matches!(action, Action::Explore(Command::Turn(_))))
-    );
-    fixture.app.update(UserInput::Key(Key::Char('r')));
-    ExploreUi::request(fixture.app.publish(ExploreCaptured {
-        result: Ok(fixture.comparison.clone()),
-    }));
-}
-
-#[test]
 fn editing_always_reveals_the_composer_turn() {
     let (mut fixture, request) = ExploreUi::new();
     fixture.respond(&request, 1);

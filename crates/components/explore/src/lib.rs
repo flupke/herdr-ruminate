@@ -1,18 +1,14 @@
 use comment_editor::{CommentEditor, KeymapSetting};
 use component_core::{Component, ComponentSubscriptions, EventPublisher};
-use review_explore::{
-    AnswerInput, ChangeAuthor, Command, Exploration, Question, RoundChoices, RoundFront,
-};
-use review_explore_page_opening::PageScreen;
-use review_explore_page_settings::PaneStarts;
+use review_explore::{AnswerInput, ChangeAuthor, Command, Exploration, Question, RoundFront};
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet},
 };
-use ui_actions::{Action, ExplorePageAction};
+use ui_actions::Action;
 use ui_events::{
-    EvidenceView, ExploreCaptured, ExploreComparisonAccepted, ExploreEvidence, ExploreFinished,
-    ExploreStartBlock, ExploreStartStep, ReviewNavigation, ReviewNavigationChanged,
+    EvidenceView, ExploreComparisonAccepted, ExploreEvidence, ExploreFinished, ExploreStartBlock,
+    ExploreStartStep, ReviewNavigation, ReviewNavigationChanged,
 };
 use ui_shortcuts::{MovementShortcut, ShortcutMatcher};
 
@@ -42,11 +38,18 @@ mod unopened_page;
 use flow::ConversationLayout;
 
 #[derive(Clone, Copy, Debug)]
+enum SettingControl {
+    Shortcut(ui_shortcuts::ExploreSettingShortcut),
+    Author(ChangeAuthor),
+    Tunnel(bool),
+}
+
+#[derive(Clone, Copy, Debug)]
 enum Control {
     Front(start::FrontControl),
     Reset,
     ConfirmReset,
-    Setting(ui_shortcuts::ExploreSettingShortcut),
+    Setting(SettingControl),
     PastRounds,
     NewImplementation,
     Send,
@@ -65,7 +68,7 @@ enum Control {
     EditImplementation,
     Implement,
     CancelImplementation,
-    CopyLink(network_page::SharedLink),
+    Network(network_page::NetworkControl),
 }
 
 use review_explore::{ExplorePage as DraftKey, QuestionReading as TurnView};
@@ -73,17 +76,11 @@ use review_explore::{ExplorePage as DraftKey, QuestionReading as TurnView};
 #[derive(Clone, Copy, PartialEq)]
 enum Progress {
     Ready,
-    Capturing,
-    DiscardingCapture,
     Waiting,
     Retryable,
 }
 
 impl Progress {
-    fn awaiting_capture(self) -> bool {
-        matches!(self, Self::Capturing | Self::DiscardingCapture)
-    }
-
     fn can_submit(self) -> bool {
         matches!(self, Self::Ready | Self::Retryable)
     }
@@ -138,7 +135,6 @@ pub struct ExploreComponent {
     progress: Progress,
     reset: reset::ResetConfirmation,
     author: ChangeAuthor,
-    open_page: bool,
     page_settings: page_settings::PageSettings,
     round_settings: round_settings::RoundSettings,
     front: RoundFront,
@@ -181,12 +177,11 @@ impl ExploreComponent {
             conclusions: BTreeMap::new(),
             compose_scope: ComposeScope::Question,
             general_context: None,
-            status: "Start a question-first review of the working copy.".into(),
+            status: "Start a question-first review on the Explore page.".into(),
             status_turn: None,
             progress: Progress::Ready,
             reset: reset::ResetConfirmation::default(),
             author: ChangeAuthor::Reviewer,
-            open_page: false,
             page_settings: page_settings::PageSettings::default(),
             round_settings: round_settings::RoundSettings::default(),
             front: RoundFront::Pane,
@@ -263,42 +258,6 @@ impl ExploreComponent {
         }
     }
 
-    fn captured(&mut self, event: &ExploreCaptured) -> Vec<Action> {
-        let open_page = std::mem::take(&mut self.open_page);
-        if self.progress == Progress::DiscardingCapture {
-            self.progress = Progress::Retryable;
-            self.status = "Cancelled. Your previous questions and text remain available.".into();
-            return Vec::new();
-        }
-        if self.progress != Progress::Capturing {
-            return Vec::new();
-        }
-        self.progress = Progress::Ready;
-        match &event.result {
-            Ok(comparison) => {
-                let mut exploration = Exploration::new(comparison.clone());
-                exploration.choose(RoundChoices::new(self.author, ""));
-                self.open_round(exploration);
-                let mut actions = self.request(None);
-                if open_page {
-                    actions.push(Action::ExplorePage(ExplorePageAction::Open(
-                        PageScreen::Current,
-                    )));
-                }
-                actions
-            }
-            Err(error) => {
-                self.status = if self.start_block.is_some() {
-                    self.failed_start("The round could not start", error)
-                } else {
-                    error.clone()
-                };
-                self.progress = Progress::Retryable;
-                Vec::new()
-            }
-        }
-    }
-
     fn open_round(&mut self, exploration: Exploration) {
         self.durable.begin_round();
         self.implementation_requested = false;
@@ -320,9 +279,6 @@ impl ExploreComponent {
     }
 
     fn finished(&mut self, event: &ExploreFinished) {
-        if self.progress.awaiting_capture() {
-            return;
-        }
         let anchor = self
             .editing
             .then(|| self.layout.borrow().answer_anchor())
@@ -404,9 +360,6 @@ impl ExploreComponent {
             .as_mut()
             .ok_or_else(|| "Start Explore first".to_owned())
             .and_then(|exploration| {
-                if self.progress.awaiting_capture() {
-                    return Err("This Explore round is being replaced".into());
-                }
                 let count = exploration.questions.len();
                 exploration
                     .submit(event.update.clone())
@@ -483,32 +436,6 @@ impl ExploreComponent {
         }
     }
 
-    fn start(&mut self, front: RoundFront) -> Vec<Action> {
-        let front = match self.page_settings.pane_starts() {
-            PaneStarts::OnPage => front,
-            PaneStarts::InPane => RoundFront::Pane,
-        };
-        self.capture(front, front == RoundFront::Page)
-    }
-
-    fn capture(&mut self, front: RoundFront, open_page: bool) -> Vec<Action> {
-        if self.exploration.is_some()
-            || self.progress.awaiting_capture()
-            || self.awaiting_page_start()
-            || self.durable.error.is_some()
-            || self.start_block.is_some()
-        {
-            return Vec::new();
-        }
-        self.front = front;
-        self.open_page = open_page;
-        self.unopened_page = None;
-        self.progress = Progress::Capturing;
-        self.status = "Starting the round…".into();
-        self.reveal.set(Some(Reveal::Start));
-        vec![Action::Explore(Command::Start)]
-    }
-
     fn answer(&mut self, control: Control) -> Vec<Action> {
         if self.cancelling.is_some() {
             return Vec::new();
@@ -536,14 +463,11 @@ impl ExploreComponent {
     }
 
     fn retry(&mut self) -> Vec<Action> {
-        if self.progress.awaiting_capture()
-            || self.durable.blocked()
-            || self.durable.posting.is_some()
-        {
+        if self.durable.blocked() || self.durable.posting.is_some() {
             return Vec::new();
         }
         let Some(exploration) = &mut self.exploration else {
-            return self.capture(self.front, false);
+            return Vec::new();
         };
         match exploration.retry() {
             Ok(request) => {
@@ -562,7 +486,7 @@ impl ExploreComponent {
     }
 
     fn start_step(&mut self, event: &ExploreStartStep) {
-        if self.progress == Progress::Capturing || self.awaiting_page_start() {
+        if self.awaiting_page_start() {
             self.status.clone_from(&event.0);
         }
     }
@@ -609,7 +533,6 @@ impl Component<Action> for ExploreComponent {
         subscriptions.subscribe(Self::answer_cancelled);
         subscriptions.subscribe(Self::storage_failed);
         subscriptions.subscribe(Self::implementation_saved);
-        subscriptions.subscribe(Self::captured);
         subscriptions.subscribe(Self::finished);
         subscriptions.subscribe(Self::submitted);
         subscriptions.subscribe(Self::navigation);
@@ -621,7 +544,6 @@ impl Component<Action> for ExploreComponent {
         subscriptions.subscribe(Self::page_not_opened);
         subscriptions.subscribe(Self::page_settings_loaded);
         subscriptions.subscribe(Self::run_ahead_unavailable);
-        subscriptions.subscribe(Self::page_off_network);
         subscriptions.subscribe(Self::tunnel_reported);
         subscriptions.subscribe(Self::start_block_set);
         subscriptions.subscribe(Self::start_step);

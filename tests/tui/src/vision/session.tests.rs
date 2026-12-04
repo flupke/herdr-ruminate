@@ -65,7 +65,7 @@ impl Fixture {
         assert_eq!(kickoff["kind"], "kickoff", "{kickoff}");
         let question: Value =
             serde_json::from_str(include_str!("../../examples/question.json")).unwrap();
-        let (reply, screen) = self
+        let (reply, _) = self
             .session
             .reply(
                 &mut self.vision,
@@ -75,8 +75,137 @@ impl Fixture {
             )
             .unwrap();
         assert_eq!(reply["isError"], false, "{reply}");
+        self.keys(&["i"]);
+        let screen = self.wait_for("Question 1");
         assert!(screen.text.contains("Question 1"), "{}", screen.text);
     }
+
+    fn start_from_page(&mut self) -> Value {
+        let page = self.session.explore_page(&self.vision).unwrap();
+        start_explore_via_ws(&page)
+    }
+}
+
+fn connect_explore_ws(page_url: &str) -> std::net::TcpStream {
+    use std::io::{Read, Write};
+    let port = loopback_port(page_url).unwrap();
+    let token = page_url.rsplit('=').next().unwrap();
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream.set_read_timeout(Some(GUARD)).unwrap();
+    write!(
+        stream,
+        "GET /ws HTTP/1.1\r\n\
+         Host: 127.0.0.1:{port}\r\n\
+         Origin: http://127.0.0.1:{port}\r\n\
+         Cookie: explore_token_{port}={token}\r\n\
+         Upgrade: websocket\r\n\
+         Connection: Upgrade\r\n\
+         Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
+         Sec-WebSocket-Version: 13\r\n\r\n"
+    )
+    .unwrap();
+    let mut header = Vec::new();
+    let mut byte = [0u8; 1];
+    while !header.ends_with(b"\r\n\r\n") {
+        stream.read_exact(&mut byte).unwrap();
+        header.push(byte[0]);
+    }
+    let header_str = String::from_utf8_lossy(&header);
+    assert!(
+        header_str.starts_with("HTTP/1.1 101"),
+        "ws upgrade failed: {header_str}"
+    );
+    stream
+}
+
+fn read_ws_state(stream: &mut std::net::TcpStream) -> Value {
+    loop {
+        let frame = read_ws_text(stream);
+        let message: Value = serde_json::from_str(&frame).unwrap();
+        if message["method"] == "state" {
+            return message["params"]["view"].clone();
+        }
+    }
+}
+
+fn wait_for_others(stream: &mut std::net::TcpStream, expected: bool) {
+    loop {
+        let state = read_ws_state(stream);
+        if state["start"]["others"] == expected {
+            return;
+        }
+    }
+}
+
+fn start_explore_via_ws(page_url: &str) -> Value {
+    let mut stream = connect_explore_ws(page_url);
+    let state = read_ws_state(&mut stream);
+    let start_token = state["start"]["start"].as_str().unwrap().to_owned();
+    let others = state["start"]["others"].as_bool().unwrap();
+    let rpc = serde_json::json!({
+        "id": 1,
+        "method": "start",
+        "params": {
+            "others": others,
+            "reviewer": "",
+            "start": start_token,
+        }
+    });
+    write_ws_text(&mut stream, &rpc.to_string());
+    loop {
+        let frame = read_ws_text(&mut stream);
+        let message: Value = serde_json::from_str(&frame).unwrap();
+        if message["id"] == 1 {
+            assert_eq!(message["result"]["applied"], true, "{message}");
+            break;
+        }
+    }
+    state
+}
+
+fn read_ws_text(stream: &mut std::net::TcpStream) -> String {
+    use std::io::Read;
+    let mut head = [0u8; 2];
+    stream.read_exact(&mut head).unwrap();
+    let len_code = head[1] & 0x7f;
+    let len = match len_code {
+        126 => {
+            let mut ext = [0u8; 2];
+            stream.read_exact(&mut ext).unwrap();
+            usize::from(u16::from_be_bytes(ext))
+        }
+        127 => {
+            let mut ext = [0u8; 8];
+            stream.read_exact(&mut ext).unwrap();
+            usize::try_from(u64::from_be_bytes(ext)).unwrap()
+        }
+        n => usize::from(n),
+    };
+    let mut payload = vec![0u8; len];
+    stream.read_exact(&mut payload).unwrap();
+    String::from_utf8(payload).unwrap()
+}
+
+fn write_ws_text(stream: &mut std::net::TcpStream, text: &str) {
+    use std::io::Write;
+    let bytes = text.as_bytes();
+    let mask = [0x12u8, 0x34, 0x56, 0x78];
+    let mut frame = Vec::with_capacity(bytes.len() + 14);
+    frame.push(0x81);
+    if bytes.len() < 126 {
+        frame.push(0x80 | u8::try_from(bytes.len()).unwrap());
+    } else if let Ok(len) = u16::try_from(bytes.len()) {
+        frame.push(0x80 | 126);
+        frame.extend_from_slice(&len.to_be_bytes());
+    } else {
+        frame.push(0x80 | 127);
+        frame.extend_from_slice(&(bytes.len() as u64).to_be_bytes());
+    }
+    frame.extend_from_slice(&mask);
+    for (index, byte) in bytes.iter().enumerate() {
+        frame.push(byte ^ mask[index % 4]);
+    }
+    stream.write_all(&frame).unwrap();
 }
 
 #[test]
@@ -99,7 +228,25 @@ fn each_action_returns_the_screen_of_the_reviewers_reaction() {
 fn the_fake_agent_answers_an_explore_round_in_the_pane() {
     let (mut fixture, _) = Fixture::start();
     fixture.wait_for("math.rs");
-    fixture.keys(&["e", "p"]);
+    let explore = fixture.keys(&["e"]);
+    assert!(explore.text.contains("Whose change:"), "{}", explore.text);
+    assert!(explore.text.contains("● Mine"), "{}", explore.text);
+    assert!(explore.text.contains("○ Others"), "{}", explore.text);
+    assert!(
+        !explore.text.contains(" Start in the pane "),
+        "{}",
+        explore.text
+    );
+    let page = fixture.session.explore_page(&fixture.vision).unwrap();
+    let mut stream = connect_explore_ws(&page);
+    wait_for_others(&mut stream, false);
+    let toggled = fixture.keys(&["a"]);
+    assert!(toggled.text.contains("● Others"), "{}", toggled.text);
+    wait_for_others(&mut stream, true);
+    fixture.keys(&["a"]);
+    wait_for_others(&mut stream, false);
+    drop(stream);
+    fixture.start_from_page();
     fixture.ask();
 }
 
@@ -107,7 +254,8 @@ fn the_fake_agent_answers_an_explore_round_in_the_pane() {
 fn the_host_reaches_the_explore_page_the_action_opened_in_the_sandbox() {
     let (mut fixture, _) = Fixture::start();
     fixture.wait_for("math.rs");
-    fixture.keys(&["e", "p"]);
+    fixture.keys(&["e"]);
+    fixture.start_from_page();
     fixture.ask();
     let page = fixture.session.explore_page(&fixture.vision).unwrap();
     let port = loopback_port(&page).unwrap();
@@ -160,7 +308,8 @@ fn a_reopened_reviewer_starts_once_the_old_one_has_stopped() {
         .unwrap();
     assert_ne!(fixture.session.terminals.reviewer, before);
     fixture.wait_for("math.rs");
-    fixture.keys(&["e", "p"]);
+    fixture.keys(&["e"]);
+    fixture.start_from_page();
     fixture.ask();
 }
 
@@ -305,7 +454,8 @@ fn the_fake_agent_answers_a_review_comment_in_the_threads_tab() {
 fn the_fake_agent_revises_the_open_question_in_the_pane() {
     let (mut fixture, _) = Fixture::start();
     fixture.wait_for("math.rs");
-    fixture.keys(&["e", "p"]);
+    fixture.keys(&["e"]);
+    fixture.start_from_page();
     fixture.ask();
     let question: Value =
         serde_json::from_str(include_str!("../../examples/question.json")).unwrap();
@@ -339,7 +489,8 @@ fn the_fake_agent_revises_the_open_question_in_the_pane() {
 fn fork_submit_plays_a_fork_and_a_bare_answer_continues_as_it() {
     let (mut fixture, _) = Fixture::start();
     fixture.wait_for("math.rs");
-    fixture.keys(&["e", "p"]);
+    fixture.keys(&["e"]);
+    fixture.start_from_page();
     fixture.ask();
 
     let forks = fixture.session.forks(Some(2), GUARD).unwrap();
@@ -398,7 +549,8 @@ fn fork_submit_plays_a_fork_and_a_bare_answer_continues_as_it() {
 
 fn ask_with_run_ahead(fixture: &mut Fixture) {
     fixture.wait_for("math.rs");
-    fixture.keys(&["e", "p"]);
+    fixture.keys(&["e"]);
+    fixture.start_from_page();
     fixture.ask();
 }
 

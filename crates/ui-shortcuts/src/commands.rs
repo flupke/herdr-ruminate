@@ -131,7 +131,6 @@ pub enum ExploreShortcut {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ExploreTurnShortcut {
-    Start(ExploreStartShortcut),
     OpenPage,
     ContinueInPane,
     PastRounds,
@@ -144,12 +143,6 @@ pub enum ExploreTurnShortcut {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ExploreStartShortcut {
-    Start,
-    StartInPane,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ExploreSettingShortcut {
     Whose,
     Page(ExplorePageSettingShortcut),
@@ -157,9 +150,6 @@ pub enum ExploreSettingShortcut {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ExplorePageSettingShortcut {
-    PaneStarts,
-    Network,
-    Interface,
     FirstPort,
     Tunnel,
 }

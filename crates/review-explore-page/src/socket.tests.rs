@@ -1839,5 +1839,29 @@ async fn a_request_the_agent_may_have_received_is_sent_again_only_in_place_of_it
     assert_eq!(owner.commands(), ["implement"]);
 }
 
+#[tokio::test]
+async fn changing_the_panes_author_updates_the_start_screens_selection_over_the_socket() {
+    let owner = Owner::new(RoundStage::NoRound {
+        start: "start-1".into(),
+    });
+    let address = serve(owner.clone()).await;
+    let mut socket = Upgrade::of(address).connect(address).await.unwrap();
+
+    let first = next(&mut socket).await;
+    assert_eq!(first["params"]["view"]["start"]["others"], false);
+
+    owner
+        .publisher
+        .set_start_author(review_explore::ChangeAuthor::Other);
+    let updated = next(&mut socket).await;
+    assert_eq!(updated["params"]["view"]["start"]["others"], true);
+
+    owner
+        .publisher
+        .set_start_author(review_explore::ChangeAuthor::Reviewer);
+    let reverted = next(&mut socket).await;
+    assert_eq!(reverted["params"]["view"]["start"]["others"], false);
+}
+
 #[path = "socket.past.tests.rs"]
 mod past;

@@ -12,7 +12,12 @@ import { revisionCode, revisionText } from './revision.js';
  */
 export function startCover(start, review, tally) {
   const whose = () => {
-    const others = kept('start:whose') === 'others';
+    const paneValue = start.others ? 'others' : 'mine';
+    if (kept('start:whose-pane') !== paneValue) {
+      keep('start:whose-pane', paneValue);
+      keep('start:whose', null);
+    }
+    const others = (kept('start:whose') ?? paneValue) === 'others';
     const name = keepDraft(
       h('input', { type: 'text', name: 'reviewer', autocomplete: 'name', maxlength: 80 }),
       'start:reviewer',

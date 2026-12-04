@@ -1,7 +1,8 @@
 use std::future::Future;
 use std::io;
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::pin::Pin;
+use std::process::Command;
 use std::sync::{Arc, Mutex, PoisonError, Weak, mpsc};
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -15,8 +16,6 @@ mod tunnel;
 
 use tunnel::Tunnels;
 pub use tunnel::{TunnelReport, TunnelState};
-
-const PORTS_TRIED: u16 = 10;
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -69,7 +68,7 @@ impl Shares {
 impl PageNetwork {
     pub(crate) fn new(round: PageRound, runtime: Handle) -> Self {
         Self {
-            round: round.without_past_rounds(),
+            round,
             runtime,
             shares: Arc::default(),
         }
@@ -209,19 +208,18 @@ pub struct NetworkListener {
 }
 
 impl NetworkListener {
-    pub fn bind(access: &NetworkAccess) -> io::Result<Option<Self>> {
-        if !access.enabled {
-            return Ok(None);
-        }
-        let ip = match &access.interface {
-            Some(name) => interface_address(name)?,
-            None => default_address()?,
-        };
-        let first = access.first_port;
-        let ports = if first == 0 {
+    pub const PORTS_TRIED: u16 = 10;
+
+    pub fn bind(access: &NetworkAccess) -> io::Result<Self> {
+        let ip = tailscale_address()?;
+        Self::bind_at(ip, access.first_port)
+    }
+
+    pub fn bind_at(ip: Ipv4Addr, first_port: u16) -> io::Result<Self> {
+        let ports = if first_port == 0 {
             0..=0
         } else {
-            first..=first.saturating_add(PORTS_TRIED - 1)
+            first_port..=first_port.saturating_add(Self::PORTS_TRIED - 1)
         };
         let mut last = None;
         for port in ports {
@@ -229,7 +227,7 @@ impl NetworkListener {
                 Ok(listener) => {
                     listener.set_nonblocking(true)?;
                     let address = listener.local_addr()?;
-                    return Ok(Some(Self { listener, address }));
+                    return Ok(Self { listener, address });
                 }
                 Err(error) if error.kind() == io::ErrorKind::AddrInUse => last = Some(error),
                 Err(error) => return Err(error),
@@ -247,60 +245,101 @@ impl NetworkListener {
     }
 }
 
-fn interface_address(name: &str) -> io::Result<Ipv4Addr> {
-    nix::ifaddrs::getifaddrs()?
-        .filter(|interface| interface.interface_name == name)
-        .find_map(|interface| Some(interface.address?.as_sockaddr_in()?.ip()))
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("the interface {name} has no IPv4 address"),
-            )
-        })
+fn tailscale_address() -> io::Result<Ipv4Addr> {
+    resolve_tailscale_ip(tailscale_cli_ip(), || {
+        Ok(nix::ifaddrs::getifaddrs()?
+            .filter_map(|interface| {
+                let ip = interface.address?.as_sockaddr_in()?.ip();
+                Some((interface.interface_name, ip))
+            })
+            .collect())
+    })
 }
 
-// Connecting a UDP socket sends nothing: it only picks the interface.
-fn default_address() -> io::Result<Ipv4Addr> {
-    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
-    socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9))?;
-    match socket.local_addr()?.ip() {
-        std::net::IpAddr::V4(ip) if !ip.is_loopback() && !ip.is_unspecified() => {
-            on_local_network(ip, interface_of(ip).as_deref())
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum TailscaleCli {
+    Connected(Ipv4Addr),
+    Disconnected,
+    Unavailable,
+}
+
+fn tailscale_cli_ip() -> TailscaleCli {
+    let programs: &[&str] = if cfg!(target_os = "macos") {
+        &[
+            "tailscale",
+            "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+        ]
+    } else {
+        &["tailscale"]
+    };
+    let mut saw_cli = false;
+    for program in programs {
+        let Ok(output) = Command::new(program).args(["ip", "-4"]).output() else {
+            continue;
+        };
+        saw_cli = true;
+        if !output.status.success() {
+            continue;
         }
-        _ => Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            "this machine has no network address",
-        )),
+        if let Some(ip) = parse_tailscale_ip(&output.stdout) {
+            return TailscaleCli::Connected(ip);
+        }
+    }
+    if saw_cli {
+        TailscaleCli::Disconnected
+    } else {
+        TailscaleCli::Unavailable
     }
 }
 
-fn interface_of(ip: Ipv4Addr) -> Option<String> {
-    nix::ifaddrs::getifaddrs()
+fn parse_tailscale_ip(stdout: &[u8]) -> Option<Ipv4Addr> {
+    String::from_utf8(stdout.to_vec())
         .ok()?
-        .find(|interface| {
-            interface.address.and_then(|address| {
-                address
-                    .as_sockaddr_in()
-                    .map(nix::sys::socket::SockaddrIn::ip)
-            }) == Some(ip)
-        })
-        .map(|interface| interface.interface_name)
+        .lines()
+        .find_map(|line| line.trim().parse::<Ipv4Addr>().ok())
 }
 
-fn on_local_network(ip: Ipv4Addr, interface: Option<&str>) -> io::Result<Ipv4Addr> {
-    let [first, second, ..] = ip.octets();
-    let shared = first == 100 && second & 0b1100_0000 == 64;
-    if ip.is_private() || ip.is_link_local() || shared {
-        return Ok(ip);
+fn resolve_tailscale_ip(
+    cli: TailscaleCli,
+    interfaces: impl FnOnce() -> io::Result<Vec<(String, Ipv4Addr)>>,
+) -> io::Result<Ipv4Addr> {
+    match cli {
+        TailscaleCli::Connected(ip) => Ok(ip),
+        TailscaleCli::Disconnected => Err(tailscale_not_connected()),
+        TailscaleCli::Unavailable => pick_tailscale_interface(&interfaces()?),
     }
-    let name = interface.unwrap_or("its interface");
-    Err(io::Error::new(
-        io::ErrorKind::PermissionDenied,
-        format!(
-            "{ip} is a public address; name {name} in the Interface setting to serve the page to \
-             the internet"
-        ),
-    ))
+}
+
+fn pick_tailscale_interface(interfaces: &[(String, Ipv4Addr)]) -> io::Result<Ipv4Addr> {
+    let named = interfaces
+        .iter()
+        .filter(|(name, _)| name.starts_with("tailscale"));
+    if let Some((_, ip)) = named
+        .clone()
+        .find(|(_, ip)| is_tailscale_ipv4(*ip))
+        .or_else(|| named.into_iter().next())
+    {
+        return Ok(*ip);
+    }
+    if let Some((_, ip)) = interfaces
+        .iter()
+        .find(|(name, ip)| name.starts_with("utun") && is_tailscale_ipv4(*ip))
+    {
+        return Ok(*ip);
+    }
+    Err(tailscale_not_connected())
+}
+
+fn tailscale_not_connected() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::NotFound,
+        "Tailscale is not connected on this machine",
+    )
+}
+
+fn is_tailscale_ipv4(ip: Ipv4Addr) -> bool {
+    let [first, second, ..] = ip.octets();
+    first == 100 && second & 0b1100_0000 == 64
 }
 
 #[derive(Clone)]

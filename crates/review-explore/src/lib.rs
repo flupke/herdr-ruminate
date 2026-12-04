@@ -69,7 +69,7 @@ pub use start::{RoundChoices, StartBlock};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Command {
-    Start,
+    SetAuthor(ChangeAuthor),
     Reset,
     Retry(Box<TurnRequest>),
     SaveView(Box<ViewSave>),

@@ -29,14 +29,16 @@ impl ExploreFlow {
         Self::start_on(ReviewFlowFixture::start(kind, |_, _| {}))
     }
 
-    pub(super) fn start_on(mut fixture: ReviewFlowFixture) -> Self {
+    pub(super) fn start_on(fixture: ReviewFlowFixture) -> Self {
         let state = SavedState::watch(fixture.runtime.state.path());
-        fixture.explore(ExploreCommand::Start);
-        let comparison = fixture
-            .runtime
-            .wait_for::<ui_events::ExploreCaptured>()
-            .result
-            .unwrap();
+        let repository =
+            review_repository::repository::Repository::discover(fixture.runtime.files.root())
+                .unwrap()
+                .with_state_root(fixture.runtime.state.path());
+        let snapshot = review_test_support::complete_repository_snapshot(&repository);
+        let comparison = std::sync::Arc::new(
+            review_explore::Comparison::prepare(&repository, &snapshot).unwrap(),
+        );
         let endpoint = fixture.endpoint;
         Self {
             endpoint,
@@ -49,10 +51,42 @@ impl ExploreFlow {
         }
     }
 
+    pub(super) fn start_from_page(&mut self) -> review_explore::TurnRequest {
+        let (reply, replied) = review_explore_page::CommandReply::channel();
+        let review_explore_page::RoundStage::NoRound { start } = self.fixture.page.stage() else {
+            panic!("the page offers no start: {:?}", self.fixture.page.stage());
+        };
+        self.fixture
+            .runtime
+            .effects
+            .explore_inbox()
+            .deliver(review_explore_session::Input::Page {
+                command: review_explore_page::PageCommand::Start {
+                    choices: review_explore::RoundChoices::default(),
+                    start,
+                },
+                reply,
+            });
+        assert_eq!(replied.blocking_recv(), Ok(Ok(())));
+        loop {
+            let event = self.fixture.runtime.next_event();
+            if let Some(posted) = event.downcast_ref::<ui_events::ExplorePosted>()
+                && posted.request.is_kickoff()
+            {
+                let round = posted.result.as_ref().expect("the kickoff is saved");
+                self.exploration = round.exploration.clone();
+                return round.exploration.retry_request().unwrap().clone();
+            }
+        }
+    }
+
     pub(super) fn post_turn(
         &mut self,
         request: &review_explore::TurnRequest,
     ) -> review_explore::TurnRequest {
+        if request.is_kickoff() {
+            return self.start_from_page();
+        }
         self.fixture
             .explore(ExploreCommand::Turn(Box::new(request.clone())));
         loop {
@@ -264,23 +298,6 @@ impl ExploreFlow {
         self.fixture.settle();
         self.fixture.herdr.prompts()
     }
-
-    fn enqueue(&mut self) -> review_explore::TurnRequest {
-        let request = self.exploration.request(None, None).unwrap();
-        self.fixture
-            .explore(ExploreCommand::Turn(Box::new(request.clone())));
-        let result = self.submit(&Self::empty_update(&request)).unwrap_err();
-        assert!(result.contains("Obsolete Explore access"), "{result}");
-        request
-    }
-
-    fn empty_update(request: &review_explore::TurnRequest) -> serde_json::Value {
-        serde_json::json!({
-            "instance":request.instance,"request":request.request,"checkpoint":request.checkpoint,
-            "interpretation":null,"reply":null,"topics":[],"next":null,"conclusion":null,
-            "limitations":[],"findings":[]
-        })
-    }
 }
 
 pub(super) fn agent_update(
@@ -313,15 +330,28 @@ pub(super) fn agent_update(
 #[test]
 fn explore_turn_prompts_a_working_agent_once() {
     let mut flow = ExploreFlow::start(RepoType::Git);
+    flow.turn(None, 1);
+    flow.skip_prompts();
     flow.fixture.herdr.swallow_prompts(true);
     flow.native_status(herdr_client::protocol::AgentStatus::Working);
-    let request = flow.enqueue();
+    let question = flow.exploration.questions.last().cloned();
+    let request = flow
+        .exploration
+        .request(
+            Some(AnswerInput {
+                option: Some("keep".into()),
+                ..Default::default()
+            }),
+            question.as_ref(),
+        )
+        .unwrap();
+    let request = flow.post_turn(&request);
     flow.wait_for_prompt(&request);
     flow.wait_for_dispatch(&request, &review_explore::DispatchState::Delivered);
     let explore_prompts = flow
         .settled_prompts()
         .iter()
-        .filter(|prompt| prompt.contains("Explore request: "))
+        .filter(|prompt| prompt.contains(&format!("Explore request: {}\n", request.request)))
         .count();
     assert_eq!(explore_prompts, 1);
     flow.finish();
@@ -338,9 +368,7 @@ fn a_kickoff_the_agent_does_not_start_on_waits_for_a_retry_of_the_same_request()
             );
         }));
     flow.fixture.herdr.swallow_prompts(true);
-    let request = flow.exploration.request(None, None).unwrap();
-    flow.fixture
-        .explore(ExploreCommand::Turn(Box::new(request.clone())));
+    let request = flow.start_from_page();
 
     flow.wait_for_failure(&request);
     flow.wait_for_dispatch(&request, &review_explore::DispatchState::NotStarted);
@@ -365,9 +393,7 @@ fn a_kickoff_whose_agent_starts_late_recovers_and_accepts_its_submission() {
             );
         }));
     flow.fixture.herdr.swallow_prompts(true);
-    let request = flow.exploration.request(None, None).unwrap();
-    flow.fixture
-        .explore(ExploreCommand::Turn(Box::new(request.clone())));
+    let request = flow.start_from_page();
     flow.wait_for_prompt(&request);
 
     flow.wait_for_failure(&request);
@@ -378,7 +404,7 @@ fn a_kickoff_whose_agent_starts_late_recovers_and_accepts_its_submission() {
     let explore_prompts = flow
         .settled_prompts()
         .iter()
-        .filter(|prompt| prompt.contains("Explore request: "))
+        .filter(|prompt| prompt.contains(&format!("Explore request: {}\n", request.request)))
         .count();
     assert_eq!(explore_prompts, 1);
 
