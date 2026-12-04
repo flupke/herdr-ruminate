@@ -133,9 +133,7 @@ pub(super) const REPLY: &str = "\
 Append an agent reply and acknowledge reviewer comments through the fetched in_reply_to ID.
 Newer comments remain pending. This does not resolve the thread. Use a fresh UUID as
 --message-id; reuse the same UUID, text, and --in-reply-to when retrying to avoid duplicate
-replies. Describe what you did or found with the repository's glossary (if any) or plain
-words and universal concepts so the reply makes sense without reading the code, putting a
-code name only where the reviewer must find the code.
+replies.
 
 Usage: reviewer-control reply --review <access> --thread-id <id> --in-reply-to <msg-id> \\
          --message-id <uuid> (--text <text> | --text-file <path> | --stdin) [--port <port>]
@@ -198,7 +196,7 @@ Payload fields (JSON object, deny_unknown_fields; run --schema for exact types):
   not_relevant          [{path, side, lines, reason, test?}] (optional)
   reply                 {text, evidence} | null (required)
   design                {thesis, overview, data_flow, algorithm, alternatives} | null (first turn)
-  glossary              {term: definition} (optional; terms from the repository's glossary only, never code names)
+  glossary              {term: definition} (optional; terms from the repository's glossary only)
   agenda                [...] (optional)
   topics                [{id, title, entries, prompt?, prerequisites?, rank?}] (required)
   next                  {id, version, topic, text, rationale, visual, alternatives, evidence, assessments} (required; single-choice question with mutually exclusive alternatives)
@@ -240,7 +238,7 @@ Payload fields (JSON object, deny_unknown_fields; run --schema for exact types):
   message     string (required): ID of the round conversation message that made it wrong
   reason      string (required): what changed in the question and why
   question    {id, version, topic, text, rationale, visual, alternatives, evidence, assessments} (required; single-choice question with mutually exclusive alternatives)
-  glossary    {term: definition} (optional; terms from the repository's glossary only, never code names)
+  glossary    {term: definition} (optional; terms from the repository's glossary only)
 
 Output (JSON):
   {\"accepted\": true, \"applied\": true, \"shown_as\": \"Q1\"}
@@ -281,7 +279,7 @@ Payload fields (JSON object, deny_unknown_fields; run --schema for exact types):
   reviewed              [{path, side, lines}] (optional)
   reopened              [{path, side, lines}] (optional)
   not_relevant          [{path, side, lines, reason, test?}] (optional)
-  glossary              {term: definition} (optional; terms from the repository's glossary only, never code names)
+  glossary              {term: definition} (optional; terms from the repository's glossary only)
   summary               string (required)
   to_be_implemented     string (required)
   future_work           string (required)

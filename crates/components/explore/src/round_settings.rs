@@ -1,43 +1,18 @@
-use review_explore_round_settings::{ExploreRoundSettings, WritingStyle};
-use ui_actions::{Action, SettingsAction};
-use ui_events::{ExploreRoundSettingsLoaded, ExploreRunAheadUnavailable};
-use ui_shortcuts::ExploreSettingShortcut;
+use ui_events::ExploreRunAheadUnavailable;
 use ui_theme::Palette;
 
+use super::ExploreComponent;
 use super::flow::ConversationLayout;
-use super::{Control, ExploreComponent};
 
 #[derive(Default)]
 pub(super) struct RoundSettings {
-    saved: ExploreRoundSettings,
     run_ahead_unavailable: Option<String>,
 }
 
 impl RoundSettings {
-    pub(super) fn writing(&self) -> WritingStyle {
-        self.saved.writing
-    }
-
-    pub(super) fn cycle_writing(&mut self) -> Vec<Action> {
-        self.saved.writing.cycle();
-        vec![Action::Settings(SettingsAction::SaveExploreWritingStyle(
-            self.saved.writing,
-        ))]
-    }
-
     fn lay_out(&self, layout: &mut ConversationLayout, palette: Palette) {
-        let style = match self.saved.writing {
-            WritingStyle::Plain => "plain",
-            WritingStyle::SimplifiedTechnicalEnglish => "Simplified Technical English",
-            WritingStyle::Concise => "concise",
-        };
-        layout.gap();
-        layout.text("Explore round settings:", palette.dim, None);
-        layout.controls([(
-            format!("Writing style of the next round: {style}"),
-            Control::Setting(ExploreSettingShortcut::WritingStyle),
-        )]);
         if let Some(why) = &self.run_ahead_unavailable {
+            layout.gap();
             layout.text(
                 format!("Run-ahead is not available for this agent: {why}."),
                 palette.dim,
@@ -48,10 +23,6 @@ impl RoundSettings {
 }
 
 impl ExploreComponent {
-    pub(super) fn round_settings_loaded(&mut self, event: &ExploreRoundSettingsLoaded) {
-        self.round_settings.saved = event.0;
-    }
-
     pub(super) fn run_ahead_unavailable(&mut self, event: &ExploreRunAheadUnavailable) {
         self.round_settings
             .run_ahead_unavailable

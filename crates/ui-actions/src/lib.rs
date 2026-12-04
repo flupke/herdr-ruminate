@@ -63,7 +63,6 @@ pub enum SettingsAction {
     SaveFilePaneWidth(u16),
     SaveEditorKeymap(review_types::EditorKeymap),
     SaveExplorePage(review_explore_page_settings::ExplorePageSetting),
-    SaveExploreWritingStyle(review_explore_round_settings::WritingStyle),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

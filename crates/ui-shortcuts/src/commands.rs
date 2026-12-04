@@ -152,7 +152,6 @@ pub enum ExploreStartShortcut {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ExploreSettingShortcut {
     Whose,
-    WritingStyle,
     Page(ExplorePageSettingShortcut),
 }
 

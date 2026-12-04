@@ -80,7 +80,6 @@ herdr-bus.workspace = true
 hc-test-support = { path = "../hc-test-support" }
 # The tests learn that the thread worker sent every prompt it was asked to.
 review-thread-service = { path = "../review-thread-service", features = ["flush"] }
-review-explore-round-settings = { path = "../review-explore-round-settings" }
 review-round-conversation = { path = "../review-round-conversation" }
 uuid.workspace = true
 tokio.workspace = true

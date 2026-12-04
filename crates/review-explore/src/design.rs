@@ -16,13 +16,12 @@ use crate::Exploration;
 #[serde(deny_unknown_fields)]
 pub struct Design {
     /// The change in one sentence, the one you would say first at a whiteboard: what it does and
-    /// how, using the repository's glossary or plain words, with no code names.
+    /// how.
     #[schemars(required)]
     #[serde(skip_serializing_if = "Option::is_none")]
     thesis: Option<String>,
     /// What the change adds: the story of what changes for the code's users, then the components
-    /// it creates or changes and how they fit the parts around them, using the repository's
-    /// glossary or plain words.
+    /// it creates or changes and how they fit the parts around them.
     overview: DesignPart,
     /// The main data, what holds and stores it, and how it flows.
     data_flow: DesignPart,
@@ -38,12 +37,10 @@ pub struct Design {
 #[derive(Clone, Debug, Eq, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DesignPart {
-    /// The part in one sentence, the one you would say at a whiteboard, using the repository's
-    /// glossary or plain words, with no code names.
+    /// The part in one sentence, the one you would say at a whiteboard.
     #[schemars(required)]
     thesis: Option<String>,
-    /// The part's diagrams and tables, each with a short what, why and how using the repository's
-    /// glossary or plain words, in Markdown.
+    /// The part's diagrams and tables, each with a short what, why and how, in Markdown.
     body: String,
 }
 

@@ -14,10 +14,9 @@ it changes.
    reviewer's earlier answers and comments, and the round conversation's messages. Read the
    source until you can say what each change touches.
 3. Conclude with `reviewer-control submit-conclusion`:
-   - `summary`: what the design gets wrong, and the design it moves to, in a few plain
-     sentences that a reviewer who comes back from other work follows without the round's
-     earlier turns, with a diagram when the structure changes (see `diagrams.md`). Keep what the
-     reviewer asked for apart from what you propose on top.
+   - `summary`: what the design gets wrong, and the design it moves to, with a diagram when the
+     structure changes (see `diagrams.md`). Keep what the reviewer asked for apart from what you
+     propose on top.
    - `to_be_implemented`: the changes, one per line, each with what to change and why, then
      the tasks earlier answers agreed that the code still lacks. In a review of someone
      else's change, write them as review comments for its author. The reviewer edits this

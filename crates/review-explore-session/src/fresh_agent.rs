@@ -92,7 +92,7 @@ impl ExploreSession {
                 None
             }
             StartedFrom::Page(choices) => {
-                let kickoff = captured.and_then(|comparison| self.kickoff(comparison, choices));
+                let kickoff = captured.and_then(|comparison| Self::kickoff(comparison, choices));
                 kickoff.map_err(|error| self.page_start_failed(&error)).ok()
             }
         }
@@ -115,14 +115,9 @@ impl ExploreSession {
         Ok(comparison)
     }
 
-    fn kickoff(
-        &self,
-        comparison: Arc<Comparison>,
-        choices: &RoundChoices,
-    ) -> eyre::Result<TurnRequest> {
+    fn kickoff(comparison: Arc<Comparison>, choices: &RoundChoices) -> eyre::Result<TurnRequest> {
         let mut exploration = Exploration::new(comparison);
         exploration.choose(choices.clone());
-        exploration.writing = self.rounds.next_writing()?;
         exploration.request(None, None)
     }
 

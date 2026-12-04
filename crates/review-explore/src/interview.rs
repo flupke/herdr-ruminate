@@ -1,7 +1,6 @@
 use crate::{
     AgendaChange, Assessments, CodeLocation, Comparison, ConversationTurn, EvidenceRef, Reply,
 };
-use review_explore_round_settings::WritingStyle;
 use review_source::ReviewCheckpoint;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc};
@@ -46,7 +45,7 @@ pub const ASK_AUTHOR: &str = "ask-author";
 #[serde(deny_unknown_fields)]
 pub struct Topic {
     pub id: String,
-    /// Short plain-language title using the repository's glossary (if any), with no code names.
+    /// Short title.
     pub title: String,
     pub entries: Vec<CodeLocation>,
     /// The reviewer's decision on the topic, which only the interpretation of an answer
@@ -93,15 +92,11 @@ pub struct Question {
     pub version: u32,
     /// ID of an active topic in this round.
     pub topic: String,
-    /// One single open decision, in one sentence, using the repository's glossary (if any) or
-    /// plain words and universal concepts, with no code names. Never invite the reviewer to pick
-    /// more than one option, and do not challenge what a clear spec that makes sense already
-    /// decides.
+    /// One single open decision, in one sentence. Never invite the reviewer to pick more than one
+    /// option, and do not challenge what a clear spec that makes sense already decides.
     pub text: String,
     /// Context section body: short summary paragraph, then optional Markdown explanation.
-    /// Write for a reviewer who has not read the code and knows none of its implementation names:
-    /// use the repository's glossary (if any) or plain words and universal concepts, and leave
-    /// file paths and line numbers to `evidence`. For a behavior change, say what changes, then
+    /// Leave file paths and line numbers to `evidence`. For a behavior change, say what changes, then
     /// why, then how.
     pub rationale: Option<String>,
     /// Optional simplified/proposed sketch appended to Context; use a fenced Markdown block.
@@ -211,9 +206,9 @@ pub struct InterviewUpdate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub design: Option<crate::Design>,
     /// Optional. Terms from the repository's glossary (such as CONTEXT.md) that the text uses and
-    /// a reader may want a reminder of, each with a one-sentence plain definition: the reviewer's
+    /// a reader may want a reminder of, each with a one-sentence definition: the reviewer's
     /// screens mark every use of a term and show its definition on demand. Leave empty when none
-    /// are needed. Never put code names, internal concepts or terms coined for this change here.
+    /// are needed.
     /// Send only new terms and changed definitions; the round keeps those sent before.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub glossary: BTreeMap<String, String>,
@@ -245,15 +240,6 @@ pub struct TurnRequest {
     pub author: ChangeAuthor,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviewer: Option<String>,
-    #[serde(
-        default = "before_writing_styles",
-        skip_serializing_if = "WritingStyle::is_plain"
-    )]
-    pub writing: WritingStyle,
-}
-
-fn before_writing_styles() -> WritingStyle {
-    WritingStyle::Plain
 }
 
 impl TurnRequest {
@@ -292,11 +278,6 @@ pub struct Exploration {
     pub author: ChangeAuthor,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviewer: Option<String>,
-    #[serde(
-        default = "before_writing_styles",
-        skip_serializing_if = "WritingStyle::is_plain"
-    )]
-    pub writing: WritingStyle,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub glossary: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -325,7 +306,6 @@ impl Exploration {
             challenger: false,
             author: ChangeAuthor::Reviewer,
             reviewer: None,
-            writing: before_writing_styles(),
             glossary: BTreeMap::new(),
             diagram_errors: Vec::new(),
             quiz_answers: BTreeMap::new(),
@@ -386,7 +366,6 @@ impl Exploration {
             challenger: self.challenger,
             author: self.author,
             reviewer: self.reviewer.clone(),
-            writing: self.writing,
         };
         self.outstanding = Some(request.clone());
         self.retry = Some(request.clone());

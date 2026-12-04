@@ -11,9 +11,8 @@ as you posted it earlier in this conversation, or the conclusion a Reply to conc
 2. Investigate in source what the answer changes, until you can say what it settles and what
    it leaves open. A question about the code is answered by inspecting the source.
 3. Interpret the answer (see Interpretation) and respond to it directly: in reply on a question
-   turn, in summary when concluding. Open the reply with what the answer settled or changed,
-   in a sentence that makes sense to a reviewer who no longer has the question in mind. Cite
-   evidence for what you say about the code.
+   turn, in summary when concluding. Open the reply with what the answer settled or changed.
+   Cite evidence for what you say about the code.
 4. Mark the lines the answer settled (see Review marks).
 5. Update the agenda: add, refine or reorder topics as understanding changes (see
    Agenda changes). Then ask the next question with `reviewer-control submit-question`, or

@@ -9,7 +9,6 @@ license.workspace = true
 change-references = { path = "../change-references" }
 review-explore = { path = "../review-explore" }
 review-explore-page-settings = { path = "../review-explore-page-settings" }
-review-explore-round-settings = { path = "../review-explore-round-settings" }
 review-hunks = { path = "../review-hunks" }
 review-run-ahead = { path = "../review-run-ahead" }
 fs2.workspace = true

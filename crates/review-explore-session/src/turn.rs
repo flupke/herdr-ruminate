@@ -391,7 +391,6 @@ impl ExploreSession {
                 author: request.author,
                 reviewer: request.reviewer.clone(),
             });
-            exploration.writing = request.writing;
             let mut round = ExploreRound::new(exploration);
             round.post(request)?;
             round.last_agent_session = self

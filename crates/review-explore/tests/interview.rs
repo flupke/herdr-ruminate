@@ -695,8 +695,19 @@ fn only_the_first_turn_explains_the_design() {
 mod diagram;
 #[path = "interview/quiz.rs"]
 mod quiz;
-#[path = "interview/writing.rs"]
-mod writing;
+
+#[test]
+fn a_round_and_a_request_saved_with_a_writing_style_still_load() {
+    let mut exploration = exploration();
+    let request = exploration.request(None, None).unwrap();
+    let mut saved = serde_json::to_value(ExploreRound::new(exploration)).unwrap();
+    saved["exploration"]["writing"] = "concise".into();
+    let mut request = serde_json::to_value(request).unwrap();
+    request["writing"] = "concise".into();
+
+    serde_json::from_value::<ExploreRound>(saved).expect("the saved round loads");
+    serde_json::from_value::<TurnRequest>(request).expect("the saved request loads");
+}
 
 #[test]
 fn a_first_pick_is_saved_with_the_answer_when_it_names_a_choice() {

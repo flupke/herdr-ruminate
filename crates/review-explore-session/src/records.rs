@@ -4,7 +4,6 @@ use change_references_finder::ReferencesFinder;
 use review_explore::{
     DispatchResult, ExploreHistory, ExploreRound, InterviewUpdate, ReviewCompletion, ViewSave,
 };
-use review_explore_round_settings::WritingStyle;
 use review_repository::repository::SnapshotIdentity;
 use review_run_ahead::RoundForks;
 use review_store::{Error, Result, ReviewStore};
@@ -68,10 +67,6 @@ impl SavedRounds {
                 }
             })
             .ok()
-    }
-
-    pub(crate) fn next_writing(&self) -> Result<WritingStyle> {
-        Ok(self.store.explore_round_settings()?.writing)
     }
 
     pub(crate) fn reviewer_notes(&self) -> Result<Option<String>> {

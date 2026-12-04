@@ -30,7 +30,6 @@ Review progress and those discussions remain meaningful across code changes.
 - **Explore round**: one interview in which an agent questions the reviewer about a review checkpoint, and marks or reopens changed lines according to the answers. _Avoid_: Explore pass, Explore session.
 - **Design explanation**: what the first turn of an Explore round explains before its first question: a thesis for the change, then four parts (what and where, types and data flow, algorithm and cost, rejected alternatives). _Avoid_: map.
 - **Thesis**: the one sentence you would say at a whiteboard, for the whole change and for each part of its design explanation. _Avoid_: summary, lead paragraph.
-- **Writing style**: how the Explore agent writes every text the reviewer reads in a round: plain, Simplified Technical English or concise, fixed when the round starts. _Avoid_: tone, language.
 - **Challenger**: in past rounds started with it, which no round can be any more, a subagent with fresh context that reviewed the same change without the implementer's knowledge, taking turns with it to propose the round's questions. _Avoid_: adversary, second reviewer, critic.
 - **Challenger proposal**: a question the Challenger proposed for a turn, and what became of it: asked, merged, retired or kept for later. _Avoid_: suggestion, Challenger question.
 - **Citation**: a path, side and line range that a question puts before the reviewer as evidence, most decisive first; it marks nothing reviewed. _Avoid_: source reference, inspection, supporting reference.

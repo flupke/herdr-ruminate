@@ -2,7 +2,6 @@ use std::fmt::Write as _;
 
 use markdown_marks::{Callout, Mark, StatusMark};
 use review_explore::{ChangeAuthor, Comparison, TurnRequest};
-use review_explore_round_settings::WritingStyle;
 use review_repository::repository::SnapshotIdentity;
 
 use crate::INDEX;
@@ -158,7 +157,7 @@ fn index(request: &TurnRequest, comparison: &Comparison, rules: &[Rule]) -> Stri
         "\n{}\n{}\n{}\n{}",
         include_str!("rules/questions.md"),
         sources(comparison),
-        texts(request.writing),
+        texts(),
         include_str!("rules/not-relevant.md"),
     );
     index
@@ -175,7 +174,7 @@ fn sources(comparison: &Comparison) -> String {
     format!("{}\n{commands}", include_str!("rules/sources.md"))
 }
 
-fn texts(writing: WritingStyle) -> String {
+fn texts() -> String {
     fn markers<M: Mark>() -> String {
         M::ALL
             .iter()
@@ -183,7 +182,7 @@ fn texts(writing: WritingStyle) -> String {
             .collect::<Vec<_>>()
             .join(", ")
     }
-    let mut texts = format!(
+    format!(
         "{}\nA callout is a quote that opens with its marker, as in `> {} Run it twice.`: {}.\n\
          A status mark opens a table cell, as in `| {} 2 ms |`: {}.\n",
         include_str!("rules/texts.md"),
@@ -191,18 +190,7 @@ fn texts(writing: WritingStyle) -> String {
         markers::<Callout>(),
         StatusMark::Good.marker(),
         markers::<StatusMark>(),
-    );
-    let style = match writing {
-        WritingStyle::Plain => None,
-        WritingStyle::SimplifiedTechnicalEnglish => Some(include_str!(
-            "rules/writing-style-simplified-technical-english.md"
-        )),
-        WritingStyle::Concise => Some(include_str!("rules/writing-style-concise.md")),
-    };
-    if let Some(style) = style {
-        let _ = write!(texts, "\n{style}");
-    }
-    texts
+    )
 }
 
 fn diagrams() -> String {

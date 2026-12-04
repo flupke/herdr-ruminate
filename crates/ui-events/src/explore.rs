@@ -80,9 +80,6 @@ pub struct ExplorePageTunnel(pub review_explore_page_tunnel::TunnelState);
 #[derive(Clone, Debug)]
 pub struct ExplorePageSettingsLoaded(pub review_explore_page_settings::ExplorePageSettings);
 
-#[derive(Clone, Debug)]
-pub struct ExploreRoundSettingsLoaded(pub review_explore_round_settings::ExploreRoundSettings);
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExploreRunAheadUnavailable(pub Option<String>);
 

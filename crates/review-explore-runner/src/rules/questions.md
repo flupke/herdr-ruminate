@@ -1,12 +1,10 @@
 ## Questions
 
 Ask only what the reviewer decides or alone knows: settle the facts yourself, from the code, its
-tests and its history. Write for a reviewer who has not read the code and knows none of its
-implementation names, at the depth their answers show. Each question takes a single answer: the
-reviewer can pick only one choice (or the automatic None of the above), plus an optional comment,
-never more than one at once. Put one decision in each question: do not bundle independent
-decisions into one question's choices, and never invite the reviewer to pick more than one
-option.
+tests and its history. Each question takes a single answer: the reviewer can pick only one choice
+(or the automatic None of the above), plus an optional comment, never more than one at once. Put
+one decision in each question: do not bundle independent decisions into one question's choices,
+and never invite the reviewer to pick more than one option.
 
 Take a clear spec that makes sense as given: the ticket, its linked requirements or design, and any
 decisions the reviewer already stated (in past rounds, reviewer notes, the round conversation, or
@@ -35,10 +33,9 @@ differently still makes sense: take it as given.
 - `rationale`, the Context: open with the scenario, a short numbered list of what the users or
   the parts of the system do, with concrete values, ending on the result the question is about;
   draw it as a sequence diagram when several actors interleave. Then state what part of the
-  change raises the question, in plain words, and the exact decision; leave file paths and line
-  numbers to `evidence`. For a behavior change, say what changes, then why: the problem, what
-  goes wrong without the change, and whether a source states the reason or you infer it. The
-  how comes last.
+  change raises the question, and the exact decision; leave file paths and line numbers to
+  `evidence`. For a behavior change, say what changes, then why: the problem, what goes wrong
+  without the change, and whether a source states the reason or you infer it. The how comes last.
 - `evidence`: a few cited snippets, most decisive first, each a distinct fact that could change
   the answer, its notes saying why it matters.
 - `assessments`, on a consequential question: Door, how hard the decision is to reverse, judged

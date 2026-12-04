@@ -1,7 +1,6 @@
 use super::*;
 use markdown_marks::{Callout, Mark, StatusMark};
 use review_explore::{Exploration, ReviewerAnswer};
-use review_explore_round_settings::WritingStyle;
 use std::sync::Arc;
 
 pub(super) fn comparison() -> Comparison {
@@ -457,48 +456,6 @@ fn only_a_review_of_someone_elses_change_has_its_rules_on_every_turn() {
             );
         }
     }
-}
-
-#[test]
-fn a_round_has_the_rules_of_its_own_writing_style_only() {
-    let comparison = comparison();
-    let simplified_technical_english = heading(include_str!(
-        "rules/writing-style-simplified-technical-english.md"
-    ));
-    let concise = heading(include_str!("rules/writing-style-concise.md"));
-    let mut inputs = Vec::new();
-    for writing in [
-        WritingStyle::Plain,
-        WritingStyle::SimplifiedTechnicalEnglish,
-        WritingStyle::Concise,
-    ] {
-        for kickoff in [true, false] {
-            let turn = turn_of(&comparison, kickoff, |round| round.writing = writing);
-
-            let texts = section(file(&turn, INDEX).unwrap(), include_str!("rules/texts.md"));
-            assert_eq!(
-                texts.contains(simplified_technical_english),
-                writing == WritingStyle::SimplifiedTechnicalEnglish,
-                "{writing:?}, kickoff: {kickoff}"
-            );
-            assert_eq!(
-                texts.contains(concise),
-                writing == WritingStyle::Concise,
-                "{writing:?}, kickoff: {kickoff}"
-            );
-        }
-        let mut exploration = Exploration::new(Arc::new(comparison.clone()));
-        exploration.writing = writing;
-        let mut request = exploration.request(None, None).unwrap();
-        request.answer = Some(answer(&request));
-        inputs.push(
-            prepare(&request, &comparison)
-                .replace(&request.instance, "")
-                .replace(&request.request, ""),
-        );
-    }
-    assert_eq!(inputs[0], inputs[1]);
-    assert_eq!(inputs[0], inputs[2]);
 }
 
 #[test]

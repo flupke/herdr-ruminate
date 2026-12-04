@@ -670,13 +670,6 @@ pub(crate) const SHORTCUTS: &[ShortcutDefinition] = &[
         )],
     },
     ShortcutDefinition {
-        description: Some("Explore round settings: change the writing style of the next round"),
-        bindings: &[ShortcutBinding::one(
-            Key::Char('W'),
-            explore_setting(ExploreSettingShortcut::WritingStyle),
-        )],
-    },
-    ShortcutDefinition {
         description: Some(
             "Explore page settings: turn over opening the page on Start / network access",
         ),

@@ -278,7 +278,6 @@ impl ExploreComponent {
             Ok(comparison) => {
                 let mut exploration = Exploration::new(comparison.clone());
                 exploration.choose(RoundChoices::new(self.author, ""));
-                exploration.writing = self.round_settings.writing();
                 self.open_round(exploration);
                 let mut actions = self.request(None);
                 if open_page {
@@ -621,7 +620,6 @@ impl Component<Action> for ExploreComponent {
         subscriptions.subscribe(Self::page_start);
         subscriptions.subscribe(Self::page_not_opened);
         subscriptions.subscribe(Self::page_settings_loaded);
-        subscriptions.subscribe(Self::round_settings_loaded);
         subscriptions.subscribe(Self::run_ahead_unavailable);
         subscriptions.subscribe(Self::page_off_network);
         subscriptions.subscribe(Self::tunnel_reported);
