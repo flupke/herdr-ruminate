@@ -300,6 +300,7 @@ fn native_codex() -> PathBuf {
         .expect("Codex is not installed")
         .canonicalize()
         .unwrap();
+    let codex = volta_package(&codex).unwrap_or(codex);
     let package = codex.parent().and_then(Path::parent).unwrap();
     let native = fs::read_dir(package.join("node_modules/@openai"))
         .into_iter()
@@ -320,6 +321,19 @@ fn native_codex() -> PathBuf {
         .map(|target| target.path().join("bin/codex"))
         .find(|binary| binary.is_file());
     native.unwrap_or(codex)
+}
+
+// Volta links each tool it installs to one shim, which picks the tool by the name it was run
+// under: run under its own name, it is not Codex.
+fn volta_package(codex: &Path) -> Option<PathBuf> {
+    if codex.file_name()? != "volta-shim" {
+        return None;
+    }
+    let volta = codex.parent()?.parent()?;
+    volta
+        .join("tools/image/packages/@openai/codex/bin/codex")
+        .canonicalize()
+        .ok()
 }
 
 pub struct Provider {

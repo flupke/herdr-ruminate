@@ -21,6 +21,10 @@
 
 - Ratatui's word wrapper returns rows, not where it broke a line, and drops the space it broke at (version not recorded).
 
+## Volta
+
+- Volta links every tool it installs, `~/.volta/bin/codex` among them, to one `volta-shim`, which picks the tool by the name it runs under; the package itself is under `<volta home>/tools/image/packages/<package>/bin/` (2.0.2).
+
 ## Linux
 
 - A `flock` is held per open file: a thread that opens and locks the same file twice waits forever (version not recorded).

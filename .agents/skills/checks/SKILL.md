@@ -149,11 +149,10 @@ The server commands are in `crates/review-lsp/src/language.rs` and `typescript_s
 
 Run as written, they fail when Expert is not on `PATH` ("command 'expert' not found"), and the
 TypeScript test with them. Put a Nix store build of Expert on `PATH` inside `scripts/dev-shell`,
-whose shell resets `PATH`, and unset direnv's variables first, or `direnv exec` unloads that
-environment, `PATH` with it:
+whose shell resets `PATH`:
 
 ```sh
-env -u DIRENV_DIFF -u DIRENV_DIR -u DIRENV_FILE -u DIRENV_WATCHES scripts/dev-shell sh -c \
+scripts/dev-shell sh -c \
   'PATH=$(ls -d /nix/store/*-expert-*/bin | tail -1):$PATH cargo test -p review-lsp --test language_servers -- --ignored'
 ```
 

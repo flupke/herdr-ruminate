@@ -2,6 +2,10 @@
 # A `path:` URL makes Nix copy that directory alone into the store, not the whole checkout.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
+# A shell where direnv loaded the repository's environment passes its record of that load on.
+# `direnv exec`, which review-lsp starts language servers with, would then take that
+# environment back out of the dev shell's own, the dev shell's rust-analyzer with it.
+unset DIRENV_DIR DIRENV_FILE DIRENV_DIFF DIRENV_WATCHES
 if [ "$#" -eq 0 ]; then
   exec nix develop "path:$root/nix"
 else
