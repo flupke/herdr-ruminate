@@ -15,6 +15,8 @@ vision-turns = { path = "../vision-turns" }
 agent-fork = { path = "../agent-fork" }
 agent-forks = { path = "../agent-forks" }
 agent-hooks = { path = "../agent-hooks" }
+antigravity-fork = { path = "../antigravity-fork" }
+antigravity-hooks = { path = "../antigravity-hooks" }
 claude-fork = { path = "../claude-fork" }
 claude-hooks = { path = "../claude-hooks" }
 codex-fork = { path = "../codex-fork" }

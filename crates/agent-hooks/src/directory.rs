@@ -24,6 +24,8 @@ const CODEX_SESSIONS: &str = "codex";
 
 const CODEX_FORKS: &str = "codex-forks";
 
+const ANTIGRAVITY_FORKS: &str = "antigravity-forks";
+
 const SOCKET: &str = "sock";
 
 const RECORD: &str = "pane";
@@ -198,7 +200,31 @@ impl HookRoot {
     }
 
     pub fn mark_codex_fork(&self, session: &str) -> io::Result<()> {
-        let forks = self.0.join(CODEX_FORKS);
+        self.mark_fork(CODEX_FORKS, session)
+    }
+
+    pub fn unmark_codex_fork(&self, session: &str) -> io::Result<()> {
+        self.unmark_fork(CODEX_FORKS, session)
+    }
+
+    pub fn is_codex_fork(&self, session: &str) -> bool {
+        self.is_fork(CODEX_FORKS, session)
+    }
+
+    pub fn mark_antigravity_fork(&self, session: &str) -> io::Result<()> {
+        self.mark_fork(ANTIGRAVITY_FORKS, session)
+    }
+
+    pub fn unmark_antigravity_fork(&self, session: &str) -> io::Result<()> {
+        self.unmark_fork(ANTIGRAVITY_FORKS, session)
+    }
+
+    pub fn is_antigravity_fork(&self, session: &str) -> bool {
+        self.is_fork(ANTIGRAVITY_FORKS, session)
+    }
+
+    fn mark_fork(&self, group: &str, session: &str) -> io::Result<()> {
+        let forks = self.0.join(group);
         fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -206,18 +232,15 @@ impl HookRoot {
         fs::write(forks.join(hex(session.as_bytes())), "")
     }
 
-    pub fn unmark_codex_fork(&self, session: &str) -> io::Result<()> {
-        match fs::remove_file(self.0.join(CODEX_FORKS).join(hex(session.as_bytes()))) {
+    fn unmark_fork(&self, group: &str, session: &str) -> io::Result<()> {
+        match fs::remove_file(self.0.join(group).join(hex(session.as_bytes()))) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),
         }
     }
 
-    pub fn is_codex_fork(&self, session: &str) -> bool {
-        self.0
-            .join(CODEX_FORKS)
-            .join(hex(session.as_bytes()))
-            .exists()
+    fn is_fork(&self, group: &str, session: &str) -> bool {
+        self.0.join(group).join(hex(session.as_bytes())).exists()
     }
 }
 

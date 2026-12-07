@@ -1,0 +1,27 @@
+[package]
+name = "antigravity-fork"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Forks of an Antigravity CLI session in a Herdr or herdr-core pane, for run-ahead."
+
+[dependencies]
+agent-fork = { path = "../agent-fork" }
+agent-hooks = { path = "../agent-hooks" }
+antigravity-hooks = { path = "../antigravity-hooks" }
+herdr-client = { path = "../herdr-client" }
+notify.workspace = true
+process-environment = { path = "../process-environment" }
+review-run-ahead = { path = "../review-run-ahead" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+herdr-client = { path = "../herdr-client", features = ["memory"] }
+tempfile.workspace = true
+test-case.workspace = true
+
+[lints]
+workspace = true

@@ -18,6 +18,7 @@ fn run_control(args: &[&str], stdin: Option<&str>, envs: &[(&str, &str)]) -> Out
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .env_remove("CODEX_THREAD_ID")
+        .env_remove("ANTIGRAVITY_CONVERSATION_ID")
         .env_remove(review_api::PORT_ENV);
     for (key, value) in envs {
         command.env(key, value);
@@ -261,6 +262,42 @@ fn cli_subcommands_round_trip_through_the_api_server_and_forward_codex_session()
     .map(|kind| ("tok".to_owned(), session.clone(), kind.to_owned()))
     .collect();
     assert_eq!(*recorded.lock().unwrap(), expected);
+}
+
+#[test]
+fn cli_subcommands_forward_antigravity_conversation_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let port = TestPort::new();
+    let endpoint = Endpoint::for_repository(dir.path(), Some(port.number())).unwrap();
+    let recorded = Arc::new(Mutex::new(Vec::<(String, Option<String>, String)>::new()));
+    let log = Arc::clone(&recorded);
+    let _server = Server::start(endpoint, move |request| {
+        let (kind, response) = describe_operation(&request.operation);
+        log.lock()
+            .unwrap()
+            .push((request.access.clone(), request.agent_session.clone(), kind));
+        request.respond(Ok(response));
+        Ok(())
+    })
+    .unwrap();
+
+    let port_str = port.number().to_string();
+    assert_eq!(
+        run_control_json(
+            &["list-threads", "--review", "tok", "--port", &port_str],
+            None,
+            &[("ANTIGRAVITY_CONVERSATION_ID", "agy-conv-7")],
+        ),
+        json!({"threads": []})
+    );
+    assert_eq!(
+        *recorded.lock().unwrap(),
+        vec![(
+            "tok".to_owned(),
+            Some("agy-conv-7".to_owned()),
+            "list-threads".to_owned(),
+        )]
+    );
 }
 
 #[test]

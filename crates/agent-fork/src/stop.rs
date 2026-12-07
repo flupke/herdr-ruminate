@@ -1,3 +1,4 @@
+use std::process::Child;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -43,6 +44,23 @@ pub fn stop_recorded(stamp: ProcessStamp, needle: &str) -> bool {
         ended_within(stamp, waits.kill);
     }
     true
+}
+
+pub fn terminate_child(child: &mut Child, stamp: ProcessStamp) {
+    if child.try_wait().ok().flatten().is_some() {
+        return;
+    }
+    if let Ok(pid) = i32::try_from(child.id()) {
+        let _ = kill(Pid::from_raw(pid), Signal::SIGTERM);
+    }
+    let waits = StopWaits::default();
+    if stamp.is_running() {
+        let _ = ended_within(stamp, waits.term);
+    }
+    if child.try_wait().ok().flatten().is_none() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
 }
 
 // Only a process's parent can wait for it; a Linux (5.3 on) pidfd turns readable once its

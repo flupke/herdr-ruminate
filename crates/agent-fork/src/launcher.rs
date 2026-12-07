@@ -71,12 +71,7 @@ impl Launcher {
         }
     }
 
-    pub fn spawn(
-        &self,
-        fork: ForkCommand,
-        input: String,
-        output: Box<dyn ForkOutput>,
-    ) -> io::Result<RunningFork> {
+    pub fn spawn_child(&self, fork: ForkCommand) -> io::Result<Child> {
         let mut command = Command::new(&self.wrapper.program);
         command
             .args(&self.wrapper.arguments)
@@ -95,7 +90,16 @@ impl Launcher {
             .ok_or_else(stopped)?
             .send(Spawn { command, reply })
             .map_err(|_| stopped())?;
-        let child = answer.recv().map_err(|_| stopped())??;
+        answer.recv().map_err(|_| stopped())?
+    }
+
+    pub fn spawn(
+        &self,
+        fork: ForkCommand,
+        input: String,
+        output: Box<dyn ForkOutput>,
+    ) -> io::Result<RunningFork> {
+        let child = self.spawn_child(fork)?;
         Ok(RunningFork::follow(child, input, output, self.waits))
     }
 }

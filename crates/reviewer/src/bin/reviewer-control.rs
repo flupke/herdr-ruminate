@@ -72,6 +72,17 @@ fn codex_plugin(args: &[String]) -> eyre::Result<()> {
     }
 }
 
+fn antigravity_plugin(args: &[String]) -> eyre::Result<()> {
+    let control = env::current_exe()?;
+    match args.first().map(String::as_str) {
+        Some("install") if args.len() == 1 => antigravity_hooks::install(&control),
+        Some("uninstall") if args.len() == 1 => antigravity_hooks::uninstall(),
+        _ => Err(eyre::eyre!(
+            "usage: reviewer-control antigravity-plugin <install|uninstall>"
+        )),
+    }
+}
+
 fn agents_guide(args: &[String]) -> eyre::Result<()> {
     if args.iter().any(|arg| arg == "-h" || arg == "--help") {
         print!("{}", help::AGENTS_HELP);
@@ -105,6 +116,10 @@ fn dispatch_hook(command: &str) -> Option<eyre::Result<()>> {
             codex_hooks::run_hook();
             Some(Ok(()))
         }
+        antigravity_hooks::SUBCOMMAND => {
+            antigravity_hooks::run_hook();
+            Some(Ok(()))
+        }
         _ => None,
     }
 }
@@ -124,6 +139,7 @@ fn dispatch_admin(command: &str, rest: &[String]) -> eyre::Result<()> {
             explore_page::run_page_key_command(command, rest.iter().cloned())
         }
         "codex-plugin" => codex_plugin(rest),
+        "antigravity-plugin" => antigravity_plugin(rest),
         "herdr-app-mod" => herdr_app_mod::run(rest),
         other => Err(eyre::eyre!(
             "unknown command `{other}`; run `reviewer-control --help`"

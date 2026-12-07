@@ -237,6 +237,8 @@ fn a_fork_may_run_reviewer_control_submit_and_help_commands_only() {
         "reviewer-control revise-question --review tok",
         "reviewer-control open",
         "reviewer-control codex-plugin install",
+        "reviewer-control antigravity-plugin install",
+        "reviewer-control antigravity-hook",
         "./reviewer-control submit-question --review tok",
         "reviewer-control submit-question --review tok | cat",
         "reviewer-control submit-question --review tok <<EOF\n{}\nEOF",

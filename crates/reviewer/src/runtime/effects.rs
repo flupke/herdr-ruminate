@@ -82,6 +82,13 @@ impl RunAheadSetup {
         hooks: Result<Arc<AgentHooks>, String>,
     ) -> Arc<agent_forks::AgentForks> {
         let log = review_run_ahead::RunAheadLog::at(self.log);
+        let antigravity = antigravity_fork::AntigravityForks::new(
+            Arc::clone(agents),
+            self.tools.wrapper(),
+            log.clone(),
+            self.waits,
+            hooks.as_ref().ok().cloned(),
+        );
         let codex = codex_fork::CodexForks::new(
             Arc::clone(agents),
             log.clone(),
@@ -90,7 +97,12 @@ impl RunAheadSetup {
         );
         let claude =
             claude_fork::ClaudeForks::new(Arc::clone(agents), self.tools, log, self.waits, hooks);
-        Arc::new(agent_forks::AgentForks::new(claude, codex))
+        Arc::new(agent_forks::AgentForks::new(
+            Arc::clone(agents),
+            claude,
+            codex,
+            antigravity,
+        ))
     }
 }
 

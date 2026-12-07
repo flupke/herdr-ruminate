@@ -482,3 +482,104 @@ fn a_codex_fork_s_session_is_never_named_the_pane_s() {
     assert!(!root.is_codex_fork("fork-1"));
     root.unmark_codex_fork("fork-1").unwrap();
 }
+
+#[test]
+fn an_antigravity_fork_is_marked_independently_and_never_named_as_the_pane_session() {
+    let (runtime, _directory, hooks) = reviewer();
+    let root = HookRoot::new(runtime.path());
+    hooks.name_session(&pane("w:p1"), "conv-1");
+
+    root.mark_antigravity_fork("fork-1").unwrap();
+    assert!(root.is_antigravity_fork("fork-1"));
+    assert!(!root.is_codex_fork("fork-1"));
+    hooks.name_session(&pane("w:p1"), "fork-1");
+    assert_eq!(
+        hooks.named_session(&pane("w:p1")).as_deref(),
+        Some("conv-1")
+    );
+
+    root.unmark_antigravity_fork("fork-1").unwrap();
+    assert!(!root.is_antigravity_fork("fork-1"));
+    root.unmark_antigravity_fork("fork-1").unwrap();
+}
+
+struct ForegroundPort(u32);
+
+impl herdr_client::protocol::AgentPort for ForegroundPort {
+    fn session_snapshot(&self) -> herdr_client::Result<herdr_client::protocol::SessionSnapshot> {
+        Ok(herdr_client::protocol::SessionSnapshot::default())
+    }
+
+    fn list_agents(&self) -> herdr_client::Result<Vec<Agent>> {
+        Ok(Vec::new())
+    }
+
+    fn get_agent(&self, _pane_id: &PaneId) -> herdr_client::Result<Option<Agent>> {
+        Ok(None)
+    }
+
+    fn pane_process_info(
+        &self,
+        pane_id: &PaneId,
+    ) -> herdr_client::Result<herdr_client::protocol::PaneProcessInfo> {
+        Ok(herdr_client::protocol::PaneProcessInfo {
+            pane_id: pane_id.clone(),
+            foreground_process_group_id: Some(self.0),
+            foreground_processes: vec![herdr_client::protocol::PaneProcess {
+                pid: self.0,
+                name: "agy".into(),
+                argv: Some(vec!["agy".into()]),
+            }],
+        })
+    }
+
+    fn prompt_agent(&self, _pane_id: &PaneId, _text: &str) -> herdr_client::Result<()> {
+        Ok(())
+    }
+
+    fn submit_prompt(&self, _pane_id: &PaneId, _text: &str) -> herdr_client::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn an_antigravity_pane_is_hooked_with_or_without_a_host_reported_session() {
+    let (_runtime, _directory, hooks) = reviewer();
+    let pid = std::process::id();
+    let port = ForegroundPort(pid);
+
+    let without_session = herdr_agent("w:p1", "antigravity", None);
+    assert_eq!(hooks.hooked(&port, &without_session), None);
+
+    hooks
+        .record_pane_session(
+            &pane("w:p1"),
+            &crate::HookedSession {
+                session: "conv-1".into(),
+                process: agent_fork::ProcessStamp::read(pid),
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        hooks.pane_session(&port, &pane("w:p1")).as_deref(),
+        Some("conv-1")
+    );
+    assert_eq!(
+        hooks.hooked(&port, &without_session),
+        Some(HookedAgent::Pane {
+            pane: pane("w:p1"),
+            session: Some("conv-1".into()),
+        })
+    );
+    assert_eq!(
+        hooks.hooked(&port, &herdr_agent("w:p1", "antigravity", Some("conv-1"))),
+        Some(HookedAgent::Pane {
+            pane: pane("w:p1"),
+            session: Some("conv-1".into()),
+        })
+    );
+    assert_eq!(
+        hooks.hooked(&port, &herdr_agent("w:p1", "antigravity", Some("conv-2"))),
+        None
+    );
+}

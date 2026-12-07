@@ -1,0 +1,26 @@
+[package]
+name = "antigravity-hooks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "The reviewer's Antigravity CLI plugin, whose hooks track sessions, gate prompts, and guard run-ahead forks, and its installation."
+
+[dependencies]
+agent-fork = { path = "../agent-fork" }
+agent-hooks = { path = "../agent-hooks" }
+eyre.workspace = true
+fork-guard = { path = "../fork-guard" }
+hc-client = { path = "../hc-client" }
+herdr-client = { path = "../herdr-client" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+herdr-client = { path = "../herdr-client", features = ["memory"] }
+tempfile.workspace = true
+test-case.workspace = true
+
+[lints]
+workspace = true

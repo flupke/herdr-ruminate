@@ -24,10 +24,14 @@ dependencies = [
 name = "agent-forks"
 version = "0.2.0"
 dependencies = [
+ "agent-fork",
+ "antigravity-fork",
  "claude-fork",
  "codex-fork",
  "herdr-client",
  "review-run-ahead",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -86,6 +90,39 @@ dependencies = [
  "simdutf8",
  "smallvec",
  "thiserror 2.0.19",
+]
+
+[[package]]
+name = "antigravity-fork"
+version = "0.2.0"
+dependencies = [
+ "agent-fork",
+ "agent-hooks",
+ "antigravity-hooks",
+ "herdr-client",
+ "notify",
+ "process-environment",
+ "review-run-ahead",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "test-case",
+]
+
+[[package]]
+name = "antigravity-hooks"
+version = "0.2.0"
+dependencies = [
+ "agent-fork",
+ "agent-hooks",
+ "eyre",
+ "fork-guard",
+ "hc-client",
+ "herdr-client",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "test-case",
 ]
 
 [[package]]
@@ -4732,6 +4769,8 @@ dependencies = [
  "agent-fork",
  "agent-forks",
  "agent-hooks",
+ "antigravity-fork",
+ "antigravity-hooks",
  "change-references-finder",
  "claude-fork",
  "claude-hooks",

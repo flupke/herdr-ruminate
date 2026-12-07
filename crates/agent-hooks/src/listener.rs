@@ -23,7 +23,7 @@ pub struct AgentHooks {
     directory: HookDirectory,
     socket: PathBuf,
     expected: Arc<Expectations>,
-    codex_sessions: Mutex<HashMap<PaneId, String>>,
+    named_sessions: Mutex<HashMap<PaneId, String>>,
     stopped: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -141,28 +141,48 @@ impl AgentHooks {
             directory: directory.clone(),
             socket,
             expected,
-            codex_sessions: Mutex::default(),
+            named_sessions: Mutex::default(),
             stopped,
             thread: Some(thread),
         })
     }
 
     pub fn name_session(&self, pane: &PaneId, session: &str) {
-        if self.directory.root().is_codex_fork(session) {
+        let root = self.directory.root();
+        if root.is_codex_fork(session) || root.is_antigravity_fork(session) {
             return;
         }
-        self.codex_sessions
+        self.named_sessions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(pane.clone(), session.to_owned());
     }
 
     pub fn named_session(&self, pane: &PaneId) -> Option<String> {
-        self.codex_sessions
+        self.named_sessions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(pane)
             .cloned()
+    }
+
+    pub fn record_pane_session(&self, pane: &PaneId, started: &HookedSession) -> io::Result<()> {
+        self.directory.record(pane, started)
+    }
+
+    pub fn pane_session(&self, port: &dyn AgentPort, pane: &PaneId) -> Option<String> {
+        let processes = port.pane_process_info(pane).ok()?;
+        self.directory
+            .hooked_sessions(pane)
+            .into_iter()
+            .find(|started| {
+                started.process.is_running()
+                    && processes
+                        .foreground_processes
+                        .iter()
+                        .any(|process| process.pid == started.process.pid)
+            })
+            .map(|started| started.session)
     }
 
     pub fn root(&self) -> HookRoot {
@@ -173,7 +193,7 @@ impl AgentHooks {
     pub fn hooked(&self, port: &dyn AgentPort, agent: &Agent) -> Option<HookedAgent> {
         if agent.agent.as_deref() == Some(CODEX) {
             let session = self
-                .codex_sessions
+                .named_sessions
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .get(&agent.pane_id)
@@ -184,12 +204,22 @@ impl AgentHooks {
                 .runs_codex_hook(&session)
                 .then_some(HookedAgent::Codex { session });
         }
-        let session = agent.agent_session.as_ref()?;
+        let session = match agent.agent_session.as_ref() {
+            Some(session) => session.value.clone(),
+            None if agent.agent.as_deref() == Some("antigravity") => {
+                let session = self.pane_session(port, &agent.pane_id)?;
+                return Some(HookedAgent::Pane {
+                    pane: agent.pane_id.clone(),
+                    session: Some(session),
+                });
+            }
+            None => return None,
+        };
         let started: Vec<HookedSession> = self
             .directory
             .hooked_sessions(&agent.pane_id)
             .into_iter()
-            .filter(|started| started.session == session.value && started.process.is_running())
+            .filter(|started| started.session == session && started.process.is_running())
             .collect();
         let running = !started.is_empty()
             && port
@@ -203,7 +233,7 @@ impl AgentHooks {
                 });
         running.then(|| HookedAgent::Pane {
             pane: agent.pane_id.clone(),
-            session: Some(session.value.clone()),
+            session: Some(session),
         })
     }
 

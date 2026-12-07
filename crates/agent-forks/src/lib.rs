@@ -1,23 +1,38 @@
-use herdr_client::protocol::{Agent, PaneId};
+use std::sync::Arc;
+
+use herdr_client::protocol::{Agent, AgentHost, PaneId};
 use review_run_ahead::{
     ForkEnd, ForkHost, ForkPoint, ForkStart, ForkTrace, HostFields, OwnedFork, PaneWatch,
     StatusReport, SwitchFailure, SwitchTo,
 };
 
 pub struct AgentForks {
+    host: Arc<dyn AgentHost>,
     claude: claude_fork::ClaudeForks,
     codex: codex_fork::CodexForks,
+    antigravity: antigravity_fork::AntigravityForks,
 }
 
 impl AgentForks {
-    pub fn new(claude: claude_fork::ClaudeForks, codex: codex_fork::CodexForks) -> Self {
-        Self { claude, codex }
+    pub fn new(
+        host: Arc<dyn AgentHost>,
+        claude: claude_fork::ClaudeForks,
+        codex: codex_fork::CodexForks,
+        antigravity: antigravity_fork::AntigravityForks,
+    ) -> Self {
+        Self {
+            host,
+            claude,
+            codex,
+            antigravity,
+        }
     }
 
     fn of_agent(&self, agent: &Agent) -> Option<&dyn ForkHost> {
         match agent.agent.as_deref() {
             Some("claude") => Some(&self.claude),
             Some("codex") => Some(&self.codex),
+            Some("antigravity") => Some(&self.antigravity),
             _ => None,
         }
     }
@@ -25,6 +40,8 @@ impl AgentForks {
     fn of_fields(&self, fields: &HostFields) -> &dyn ForkHost {
         if codex_fork::owns(fields) {
             &self.codex
+        } else if antigravity_fork::owns(fields) {
+            &self.antigravity
         } else {
             &self.claude
         }
@@ -33,7 +50,7 @@ impl AgentForks {
 
 fn not_forked(agent: &Agent) -> String {
     format!(
-        "run-ahead forks Claude Code and Codex, and the agent's pane runs {}",
+        "run-ahead forks Claude Code, Codex and Antigravity CLI, and the agent's pane runs {}",
         agent
             .agent
             .as_deref()
@@ -43,7 +60,12 @@ fn not_forked(agent: &Agent) -> String {
 
 impl ForkHost for AgentForks {
     fn watch(&self, pane: &PaneId, report: StatusReport) -> PaneWatch {
-        self.claude.watch(pane, report)
+        let agent = self.host.get_agent(pane).ok().flatten();
+        agent
+            .as_ref()
+            .and_then(|agent| self.of_agent(agent))
+            .unwrap_or(&self.claude)
+            .watch(pane, report)
     }
 
     fn session(&self, agent: &Agent) -> Option<String> {
@@ -115,3 +137,7 @@ impl ForkHost for AgentForks {
         self.claude.log(line);
     }
 }
+
+#[cfg(test)]
+#[path = "lib.tests.rs"]
+mod tests;

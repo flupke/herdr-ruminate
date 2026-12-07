@@ -82,6 +82,24 @@ scripts/dev-shell cargo nextest run -p reviewer --test antigravity_under_hc --ru
 It passed with Antigravity CLI 1.5.18 and herdr-core 0.1.20, and with Antigravity CLI 1.5.20 and
 herdr-core 0.1.22, where each `BypassSandbox` command waits for agy's own review of it.
 
+## The Antigravity run-ahead contract check
+
+`crates/reviewer/tests/antigravity_run_ahead.rs` checks the full run-ahead path with real
+Antigravity CLI (`agy`) under a private herdr-core: installing the `antigravity-plugin` in a
+scratch `HOME`, starting a live TUI session on `gemini-4-carbon` with `--effort low`, forking it
+through `agy acp` `session/fork`, guarding `write_file` while allowing a read-only `run_command`
+in the fork, discarding an unused fork with `agy conversations clean --yes`, switching the live
+TUI to the kept fork with `/resume`, verifying the next live turn remembers parent, fork, and
+command output, blocking a joined `/resume` prompt in `PreInvocation` without calling the model,
+and resuming back to the parent session. Three low-effort Gemini turns on the user's Google login.
+
+```sh
+scripts/dev-shell cargo build -p reviewer --bin reviewer-control
+scripts/dev-shell cargo nextest run -p reviewer --test antigravity_run_ahead --run-ignored only
+```
+
+It passed with Antigravity CLI 1.5.25 and herdr-core 0.1.20.
+
 ## Run-ahead with real Claude Code under herdr-app
 
 Checked with herdr-app 0.1.13, herdr-core 0.1.18 and Claude Code 2.1.318, and with Claude Code

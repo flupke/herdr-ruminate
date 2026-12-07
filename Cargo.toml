@@ -5,6 +5,8 @@ members = [
     "crates/vision-turns",
     "crates/agent-fork",
     "crates/agent-hooks",
+    "crates/antigravity-fork",
+    "crates/antigravity-hooks",
     "crates/fork-guard",
     "crates/fresh-agent",
     "crates/codex-fork",

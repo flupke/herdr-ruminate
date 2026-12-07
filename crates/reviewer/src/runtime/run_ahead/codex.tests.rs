@@ -462,6 +462,7 @@ fn a_reopened_reviewer_interrupts_and_deletes_the_codex_forks_a_stopped_one_left
         review_run_ahead::RunAheadLog::default(),
     );
     let reopened = agent_forks::AgentForks::new(
+        std::sync::Arc::clone(&herdr),
         claude_fork::ClaudeForks::new(
             std::sync::Arc::clone(&herdr),
             effects::fixture::test_fork_tools(),
@@ -469,7 +470,19 @@ fn a_reopened_reviewer_interrupts_and_deletes_the_codex_forks_a_stopped_one_left
             test_waits(),
             Ok(std::sync::Arc::clone(&hooks)),
         ),
-        codex_fork::CodexForks::new(herdr, log, test_waits(), Some(hooks)),
+        codex_fork::CodexForks::new(
+            std::sync::Arc::clone(&herdr),
+            log.clone(),
+            test_waits(),
+            Some(std::sync::Arc::clone(&hooks)),
+        ),
+        antigravity_fork::AntigravityForks::new(
+            herdr,
+            effects::fixture::test_fork_tools().wrapper(),
+            log,
+            test_waits(),
+            Some(hooks),
+        ),
     );
 
     let (done, discarded) = std::sync::mpsc::channel();

@@ -5,13 +5,20 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
-description = "Run-ahead's host for the agent of the pane, Claude Code or Codex."
+description = "Run-ahead's host for the agent of the pane: Claude Code, Codex, or Antigravity CLI."
 
 [dependencies]
+antigravity-fork = { path = "../antigravity-fork" }
 claude-fork = { path = "../claude-fork" }
 codex-fork = { path = "../codex-fork" }
 herdr-client = { path = "../herdr-client" }
 review-run-ahead = { path = "../review-run-ahead" }
+
+[dev-dependencies]
+agent-fork = { path = "../agent-fork" }
+herdr-client = { path = "../herdr-client", features = ["memory"] }
+serde_json.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

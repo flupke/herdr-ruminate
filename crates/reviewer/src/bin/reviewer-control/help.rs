@@ -20,6 +20,7 @@ Pane & page
   stats [--since T] [--until T]              show run-ahead statistics
 
 Setup
+  antigravity-plugin <install|uninstall>     manage the reviewer's Antigravity CLI hooks plugin
   codex-plugin <install|uninstall>           manage the reviewer's Codex hooks plugin
   herdr-app-mod script                       print a self-contained herdr-app mod installer
   mcp-cleanup [codex|claude|antigravity]     remove legacy herdr_reviewer MCP registrations

@@ -188,4 +188,5 @@ uninstall:
 	claude plugin uninstall $(CLAUDE_PLUGIN)
 	claude plugin marketplace remove $(CLAUDE_MARKETPLACE)
 	bin/reviewer-control codex-plugin uninstall
+	bin/reviewer-control antigravity-plugin uninstall
 	bin/reviewer-control mcp-cleanup --uninstall

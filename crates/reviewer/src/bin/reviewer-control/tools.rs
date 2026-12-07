@@ -10,6 +10,7 @@ use review_threads::{MessageId, ThreadId};
 use super::help;
 
 const CODEX_SESSION_ENV: &str = "CODEX_THREAD_ID";
+const ANTIGRAVITY_SESSION_ENV: &str = "ANTIGRAVITY_CONVERSATION_ID";
 
 pub(super) fn dispatch(command: &str, args: &[String]) -> Option<eyre::Result<()>> {
     match command {
@@ -69,9 +70,9 @@ fn resolve_endpoint(port: Option<u16>) -> eyre::Result<Endpoint> {
 }
 
 fn agent_session() -> Option<String> {
-    env::var(CODEX_SESSION_ENV)
-        .ok()
-        .filter(|value| !value.is_empty())
+    [CODEX_SESSION_ENV, ANTIGRAVITY_SESSION_ENV]
+        .into_iter()
+        .find_map(|name| env::var(name).ok().filter(|value| !value.is_empty()))
 }
 
 fn invoke(port: Option<u16>, access: String, operation: WireOperation) -> eyre::Result<()> {

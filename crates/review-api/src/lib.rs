@@ -29,7 +29,8 @@ pub enum Operation {
 pub struct Request {
     pub access: String,
     pub operation: Operation,
-    // Codex names its session in `CODEX_THREAD_ID`; Claude Code names none.
+    // Codex names its session in `CODEX_THREAD_ID` and Antigravity CLI in
+    // `ANTIGRAVITY_CONVERSATION_ID`; Claude Code names none.
     pub agent_session: Option<String>,
     response: oneshot::Sender<Result<Response, String>>,
 }

@@ -63,6 +63,7 @@ A run after a partial install is safe: what is already registered says so.
 - the link `.local/bin/reviewer-control`;
 - the link `.local/share/herdr-progressive-reviewer/reviewer`;
 - the Claude Code plugin (`.claude/plugins`);
+- the Antigravity CLI plugin (`.gemini/config/plugins/herdr-progressive-reviewer`), when `agy` is on `PATH`;
 - the two mods and their keys in `.config/herdr-app`;
 - no `herdr_reviewer` MCP registration in `.claude.json`, `.codex/config.toml`, or
   `.gemini/config/mcp_config.json` (any pre-existing `herdr_reviewer` entry is removed without
