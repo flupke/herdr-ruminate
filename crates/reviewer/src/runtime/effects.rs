@@ -400,22 +400,6 @@ impl Effects {
         }
     }
 
-    fn share_round(&self, on: bool) {
-        use review_explore_page_host::TunnelState;
-        match (&self.page_sharing, on) {
-            (Some(sharing), true) => sharing.open_tunnel(),
-            (Some(sharing), false) => sharing.close_tunnel(),
-            (None, on) => {
-                let state = if on {
-                    TunnelState::Failed("the Explore page is not served".into())
-                } else {
-                    TunnelState::Off
-                };
-                let _ = self.messages.send(ui_events::ExplorePageTunnel(state));
-            }
-        }
-    }
-
     fn resolve(&self, path: PathBuf) -> PathBuf {
         if path.is_relative() {
             self.repository.root().join(path)
@@ -589,8 +573,6 @@ impl ActionExecutors for Performer<'_, '_> {
         match action {
             ExplorePageAction::Open(screen) => self.effects.open_page(screen),
             ExplorePageAction::RetryShare => self.effects.retry_share(),
-            ExplorePageAction::OpenTunnel => self.effects.share_round(true),
-            ExplorePageAction::CloseTunnel => self.effects.share_round(false),
         }
         Ok(())
     }

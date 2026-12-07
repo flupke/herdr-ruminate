@@ -1,17 +1,14 @@
 use comment_editor::{CommentEditor, KeymapSetting};
 use review_explore_page_settings::{ExplorePageSetting, ExplorePageSettings};
-use review_explore_page_tunnel::TunnelState;
-use ui_actions::{Action, ExplorePageAction, SettingsAction};
-use ui_events::{ExplorePageSettingsLoaded, ExplorePageTunnel};
+use ui_actions::{Action, SettingsAction};
+use ui_events::ExplorePageSettingsLoaded;
 use ui_shortcuts::{
-    ExploreCommand, ExploreGlobalShortcut, ExplorePageSettingShortcut, ExploreSettingShortcut,
-    ExploreShortcut,
+    ExploreCommand, ExploreGlobalShortcut, ExploreSettingShortcut, ExploreShortcut,
 };
 use ui_theme::Palette;
 
 use super::flow::{Content, ConversationLayout};
 use super::input::ExploreKey;
-use super::network_page::TunnelView;
 use super::{Control, ExploreComponent, SettingControl};
 
 const FIRST_PORT_TITLE: &str = "First port · Enter save · Tab cancel";
@@ -20,7 +17,6 @@ const FIRST_PORT_TITLE: &str = "First port · Enter save · Tab cancel";
 pub(super) struct PageSettings {
     saved: ExplorePageSettings,
     field: Option<FieldEdit>,
-    tunnel: TunnelView,
 }
 
 struct FieldEdit {
@@ -29,10 +25,6 @@ struct FieldEdit {
 }
 
 impl PageSettings {
-    pub(super) fn tunnel(&self) -> &TunnelView {
-        &self.tunnel
-    }
-
     pub(super) fn editing(&self) -> bool {
         self.field.is_some()
     }
@@ -43,37 +35,11 @@ impl PageSettings {
             .map(|field| (&field.editor, FIRST_PORT_TITLE))
     }
 
-    pub(super) fn change(
-        &mut self,
-        setting: ExplorePageSettingShortcut,
-        keymap: &KeymapSetting,
-    ) -> Vec<Action> {
-        match setting {
-            ExplorePageSettingShortcut::Tunnel => self.set_tunnel(!self.tunnel.state().is_on()),
-            ExplorePageSettingShortcut::FirstPort => {
-                self.field = Some(FieldEdit {
-                    editor: CommentEditor::single_line(
-                        &self.saved.network.first_port.to_string(),
-                        keymap,
-                    ),
-                    error: None,
-                });
-                Vec::new()
-            }
-        }
-    }
-
-    pub(super) fn set_tunnel(&mut self, enabled: bool) -> Vec<Action> {
-        if enabled == self.tunnel.state().is_on() {
-            return Vec::new();
-        }
-        let (state, action) = if enabled {
-            (TunnelState::Opening, ExplorePageAction::OpenTunnel)
-        } else {
-            (TunnelState::Off, ExplorePageAction::CloseTunnel)
-        };
-        self.tunnel = TunnelView::new(state);
-        vec![Action::ExplorePage(action)]
+    pub(super) fn edit_first_port(&mut self, keymap: &KeymapSetting) {
+        self.field = Some(FieldEdit {
+            editor: CommentEditor::single_line(&self.saved.network.first_port.to_string(), keymap),
+            error: None,
+        });
     }
 
     fn save_field(&mut self) -> Vec<Action> {
@@ -123,30 +89,12 @@ impl PageSettings {
 
     fn lay_out(&self, layout: &mut ConversationLayout, palette: Palette) {
         let network = &self.saved.network;
-        let tunnel_on = self.tunnel.state().is_on();
         layout.gap();
         layout.text("Explore page settings:", palette.dim, None);
         layout.controls([(
             format!("First port: {}", network.first_port),
-            Control::Setting(SettingControl::Shortcut(ExploreSettingShortcut::Page(
-                ExplorePageSettingShortcut::FirstPort,
-            ))),
+            Control::Setting(SettingControl::Shortcut(ExploreSettingShortcut::FirstPort)),
         )]);
-        layout.radio_group(
-            "Share over a tunnel:",
-            [
-                (
-                    "Off",
-                    !tunnel_on,
-                    Control::Setting(SettingControl::Tunnel(false)),
-                ),
-                (
-                    "On",
-                    tunnel_on,
-                    Control::Setting(SettingControl::Tunnel(true)),
-                ),
-            ],
-        );
         let Some(edit) = &self.field else {
             return;
         };
@@ -160,10 +108,6 @@ impl PageSettings {
 impl ExploreComponent {
     pub(super) fn page_settings_loaded(&mut self, event: &ExplorePageSettingsLoaded) {
         self.page_settings.saved = event.0.clone();
-    }
-
-    pub(super) fn tunnel_reported(&mut self, event: &ExplorePageTunnel) {
-        self.page_settings.tunnel = TunnelView::new(event.0.clone());
     }
 
     pub(super) fn leave_page_setting(&mut self) {

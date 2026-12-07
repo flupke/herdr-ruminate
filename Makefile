@@ -28,7 +28,7 @@ lint: complexity explore-client-check
 	cargo clippy --workspace --all-targets
 	cargo run --quiet --locked -p check-changed -- --check-map
 
-# Level 2, with CRATES: the unit tests of those crates (`make test CRATES="quick-tunnel"`).
+# Level 2, with CRATES: the unit tests of those crates (`make test CRATES="review-explore-page-settings"`).
 # Level 3, without: every unit test of the workspace, doc tests included.
 # The reviewer's tests run the fake agent's program, which no test of theirs builds.
 CRATES ?=

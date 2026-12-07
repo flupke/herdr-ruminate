@@ -27,15 +27,7 @@ fn the_start_screen_shows_radio_settings_and_first_port_without_removed_settings
     let fixture = ExploreUi::start_screen(BASE, POLICY);
 
     let text = fixture.text();
-    for label in [
-        "Whose change:",
-        "● Mine",
-        "○ Others",
-        "First port: 8790",
-        "Share over a tunnel:",
-        "● Off",
-        "○ On",
-    ] {
+    for label in ["Whose change:", "● Mine", "○ Others", "First port: 8790"] {
         assert!(text.contains(label), "{label}: {text}");
     }
     let without_intro = text.replace("Start a question-first", "");

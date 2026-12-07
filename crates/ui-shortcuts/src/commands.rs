@@ -145,13 +145,7 @@ pub enum ExploreTurnShortcut {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ExploreSettingShortcut {
     Whose,
-    Page(ExplorePageSettingShortcut),
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ExplorePageSettingShortcut {
     FirstPort,
-    Tunnel,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

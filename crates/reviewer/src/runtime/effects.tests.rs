@@ -300,18 +300,15 @@ mod explore_page {
     use review_explore_page::{CommandRefusal, CommandSender, PageRound, RoundPublisher};
     use review_explore_page_host::{
         Browser, NetworkAccess, NetworkListener, PageDirectory, PageHost, PageOpener, PanePlace,
-        TunnelProgram, TunnelState,
     };
     use review_explore_page_settings::ExplorePageSetting;
     use review_ui::ExplorePageAction;
     use ui_events::{
         ExplorePageNotOpened, ExplorePageNotShared, ExplorePageSettingsLoaded, ExplorePageShared,
-        ExplorePageTunnel,
     };
 
     use review_test_support::GUARD;
 
-    use crate::runtime::effects::fixture::test_fork_tools;
     use crate::runtime::page_sharing::PageSharing;
 
     use super::*;
@@ -332,11 +329,17 @@ mod explore_page {
         });
         PageHost::start(
             PageRound::new(round.subscribe(), commands),
-            &PageDirectory::new(state),
-            &place(),
-            std::path::Path::new("/repositories/drafts"),
+            PageDirectory::new(state),
+            place(),
         )
         .unwrap()
+    }
+
+    fn shared_host(state: &Path) -> PageHost {
+        let host = host(state);
+        let listener = NetworkListener::bind_at(std::net::Ipv4Addr::LOCALHOST, 0).unwrap();
+        host.network().share(listener, |_| {});
+        host
     }
 
     fn read_pipe(path: &Path) -> mpsc::Receiver<String> {
@@ -381,7 +384,7 @@ mod explore_page {
     #[test]
     fn opening_the_page_runs_the_browser_with_its_address() {
         let pages = tempfile::tempdir().unwrap();
-        let host = host(pages.path());
+        let host = shared_host(pages.path());
         let address_file = pages.path().join("address_file");
         let addresses = read_pipe(&address_file);
         let mut fixture = EffectsFixture::new(RepoType::Git);
@@ -391,14 +394,14 @@ mod explore_page {
 
         fixture.perform([open()]);
 
-        assert_eq!(addresses.recv_timeout(GUARD).unwrap(), host.url());
+        assert_eq!(addresses.recv_timeout(GUARD).unwrap(), host.url().unwrap());
     }
 
     #[test]
     fn the_pane_opens_its_own_page_when_a_later_reviewer_of_its_tab_holds_the_record() {
         let pages = tempfile::tempdir().unwrap();
-        let own = host(pages.path());
-        let later = host(pages.path());
+        let own = shared_host(pages.path());
+        let later = shared_host(pages.path());
         let address_file = pages.path().join("address_file");
         let addresses = read_pipe(&address_file);
         let mut fixture = EffectsFixture::new(RepoType::Git);
@@ -409,14 +412,14 @@ mod explore_page {
         fixture.perform([open()]);
 
         let opened = addresses.recv_timeout(GUARD).unwrap();
-        assert_eq!(opened, own.url());
-        assert_ne!(opened, later.url());
+        assert_eq!(opened, own.url().unwrap());
+        assert_ne!(opened, later.url().unwrap());
     }
 
     #[test]
     fn a_browser_that_fails_tells_the_pane_why_with_the_address() {
         let pages = tempfile::tempdir().unwrap();
-        let host = host(pages.path());
+        let host = shared_host(pages.path());
         let address_file = pages.path().join("address_file");
         let mut fixture = EffectsFixture::new(RepoType::Git);
         fixture
@@ -426,7 +429,7 @@ mod explore_page {
         fixture.perform([open()]);
 
         let ExplorePageNotOpened(failure) = fixture.wait_for::<ExplorePageNotOpened>();
-        assert_eq!(failure.url.as_deref(), Some(host.url()));
+        assert_eq!(failure.url, Some(host.url().unwrap()));
         assert!(!failure.reason.is_empty());
     }
 
@@ -457,12 +460,8 @@ mod explore_page {
             .store
             .save_explore_page_setting(ExplorePageSetting::FirstPort(access.first_port))
             .unwrap();
-        let sharing = PageSharing::new(
-            host.network(),
-            fixture.background.clone(),
-            missing_tunnel(fixture.state.path()),
-        )
-        .at_address(std::net::Ipv4Addr::LOCALHOST);
+        let sharing = PageSharing::new(host.network(), fixture.background.clone())
+            .at_address(std::net::Ipv4Addr::LOCALHOST);
         sharing.apply(&access);
         let ExplorePageShared(url) = fixture.wait_for::<ExplorePageShared>();
         fixture.effects.share_page(sharing);
@@ -551,129 +550,5 @@ mod explore_page {
             address.port()
         );
         assert!(std::net::TcpStream::connect(address).is_ok());
-    }
-
-    fn missing_tunnel(state: &Path) -> TunnelProgram {
-        let mut tunnel = TunnelProgram::cloudflared(test_fork_tools().wrapper());
-        tunnel.program = state.join("no-cloudflared").into_os_string();
-        tunnel
-    }
-
-    const TUNNEL_HOST: &str = "quiet-river-stone-lamp.trycloudflare.com";
-
-    fn stand_in_tunnel(state: &Path) -> TunnelProgram {
-        let program = state.join("cloudflared");
-        std::fs::write(
-            &program,
-            format!(
-                "#!/bin/sh\nexec 3>'{}'\necho $$ > '{}'\necho 'INF |  https://{TUNNEL_HOST}  |' >&2\nexec sleep 600\n",
-                state.join("cloudflared.alive").display(),
-                state.join("cloudflared.pid").display()
-            ),
-        )
-        .unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let mut tunnel = missing_tunnel(state);
-        tunnel.program = program.into_os_string();
-        tunnel
-    }
-
-    fn tunnel_state(fixture: &mut EffectsFixture) -> TunnelState {
-        let ExplorePageTunnel(state) = fixture.wait_for::<ExplorePageTunnel>();
-        state
-    }
-
-    #[test]
-    fn the_pane_shares_the_running_round_over_a_tunnel_and_stops_it() {
-        let pages = tempfile::tempdir().unwrap();
-        let round = RoundPublisher::default();
-        let commands = CommandSender::new(|_, reply| {
-            reply.send(Err(CommandRefusal::Failed(
-                "No session in this test".into(),
-            )));
-        });
-        let host = PageHost::start(
-            PageRound::new(round.subscribe(), commands),
-            &PageDirectory::new(pages.path()),
-            &place(),
-            Path::new("/repositories/drafts"),
-        )
-        .unwrap();
-        let review = review_types::ReviewUnit::from("review");
-        let overview = review_explore::RoundOverview {
-            rail: Vec::new(),
-            decisions: Vec::new(),
-            earlier: Vec::new(),
-            title: review_explore::TabTitle::AgentWorking,
-            glossary: std::collections::BTreeMap::new(),
-        };
-        round.publish(
-            Some(review_explore_page::PublishedRound {
-                id: "r1",
-                review_unit: &review,
-                design: None,
-                changed_files: 0,
-                author: review_explore::ChangeAuthor::Reviewer,
-                cancellable: None,
-                earlier: false,
-                overview: &overview,
-                earlier_citations: &[],
-            }),
-            review_explore_page::RoundStage::AgentWorking {
-                request: "turn".into(),
-                sent_at_ms: None,
-                finishing_since_ms: None,
-                note: None,
-                answer: None,
-            },
-        );
-        let mut fixture = EffectsFixture::new(RepoType::Git);
-        let ended = read_pipe(&pages.path().join("cloudflared.alive"));
-        let sharing = PageSharing::new(
-            host.network(),
-            fixture.background.clone(),
-            stand_in_tunnel(pages.path()),
-        );
-        fixture.effects.share_page(sharing);
-
-        fixture.perform([Action::ExplorePage(ExplorePageAction::OpenTunnel)]);
-
-        assert_eq!(tunnel_state(&mut fixture), TunnelState::Opening);
-        let TunnelState::Open { url } = tunnel_state(&mut fixture) else {
-            panic!("the tunnel's link");
-        };
-        assert!(
-            url.starts_with(&format!("https://{TUNNEL_HOST}/?token=")),
-            "{url}"
-        );
-        assert!(!url.contains(host.url().rsplit('=').next().unwrap()));
-        let pid = std::fs::read_to_string(pages.path().join("cloudflared.pid")).unwrap();
-        let process = PathBuf::from(format!("/proc/{}", pid.trim()));
-        assert!(process.exists());
-
-        fixture.perform([Action::ExplorePage(ExplorePageAction::CloseTunnel)]);
-
-        assert_eq!(tunnel_state(&mut fixture), TunnelState::Off);
-        ended.recv_timeout(GUARD).expect("cloudflared ended");
-    }
-
-    #[test]
-    fn a_missing_cloudflared_reaches_the_pane_in_one_line() {
-        let pages = tempfile::tempdir().unwrap();
-        let host = host(pages.path());
-        let mut fixture = EffectsFixture::new(RepoType::Git);
-        let sharing = PageSharing::new(
-            host.network(),
-            fixture.background.clone(),
-            missing_tunnel(pages.path()),
-        );
-        fixture.effects.share_page(sharing);
-
-        fixture.perform([Action::ExplorePage(ExplorePageAction::OpenTunnel)]);
-
-        let TunnelState::Failed(reason) = tunnel_state(&mut fixture) else {
-            panic!("why there is no tunnel");
-        };
-        assert!(!reason.contains('\n'), "{reason}");
     }
 }

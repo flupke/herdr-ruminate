@@ -2,7 +2,7 @@ use super::*;
 use crate::ExplorePageAction;
 use review_explore_page_opening::PageNotOpened;
 
-const PAGE: &str = "http://127.0.0.1:41234/?token=0123456789abcdef0123456789abcdef";
+const PAGE: &str = "http://100.64.0.1:8790/?token=0123456789abcdef0123456789abcdef";
 
 fn opens_page(actions: &[Action]) -> bool {
     actions.contains(&Action::ExplorePage(ExplorePageAction::Open(
@@ -92,7 +92,7 @@ fn a_click_on_the_address_of_a_page_the_browser_could_not_open_copies_it() {
         }));
 
     assert_eq!(
-        fixture.click_actions("http://127.0.0.1:41234"),
+        fixture.click_actions("http://100.64.0.1:8790"),
         [Action::Terminal(crate::TerminalAction::CopyToClipboard(
             PAGE.into()
         ))]

@@ -19,11 +19,11 @@ impl ExploreComponent {
         layout.gap();
         layout.text(page.to_string(), palette.warning, None);
         if let Some(url) = &page.url {
-            layout.text("Open it in a browser on this machine:", palette.dim, None);
+            layout.text("Open it in a browser:", palette.dim, None);
             layout.link(
                 url.clone(),
                 palette.text,
-                Control::Network(NetworkControl::CopyLink(SharedLink::Local)),
+                Control::Network(NetworkControl::CopyLink(SharedLink::Unopened)),
             );
         }
     }

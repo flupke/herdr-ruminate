@@ -1,4 +1,4 @@
-import { appHome, focused, hc } from "herdr";
+import { appHome, focused } from "herdr";
 import { REVIEWER, fail, keyMod, machineOf, reviewTerminals, reviewerOn, run } from "./common.js";
 
 const OPEN_PAGE = `${appHome()}/mods/herdr-progressive-reviewer-page/open-page.sh`;
@@ -18,9 +18,7 @@ async function openPage() {
   if (!reviewer) return;
   const url = await pageAddress(controlOf(reviewer), place, machine);
   if (!url) return;
-  const forward = machine ? await sshForward(machine, url, controlOf(reviewer)) : [];
-  if (!forward) return;
-  const result = await run("bash", [OPEN_PAGE, url, ...forward], { timeout: OPEN_TIMEOUT_MS });
+  const result = await run("bash", [OPEN_PAGE, url], { timeout: OPEN_TIMEOUT_MS });
   if (result.code !== 0) fail(result.stderr.trim() || `exit ${result.code}`, "Cannot open the Explore page");
 }
 
@@ -34,63 +32,10 @@ async function pageAddress(control, place, machine) {
   if (result.code === 0 && url) return url;
   const where = machine ? ` on ${machine}` : "";
   const why = result.stderr.trim() || `exit ${result.code}`;
-  if (result.code === NO_PAGE) fail("Wait for the review pane to start.", `No Explore page${where}`);
+  if (result.code === NO_PAGE) fail("Wait for the review pane to start and connect to Tailscale.", `No Explore page${where}`);
   else if (why.includes("usage:")) fail("Run make install, which installs there too.", `Update the reviewer${where}`);
   else fail(why, `Cannot find the Explore page${where}`);
   return null;
-}
-
-// ssh reads options after its destination too.
-async function sshForward(machine, url, control) {
-  const port = /^http:\/\/127\.0\.0\.1:(\d+)\//.exec(url)?.[1];
-  if (!port) {
-    fail(url, `Cannot forward the Explore page from ${machine}`);
-    return null;
-  }
-  const added = await listed(machine);
-  if (added === undefined) return null;
-  const ssh = added && sshCommand(added);
-  if (!ssh) {
-    fail("Share it over a tunnel: O in the review pane.", `${machine} is not reached over ssh`);
-    return null;
-  }
-  const forward = [
-    "-o", "ExitOnForwardFailure=yes",
-    "-o", "BatchMode=yes",
-    "-L", `127.0.0.1:${port}:127.0.0.1:${port}`,
-    [control, "explore-page-wait", url].map(quoted).join(" "),
-  ];
-  return [machine, port, ...ssh, ...forward];
-}
-
-async function listed(machine) {
-  let result;
-  try {
-    result = await hc(["machine", "ls", "--json"]);
-  } catch (error) {
-    result = { code: -1, stdout: "", stderr: String(error?.message ?? error) };
-  }
-  try {
-    if (result.code === 0) return JSON.parse(result.stdout).machines?.find((m) => m.name === machine) ?? null;
-  } catch {
-  }
-  fail(result.stderr.trim() || `exit ${result.code}`, "Cannot list herdr-core's machines");
-  return undefined;
-}
-
-// hc runs the `--via` command of a machine as an sh line.
-function sshCommand(added) {
-  if (added.via) {
-    const program = added.target.trim().split(/\s+/)[0] ?? "";
-    return program.slice(program.lastIndexOf("/") + 1) === "ssh" ? ["sh", "-c", `exec ${added.target} "$@"`, "sh"] : null;
-  }
-  const hostPort = /^((?:[^@]*@)?)(?:\[([^\]]+)\]|([^:]+)):(\d+)$/.exec(added.target);
-  return hostPort ? ["ssh", "-p", hostPort[4], `${hostPort[1]}${hostPort[2] ?? hostPort[3]}`] : ["ssh", added.target];
-}
-
-// ssh runs its remote command in the remote user's shell.
-function quoted(word) {
-  return `'${word.replaceAll("'", "'\\''")}'`;
 }
 
 export default keyMod(openPage);

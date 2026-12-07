@@ -1,12 +1,5 @@
 # Other outside systems
 
-## cloudflared and Cloudflare quick tunnels
-
-- A quick tunnel's link can fail for a few seconds after `cloudflared` prints it, while Cloudflare registers the tunnel; a browser then shows a Cloudflare error page (version not recorded).
-- `cloudflared` forwards the public `Host` and an `https://` `Origin` to the local address (version not recorded).
-- Traffic is encrypted from the browser to Cloudflare and from Cloudflare to `cloudflared`, but Cloudflare sees the content (version not recorded).
-- A named tunnel needs a Cloudflare account and DNS; a quick tunnel needs neither (version not recorded).
-
 ## Browsers
 
 - Browsers keep cookies by host name, not by port: a cookie set by one port of `127.0.0.1` goes to every server on that address, and any of them can set cookies under the same names (version not recorded).

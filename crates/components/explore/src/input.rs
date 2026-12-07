@@ -60,8 +60,9 @@ impl ExploreComponent {
         self.editing = false;
         match setting {
             ExploreSettingShortcut::Whose => self.turn_over_whose(),
-            ExploreSettingShortcut::Page(setting) => {
-                self.page_settings.change(setting, &self.keymap)
+            ExploreSettingShortcut::FirstPort => {
+                self.page_settings.edit_first_port(&self.keymap);
+                Vec::new()
             }
         }
     }
@@ -71,7 +72,6 @@ impl ExploreComponent {
         match control {
             SettingControl::Shortcut(setting) => self.setting(setting),
             SettingControl::Author(author) => self.set_author(author),
-            SettingControl::Tunnel(enabled) => self.page_settings.set_tunnel(enabled),
         }
     }
 

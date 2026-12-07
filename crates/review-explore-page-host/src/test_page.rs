@@ -74,7 +74,7 @@ pub(crate) fn status(
         .unwrap_or_else(|| panic!("no status in {response:?}"))
 }
 
-pub(crate) fn request(
+fn request(
     address: SocketAddr,
     method: &str,
     target: &str,
@@ -123,7 +123,7 @@ fn past_rounds() -> PastRounds {
     })
 }
 
-pub(crate) fn page_host(state: &std::path::Path) -> (Arc<RoundPublisher>, PageHost) {
+fn page_host(state: &std::path::Path) -> (Arc<RoundPublisher>, PageHost) {
     let round = Arc::new(RoundPublisher::default());
     let owner = Arc::downgrade(&round);
     let commands = CommandSender::new(move |command, reply| match command {
@@ -137,12 +137,11 @@ pub(crate) fn page_host(state: &std::path::Path) -> (Arc<RoundPublisher>, PageHo
     });
     let host = PageHost::start(
         PageRound::new(round.subscribe(), commands).with_past_rounds(past_rounds()),
-        &PageDirectory::new(state),
-        &PanePlace {
+        PageDirectory::new(state),
+        PanePlace {
             workspace: WorkspaceId("w1".into()),
             tab: TabId("t1".into()),
         },
-        std::path::Path::new("/repositories/drafts"),
     )
     .unwrap();
     (round, host)

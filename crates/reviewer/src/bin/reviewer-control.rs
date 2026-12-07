@@ -135,7 +135,7 @@ fn dispatch_admin(command: &str, rest: &[String]) -> eyre::Result<()> {
         "mcp-cleanup" => mcp_cleanup::run(rest),
         "stats" => stats::Stats::from_args(rest.iter().cloned())?.run(),
         "explore-page" => explore_page::OpenExplorePage::from_env()?.run(),
-        "explore-page-address" | "explore-page-wait" | "open-url" => {
+        "explore-page-address" | "open-url" => {
             explore_page::run_page_key_command(command, rest.iter().cloned())
         }
         "codex-plugin" => codex_plugin(rest),

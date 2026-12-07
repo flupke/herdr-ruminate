@@ -176,7 +176,7 @@ fn open_page_script_opens_url_directly_without_reviewer_control() {
     .expect("write fake browser");
     fs::set_permissions(&browser, fs::Permissions::from_mode(0o755)).expect("chmod browser");
 
-    let url = "http://127.0.0.1:43210/?token=abc";
+    let url = "http://100.64.0.1:8790/?token=abc";
     let ok = Command::new("bash")
         .arg(&open_page)
         .arg(url)

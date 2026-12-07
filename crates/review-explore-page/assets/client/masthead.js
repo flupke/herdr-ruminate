@@ -519,7 +519,7 @@ const NOTIFY_NOTES = {
   on: 'on',
   off: 'off',
   blocked: "blocked in the browser's settings",
-  unavailable: 'needs localhost or the tunnel',
+  unavailable: 'needs HTTPS',
 };
 
 /**

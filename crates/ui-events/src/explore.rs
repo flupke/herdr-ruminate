@@ -67,9 +67,6 @@ pub struct ExplorePageShared(pub String);
 pub struct ExplorePageNotShared(pub String);
 
 #[derive(Clone, Debug)]
-pub struct ExplorePageTunnel(pub review_explore_page_tunnel::TunnelState);
-
-#[derive(Clone, Debug)]
 pub struct ExplorePageSettingsLoaded(pub review_explore_page_settings::ExplorePageSettings);
 
 #[derive(Clone, Debug, Eq, PartialEq)]

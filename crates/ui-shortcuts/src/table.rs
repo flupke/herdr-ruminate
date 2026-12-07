@@ -1,10 +1,10 @@
 use crate::Key;
 use crate::commands::{
     ApplicationShortcut, CommentShortcut, ConversationShortcut, DiffGlobalShortcut, DiffShortcut,
-    ExploreEvidenceShortcut, ExploreGlobalShortcut, ExplorePageSettingShortcut,
-    ExploreSettingShortcut, ExploreShortcut, ExploreTurnShortcut, FilesShortcut, HunkShortcut,
-    LocationShortcut, LspShortcut, MovementShortcut, OverlayShortcut, RevisionShortcut,
-    SearchMatchShortcut, SearchShortcut, ShortcutCommand, SourceShortcut, ThreadsShortcut,
+    ExploreEvidenceShortcut, ExploreGlobalShortcut, ExploreSettingShortcut, ExploreShortcut,
+    ExploreTurnShortcut, FilesShortcut, HunkShortcut, LocationShortcut, LspShortcut,
+    MovementShortcut, OverlayShortcut, RevisionShortcut, SearchMatchShortcut, SearchShortcut,
+    ShortcutCommand, SourceShortcut, ThreadsShortcut,
 };
 
 const fn application(command: ApplicationShortcut) -> ShortcutCommand {
@@ -652,18 +652,7 @@ pub(crate) const SHORTCUTS: &[ShortcutDefinition] = &[
         description: Some("Explore page settings: edit the first port"),
         bindings: &[ShortcutBinding::one(
             Key::Char('#'),
-            explore_setting(ExploreSettingShortcut::Page(
-                ExplorePageSettingShortcut::FirstPort,
-            )),
-        )],
-    },
-    ShortcutDefinition {
-        description: Some("Explore page: share the running round over a tunnel / stop sharing it"),
-        bindings: &[ShortcutBinding::one(
-            Key::Char('O'),
-            explore_setting(ExploreSettingShortcut::Page(
-                ExplorePageSettingShortcut::Tunnel,
-            )),
+            explore_setting(ExploreSettingShortcut::FirstPort),
         )],
     },
     ShortcutDefinition {

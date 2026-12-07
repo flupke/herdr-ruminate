@@ -1,8 +1,8 @@
 use super::*;
 use crate::ExplorePageAction;
 
-const URL: &str = "http://192.168.1.23:8790/?token=0123456789abcdef0123456789abcdef";
-const NEXT_URL: &str = "http://192.168.1.23:8790/?token=fedcba9876543210fedcba9876543210";
+const URL: &str = "http://100.64.0.1:8790/?token=0123456789abcdef0123456789abcdef";
+const NEXT_URL: &str = "http://100.64.0.1:8790/?token=fedcba9876543210fedcba9876543210";
 
 impl ExploreUi {
     fn scroll_to_end(&mut self) {
@@ -97,7 +97,7 @@ fn a_click_on_the_address_or_its_qr_code_copies_the_address() {
         URL.into(),
     ))];
 
-    assert_eq!(fixture.click_actions("http://192.168.1.23"), copy);
+    assert_eq!(fixture.click_actions("http://100.64.0.1"), copy);
     assert!(
         fixture.text().contains("Copied the page's address"),
         "{}",

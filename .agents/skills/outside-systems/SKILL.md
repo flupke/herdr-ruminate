@@ -1,6 +1,6 @@
 ---
 name: outside-systems
-description: Observed behaviour of the systems the reviewer drives (Herdr, herdr-app and hc, herdr-bus, Claude Code, Codex, Antigravity CLI, jj, gh, language servers, cloudflared, browsers, terminals), one line per fact with the version it was seen on. Load before relying on, testing or debugging how one of them behaves.
+description: Observed behaviour of the systems the reviewer drives (Herdr, herdr-app and hc, herdr-bus, Claude Code, Codex, Antigravity CLI, jj, gh, language servers, browsers, terminals), one line per fact with the version it was seen on. Load before relying on, testing or debugging how one of them behaves.
 ---
 
 # Outside systems
@@ -15,7 +15,7 @@ version it was seen on. Read only the file of the system you deal with:
 - [antigravity.md](references/antigravity.md): Antigravity CLI (`agy`), its OSC 7501 status, input line, dialogs, MCP servers and plugins.
 - [jj-gh.md](references/jj-gh.md): jj, Git and gh.
 - [language-servers.md](references/language-servers.md): rust-analyzer and Expert.
-- [other.md](references/other.md): cloudflared, browsers, terminals, Ratatui, Volta and Linux.
+- [other.md](references/other.md): browsers, terminals, Ratatui, Volta and Linux.
 
 A fact can go stale when the system updates: when what you see differs, trust what you see,
 and fix the line with the version you saw it on.

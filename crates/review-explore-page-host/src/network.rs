@@ -3,7 +3,7 @@ use std::io;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::pin::Pin;
 use std::process::Command;
-use std::sync::{Arc, Mutex, PoisonError, Weak, mpsc};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -12,10 +12,7 @@ pub use review_explore_page_settings::NetworkAccess;
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
-mod tunnel;
-
-use tunnel::Tunnels;
-pub use tunnel::{TunnelReport, TunnelState};
+use crate::{PageDirectory, PanePlace};
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -23,55 +20,38 @@ const STOP_TIMEOUT: Duration = Duration::from_secs(1);
 pub struct PageNetwork {
     round: PageRound,
     runtime: Handle,
-    shares: Arc<Mutex<Shares>>,
-}
-
-#[derive(Clone)]
-struct WeakNetwork {
-    round: PageRound,
-    runtime: Handle,
-    shares: Weak<Mutex<Shares>>,
-}
-
-impl WeakNetwork {
-    fn upgrade(&self) -> Option<PageNetwork> {
-        Some(PageNetwork {
-            round: self.round.clone(),
-            runtime: self.runtime.clone(),
-            shares: self.shares.upgrade()?,
-        })
-    }
-}
-
-#[derive(Default)]
-struct Shares {
-    tokens: Option<TokenRenewal>,
-    listener: Option<NetworkShare>,
-    tunnels: Tunnels,
-}
-
-impl Shares {
-    fn tokens(&mut self, round: &PageRound, runtime: &Handle) -> RoundTokens {
-        self.tokens
-            .get_or_insert_with(|| TokenRenewal::start(round, runtime))
-            .tokens
-            .clone()
-    }
-
-    fn release_tokens(&mut self) {
-        if self.listener.is_none() && !self.tunnels.running() {
-            self.tokens = None;
-        }
-    }
+    directory: PageDirectory,
+    place: PanePlace,
+    current_url: Arc<Mutex<Option<String>>>,
+    share: Arc<Mutex<Option<NetworkShare>>>,
 }
 
 impl PageNetwork {
-    pub(crate) fn new(round: PageRound, runtime: Handle) -> Self {
+    pub(crate) fn new(
+        round: PageRound,
+        runtime: Handle,
+        directory: PageDirectory,
+        place: PanePlace,
+    ) -> Self {
         Self {
             round,
             runtime,
-            shares: Arc::default(),
+            directory,
+            place,
+            current_url: Arc::default(),
+            share: Arc::default(),
         }
+    }
+
+    pub(crate) fn current_url(&self) -> Option<String> {
+        self.current_url
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(crate) fn url_handle(&self) -> Arc<Mutex<Option<String>>> {
+        Arc::clone(&self.current_url)
     }
 
     pub fn share(
@@ -81,8 +61,9 @@ impl PageNetwork {
     ) {
         self.unshare();
         let address = listener.address();
-        let mut shares = self.lock();
-        let tokens = shares.tokens(&self.round, &self.runtime);
+        let mut share = self.lock();
+        let renewal = TokenRenewal::start(&self.round, &self.runtime);
+        let tokens = renewal.tokens.clone();
         let page = ExplorePage::new(
             tokens.clone(),
             Hosts::network(address),
@@ -97,29 +78,34 @@ impl PageNetwork {
             };
             let _ = axum::serve(page_listener(listener), app).await;
         });
+        let current_url = Arc::clone(&self.current_url);
+        let directory = self.directory.clone();
+        let place = self.place.clone();
         tokens.announce_to(Some(Announcer {
             address,
-            announce: Box::new(announce),
+            announce: Box::new(move |url| {
+                let replaced = current_url
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .replace(url.to_owned());
+                let _ = directory.publish(&place, address, replaced.as_deref(), url);
+                announce(url);
+            }),
         }));
-        shares.listener = Some(NetworkShare { tokens, server });
+        *share = Some(NetworkShare { server, renewal });
     }
 
     pub fn unshare(&self) {
-        let mut shares = self.lock();
-        drop(shares.listener.take());
-        shares.release_tokens();
+        let mut share = self.lock();
+        drop(share.take());
+        *self
+            .current_url
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Shares> {
-        self.shares.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn downgrade(&self) -> WeakNetwork {
-        WeakNetwork {
-            round: self.round.clone(),
-            runtime: self.runtime.clone(),
-            shares: Arc::downgrade(&self.shares),
-        }
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<NetworkShare>> {
+        self.share.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -132,13 +118,11 @@ impl TokenRenewal {
     fn start(round: &PageRound, runtime: &Handle) -> Self {
         let tokens = RoundTokens::new(round.clone());
         let mut stages = round.stages().clone();
+        tokens.renew();
         let renewing = tokens.clone();
         let task = runtime.spawn(async move {
-            loop {
+            while stages.changed().await {
                 renewing.renew();
-                if !stages.changed().await {
-                    return;
-                }
             }
         });
         Self { tokens, task }
@@ -153,13 +137,13 @@ impl Drop for TokenRenewal {
 }
 
 struct NetworkShare {
-    tokens: RoundTokens,
     server: PageTask,
+    renewal: TokenRenewal,
 }
 
 impl Drop for NetworkShare {
     fn drop(&mut self) {
-        self.tokens.announce_to(None);
+        self.renewal.tokens.announce_to(None);
         self.server.abort();
         self.server.wait_for_end();
     }
@@ -388,20 +372,6 @@ impl RoundTokens {
     fn renew(&self) {
         let mut current = self.lock();
         self.renew_locked(&mut current);
-    }
-
-    fn running(&self) -> Option<String> {
-        self.round.stages().round()
-    }
-
-    fn token_of(&self, round: &str) -> Option<Token> {
-        let mut current = self.lock();
-        self.renew_locked(&mut current);
-        current
-            .token
-            .as_ref()
-            .filter(|token| token.round.as_deref() == Some(round))
-            .map(|token| token.token.clone())
     }
 
     fn announce_to(&self, announcer: Option<Announcer>) {

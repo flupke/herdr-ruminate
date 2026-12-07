@@ -135,7 +135,7 @@ impl<R: Rounds> ExplorePage<R> {
             .get(header::HOST)
             .and_then(|host| host.to_str().ok())
             .unwrap_or_default();
-        let socket = self.hosts.socket(host);
+        let socket = Hosts::socket(host);
         let Ok(policy) = HeaderValue::from_str(&content_security_policy(&socket)) else {
             return StatusCode::BAD_REQUEST.into_response();
         };

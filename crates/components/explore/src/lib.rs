@@ -41,7 +41,6 @@ use flow::ConversationLayout;
 enum SettingControl {
     Shortcut(ui_shortcuts::ExploreSettingShortcut),
     Author(ChangeAuthor),
-    Tunnel(bool),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -544,7 +543,6 @@ impl Component<Action> for ExploreComponent {
         subscriptions.subscribe(Self::page_not_opened);
         subscriptions.subscribe(Self::page_settings_loaded);
         subscriptions.subscribe(Self::run_ahead_unavailable);
-        subscriptions.subscribe(Self::tunnel_reported);
         subscriptions.subscribe(Self::start_block_set);
         subscriptions.subscribe(Self::start_step);
         subscriptions.subscribe(Self::page_stopped);

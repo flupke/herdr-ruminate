@@ -1655,7 +1655,6 @@ fn shortcut_help_scrolls_on_short_terminals() {
     }
 
     assert!(popup.contains("Explore page settings: edit the first port"));
-    assert!(popup.contains("Explore page: share the running round over a tunnel"));
 }
 
 #[test]

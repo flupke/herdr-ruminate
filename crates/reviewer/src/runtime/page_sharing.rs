@@ -1,10 +1,8 @@
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 
 use component_core::EventEnvelope;
 use crossbeam_channel::Sender as EventSender;
-use review_explore_page_host::{
-    NetworkAccess, NetworkListener, PageNetwork, TunnelProgram, TunnelReport,
-};
+use review_explore_page_host::{NetworkAccess, NetworkListener, PageNetwork};
 
 #[derive(Default)]
 struct ShareState {
@@ -16,22 +14,16 @@ pub(super) struct PageSharing {
     network: PageNetwork,
     events: EventSender<EventEnvelope>,
     state: Mutex<ShareState>,
-    tunnel: TunnelProgram,
     #[cfg(test)]
     bind_address: Option<std::net::Ipv4Addr>,
 }
 
 impl PageSharing {
-    pub(super) fn new(
-        network: PageNetwork,
-        events: EventSender<EventEnvelope>,
-        tunnel: TunnelProgram,
-    ) -> Self {
+    pub(super) fn new(network: PageNetwork, events: EventSender<EventEnvelope>) -> Self {
         Self {
             network,
             events,
             state: Mutex::new(ShareState::default()),
-            tunnel,
             #[cfg(test)]
             bind_address: None,
         }
@@ -41,18 +33,6 @@ impl PageSharing {
     pub(super) fn at_address(mut self, address: std::net::Ipv4Addr) -> Self {
         self.bind_address = Some(address);
         self
-    }
-
-    pub(super) fn open_tunnel(&self) {
-        let events = self.events.clone();
-        let report: TunnelReport = Arc::new(move |state| {
-            let _ = events.send(EventEnvelope::new(ui_events::ExplorePageTunnel(state)));
-        });
-        self.network.open_tunnel(&self.tunnel, &report);
-    }
-
-    pub(super) fn close_tunnel(&self) {
-        self.network.close_tunnel();
     }
 
     pub(super) fn apply(&self, access: &NetworkAccess) {

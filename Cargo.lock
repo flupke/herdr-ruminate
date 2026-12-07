@@ -1156,7 +1156,6 @@ dependencies = [
  "review-explore",
  "review-explore-page-opening",
  "review-explore-page-settings",
- "review-explore-page-tunnel",
  "review-repository",
  "review-source",
  "review-turn-path",
@@ -3832,14 +3831,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
 
 [[package]]
-name = "quick-tunnel"
-version = "0.2.0"
-dependencies = [
- "agent-fork",
- "tempfile",
-]
-
-[[package]]
 name = "quinn"
 version = "0.11.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4328,17 +4319,14 @@ dependencies = [
 name = "review-explore-page-host"
 version = "0.2.0"
 dependencies = [
- "agent-fork",
  "axum",
  "change-references",
  "herdr-client",
  "nix",
- "quick-tunnel",
  "review-explore",
  "review-explore-page",
  "review-explore-page-opening",
  "review-explore-page-settings",
- "review-explore-page-tunnel",
  "review-repository",
  "review-test-support",
  "review-types",
@@ -4382,10 +4370,6 @@ dependencies = [
  "serde",
  "serde_json",
 ]
-
-[[package]]
-name = "review-explore-page-tunnel"
-version = "0.2.0"
 
 [[package]]
 name = "review-explore-runner"
@@ -4718,7 +4702,6 @@ dependencies = [
  "review-explore",
  "review-explore-page-opening",
  "review-explore-page-settings",
- "review-explore-page-tunnel",
  "review-hunks",
  "review-lsp",
  "review-repository",
@@ -6162,7 +6145,6 @@ dependencies = [
  "review-explore",
  "review-explore-page-opening",
  "review-explore-page-settings",
- "review-explore-page-tunnel",
  "review-hunks",
  "review-lsp",
  "review-repository",

@@ -1,10 +1,8 @@
 use std::env;
-use std::io::Write as _;
 use std::path::PathBuf;
-use std::time::Duration;
 
 use herdr_client::protocol::{PluginContext, TabId, WorkspaceId};
-use review_explore_page_host::{Browser, PageDirectory, PageOpener, PanePlace, page_answers};
+use review_explore_page_host::{Browser, PageDirectory, PageOpener, PanePlace};
 use review_explore_page_opening::PageScreen;
 
 pub(super) struct OpenExplorePage(PageOpener);
@@ -45,10 +43,6 @@ pub(super) fn run_page_key_command(
 ) -> eyre::Result<()> {
     match command {
         "explore-page-address" => PrintPageAddress::from_args(args)?.run(),
-        "explore-page-wait" => {
-            WaitForPage::from_args(args)?.run();
-            Ok(())
-        }
         _ => open_url(args),
     }
 }
@@ -79,44 +73,6 @@ impl PrintPageAddress {
         };
         println!("{url}");
         Ok(())
-    }
-}
-
-// sshd closes an ssh command's output once ssh goes, while the shell that runs it stays.
-// An ssh command's environment may name another state folder than the reviewer's.
-struct WaitForPage {
-    port: u16,
-}
-
-const PAGE_POLL: Duration = Duration::from_secs(2);
-
-const MISSES_TO_CLOSE: u32 = 2;
-
-impl WaitForPage {
-    fn from_args(args: impl Iterator<Item = String>) -> eyre::Result<Self> {
-        let usage = || eyre::eyre!("usage: reviewer-control explore-page-wait <url>");
-        let [url] = <[String; 1]>::try_from(args.collect::<Vec<_>>()).map_err(|_| usage())?;
-        let port = url
-            .strip_prefix("http://127.0.0.1:")
-            .and_then(|rest| rest.split(['/', '?']).next())
-            .and_then(|port| port.parse().ok())
-            .ok_or_else(usage)?;
-        Ok(Self { port })
-    }
-
-    fn run(&self) {
-        let mut output = std::io::stdout();
-        // ssh drops a lone newline: writing it fails once sshd closed the output.
-        let mut connected = || writeln!(output).and_then(|()| output.flush()).is_ok();
-        let mut misses = 0;
-        while misses < MISSES_TO_CLOSE && connected() {
-            misses = if page_answers(self.port) {
-                0
-            } else {
-                misses + 1
-            };
-            std::thread::sleep(PAGE_POLL);
-        }
     }
 }
 

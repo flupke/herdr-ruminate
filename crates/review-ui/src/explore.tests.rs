@@ -35,8 +35,6 @@ mod phone;
 mod recovery;
 #[path = "explore_round_settings.tests.rs"]
 mod round_settings;
-#[path = "explore_tunnel.tests.rs"]
-mod tunnel;
 
 const BASE: &[u8] = b"pub fn policy() -> bool { false }\n";
 const POLICY: &[u8] = b"pub fn policy() -> bool { true }\n// untouched middle\n// other evidence\n";

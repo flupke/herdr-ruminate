@@ -121,22 +121,9 @@ fn first_view(
 fn the_tailscale_page_lists_and_opens_past_rounds() {
     let shared = Shared::start();
     let path = format!("/ws?past={PAST}");
-    let loopback = shared.host.url().to_owned();
-    let port = loopback
-        .trim_start_matches("http://127.0.0.1:")
-        .split('/')
-        .next()
-        .unwrap()
-        .parse::<u16>()
-        .unwrap();
-    let here = std::net::SocketAddr::from(([127, 0, 0, 1], port));
 
-    let mut on_this_machine = socket(here, &loopback, &path);
     let mut on_tailscale = socket(shared.address, &shared.first, &path);
 
-    let view = first_view(&mut on_this_machine);
-    assert_eq!(view["past"]["round"], PAST);
-    assert_eq!(view["past_rounds"][0]["rounds"][0]["id"], PAST);
     let view = first_view(&mut on_tailscale);
     assert_eq!(view["past"]["round"], PAST);
     assert_eq!(view["past_rounds"][0]["rounds"][0]["id"], PAST);
@@ -205,12 +192,12 @@ fn the_network_page_answers_only_the_address_it_gave_out() {
 }
 
 #[test]
-fn the_network_listener_serves_neither_mcp_nor_the_page_of_this_machine() {
+fn the_network_listener_serves_neither_mcp_nor_unknown_tokens() {
     let shared = Shared::start();
     shared.start_round("r1");
 
     assert_eq!(shared.status("POST", "/mcp", &[]), 404);
-    assert_eq!(shared.open(shared.host.url()), 403);
+    assert_eq!(shared.status("GET", "/?token=wrong", &[]), 403);
 }
 
 #[test]

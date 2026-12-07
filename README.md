@@ -107,13 +107,10 @@ remove those client-only mods later, pipe the same command to `bash -s uninstall
 
 On another machine, the review pane does not follow
 your window's focus: it stays on the agent it opened beside, unless a herdr-app runs on that
-machine too, whose focus it then follows. The pane itself opens the Explore page only in a
-browser of that machine: press `ctrl-b o` in its tab to open the page in your browser, through
-an ssh forward of its port that lasts as long as the pane and your herdr-app. That needs a
-machine you added over ssh (`hc machine add <host>`, or `--via 'ssh ...'`); for another, share a
-round over a tunnel with `O` in the pane. The Explore page is always served on this machine's
-Tailscale IPv4 address (starting at First port, 8790 by default), so you can open it from any
-computer or phone on Tailscale using the URL or QR code in the Explore tab.
+machine too, whose focus it then follows. The Explore page is served only on the reviewer
+machine's Tailscale IPv4 address (starting at First port, 8790 by default): press `ctrl-b o`
+in its tab to open that Tailscale URL directly in your browser, or use the URL or QR code in
+the Explore tab from any computer or phone on Tailscale.
 
 ## Get started
 

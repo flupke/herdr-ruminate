@@ -76,21 +76,8 @@ hc <name> run --bg --keep --no-parent --cwd <repository> --label herdr.space=<sp
 5. `do pane.focus '{"terminal": "rs/t1"}'`, then `do mod.open:herdr-progressive-reviewer`
    presses the launcher's key.
 
-## A machine over ssh, for the page key
+## Opening the page in the sandbox
 
-The sandbox shares its loopback with such a machine, where the forward and the page would want
-one port, and it cannot make a namespace of its own (Ubuntu's AppArmor forbids unprivileged user
-namespaces). So run the machine on the host:
-
-1. A private `sshd -f <config>` on `127.0.0.1:2222` as the user, with a host key, an
-   `AuthorizedKeysFile` and `UsePAM no`. Its `ForceCommand` unsets every `HC_*` and `HERDR*`
-   variable, points `HOME` and `XDG_RUNTIME_DIR` at a short scratch folder, never the user's,
-   and runs `sh -c "$SSH_ORIGINAL_COMMAND"`.
-2. socat bridges a Unix socket in a folder the sandbox shares (`<checkout>/target/...`) to
-   that port.
-3. An ssh config there (`ProxyCommand socat - UNIX-CONNECT:<socket>`, its own key and
-   `UserKnownHostsFile`) reaches it from the sandbox: `hc <name> machine add --via 'ssh -F
-   <config> <host>' --name rs --install`.
-4. The sandbox's herdr-app has `BROWSER=true`. Run `herdr-app-mod/explore-page/open-page.sh <url>`
-   with `env -u BROWSER` (`app-sandbox run`) to see the address its `xdg-open` stand-in logs in
-   the sandbox's `/tmp/opened.log`.
+The sandbox's herdr-app has `BROWSER=true`. Run `herdr-app-mod/explore-page/open-page.sh <url>`
+with `env -u BROWSER` (`app-sandbox run`) to see the address its `xdg-open` stand-in logs in
+the sandbox's `/tmp/opened.log`.

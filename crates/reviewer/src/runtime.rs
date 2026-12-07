@@ -49,7 +49,7 @@ use ratatui::backend::Backend;
 use review_explore_page::{
     CommandSender, PageConversation, PageRound, PastRounds, RoundFeed, RoundPublisher, ThreadsFeed,
 };
-use review_explore_page_host::{Browser, PageDirectory, PageHost, PanePlace, TunnelProgram};
+use review_explore_page_host::{Browser, PageDirectory, PageHost, PanePlace};
 use review_explore_page_settings::ExplorePageSettings;
 use review_explore_session as explore_session;
 use review_repository::repository::Repository;
@@ -211,7 +211,6 @@ impl Runtime {
             page_threads.subscribe(),
             past_rounds,
             &explore_page,
-            TunnelProgram::cloudflared(claude_fork::ForkTools::beside_current_exe()?.wrapper()),
             &mut effects,
             &event_sender,
         );
@@ -320,17 +319,12 @@ impl Runtime {
         });
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "each is one part of the page the runtime serves"
-    )]
     fn serve_explore_page(
         &self,
         stages: RoundFeed,
         threads: ThreadsFeed,
         past: PastRounds,
         settings: &ExplorePageSettings,
-        tunnel: TunnelProgram,
         effects: &mut Effects,
         events: &EventSender<EventEnvelope>,
     ) -> Option<PageHost> {
@@ -343,8 +337,7 @@ impl Runtime {
         let round = PageRound::new(stages, commands)
             .with_conversation(conversation)
             .with_past_rounds(past);
-        let review = self.repository.root();
-        let host = match PageHost::start(round, &directory, &self.page_place(), review) {
+        let host = match PageHost::start(round, directory, self.page_place()) {
             Ok(host) => host,
             Err(error) => {
                 let _ = events.send(EventEnvelope::new(ui_events::ToastRequested {
@@ -354,7 +347,7 @@ impl Runtime {
                 return None;
             }
         };
-        let sharing = page_sharing::PageSharing::new(host.network(), events.clone(), tunnel);
+        let sharing = page_sharing::PageSharing::new(host.network(), events.clone());
         sharing.apply(&settings.network);
         effects.share_page(sharing);
         effects.open_page_with(host.opener(Browser::from_env()));

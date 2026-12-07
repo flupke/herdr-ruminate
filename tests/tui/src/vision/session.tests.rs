@@ -259,12 +259,12 @@ fn the_host_reaches_the_explore_page_the_action_opened_in_the_sandbox() {
     fixture.ask();
     let page = fixture.session.explore_page(&fixture.vision).unwrap();
     let port = loopback_port(&page).unwrap();
+    assert_eq!(port, fixture.session.scratch.page_port());
     let path = page.split_once(&format!(":{port}")).unwrap().1;
     assert_eq!(status_line(port, path), "HTTP/1.1 303 See Other", "{page}");
-    let network = fixture.session.scratch.page_port();
     assert!(
-        status_line(network, "/").starts_with("HTTP/1.1 403"),
-        "port {network}"
+        status_line(port, "/").starts_with("HTTP/1.1 403"),
+        "port {port}"
     );
 }
 

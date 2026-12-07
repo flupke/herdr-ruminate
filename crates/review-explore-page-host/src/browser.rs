@@ -2,6 +2,7 @@ use std::env;
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use review_explore_page_opening::{PageNotOpened, PageScreen};
 
@@ -15,7 +16,7 @@ pub struct PageOpener {
 
 #[derive(Clone, Debug)]
 enum PageSource {
-    Served(String),
+    Live(Arc<Mutex<Option<String>>>),
     Recorded {
         pages: PageDirectory,
         place: PanePlace,
@@ -30,16 +31,23 @@ impl PageOpener {
         }
     }
 
-    pub(crate) fn served(address: String, browser: Browser) -> Self {
+    pub(crate) fn live(url: Arc<Mutex<Option<String>>>, browser: Browser) -> Self {
         Self {
-            page: PageSource::Served(address),
+            page: PageSource::Live(url),
             browser,
         }
     }
 
     pub fn open(&self, screen: PageScreen) -> Result<(), PageNotOpened> {
         let address = match &self.page {
-            PageSource::Served(address) => address.clone(),
+            PageSource::Live(url) => url
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
+                .ok_or_else(|| PageNotOpened {
+                    url: None,
+                    reason: "the Explore page is not served on Tailscale".into(),
+                })?,
             PageSource::Recorded { pages, place } => pages
                 .address(place)
                 .map_err(|error| PageNotOpened {

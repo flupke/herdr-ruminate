@@ -786,12 +786,6 @@ impl PageRound {
     }
 
     #[must_use]
-    pub fn without_past_rounds(mut self) -> Self {
-        self.past = None;
-        self
-    }
-
-    #[must_use]
     pub fn with_conversation(mut self, conversation: PageConversation) -> Self {
         self.conversation = Some(conversation);
         self

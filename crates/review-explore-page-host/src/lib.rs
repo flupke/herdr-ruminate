@@ -2,20 +2,19 @@ mod browser;
 mod network;
 
 pub use browser::{Browser, PageOpener};
-pub use network::{NetworkAccess, NetworkListener, PageNetwork, TunnelReport, TunnelState};
-pub use quick_tunnel::TunnelProgram;
+pub use network::{NetworkAccess, NetworkListener, PageNetwork};
 
 use std::fmt::Write as _;
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::{self, Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::net::{SocketAddr, TcpStream};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use herdr_client::protocol::{TabId, WorkspaceId};
-use review_explore_page::{ExplorePage, Hosts, PageFiles, PageRound, Rounds, Token, page_listener};
+use review_explore_page::PageRound;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::oneshot;
@@ -27,12 +26,8 @@ pub struct PageDirectory(PathBuf);
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 struct PageAddress {
-    port: u16,
+    address: SocketAddr,
     url: String,
-    #[serde(default)]
-    token: String,
-    #[serde(default)]
-    review: PathBuf,
 }
 
 // herdr-app runs a review pane in each tab of a space, which is a Herdr workspace.
@@ -44,23 +39,29 @@ pub struct PanePlace {
 
 impl PageAddress {
     fn answers(&self) -> bool {
-        page_answers(self.port)
+        let Some(target) = self
+            .url
+            .split_once("://")
+            .and_then(|(_, rest)| rest.find('/').map(|slash| &rest[slash..]))
+        else {
+            return false;
+        };
+        page_answers(self.address, target)
     }
 }
 
-pub fn page_answers(port: u16) -> bool {
-    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+fn page_answers(address: SocketAddr, target: &str) -> bool {
     let health = || -> io::Result<bool> {
         let mut stream = TcpStream::connect_timeout(&address, ANSWER_TIMEOUT)?;
         stream.set_read_timeout(Some(ANSWER_TIMEOUT))?;
         stream.set_write_timeout(Some(ANSWER_TIMEOUT))?;
         write!(
             stream,
-            "GET /health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"
+            "GET {target} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"
         )?;
         let mut status = [0; 12];
         stream.read_exact(&mut status)?;
-        Ok(status.ends_with(b" 204"))
+        Ok(status.ends_with(b" 303"))
     };
     health().unwrap_or(false)
 }
@@ -95,15 +96,26 @@ impl PageDirectory {
         self.0.join(name)
     }
 
-    fn closed(&self, place: &PanePlace, review: &Path) -> Option<PageAddress> {
-        let record = fs::read(self.record(place)).ok()?;
-        serde_json::from_slice::<PageAddress>(&record)
-            .ok()
-            .filter(|address| address.review == review && !address.token.is_empty())
-            .filter(|address| !address.answers())
-    }
-
-    fn publish(&self, record: &Path, address: &PageAddress) -> io::Result<()> {
+    pub(crate) fn publish(
+        &self,
+        place: &PanePlace,
+        address: SocketAddr,
+        replaced: Option<&str>,
+        url: &str,
+    ) -> io::Result<()> {
+        let record = self.record(place);
+        if let Some(replaced) = replaced {
+            let recorded = fs::read(&record)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<PageAddress>(&bytes).ok());
+            if recorded.is_none_or(|recorded| recorded.url != replaced) {
+                return Ok(());
+            }
+        }
+        let page = PageAddress {
+            address,
+            url: url.to_owned(),
+        };
         DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -115,58 +127,20 @@ impl PageDirectory {
             .truncate(true)
             .mode(0o600)
             .open(&partial)?;
-        file.write_all(&serde_json::to_vec(address)?)?;
+        file.write_all(&serde_json::to_vec(&page)?)?;
         file.sync_all()?;
-        fs::rename(&partial, record)
+        fs::rename(&partial, &record)
     }
 }
 
 pub struct PageHost {
-    address: PageAddress,
-    record: PathBuf,
     network: PageNetwork,
     stop: Option<oneshot::Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl PageHost {
-    pub fn start(
-        round: PageRound,
-        directory: &PageDirectory,
-        place: &PanePlace,
-        review: &Path,
-    ) -> io::Result<Self> {
-        let earlier = directory.closed(place, review);
-        let (listener, token) = earlier
-            .and_then(|earlier| {
-                let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, earlier.port));
-                Some((listener.ok()?, Token::chosen(earlier.token).ok()?))
-            })
-            .map_or_else(
-                || {
-                    std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-                        .map(|listener| (listener, Token::random()))
-                },
-                Ok,
-            )?;
-        listener.set_nonblocking(true)?;
-        let port = listener.local_addr()?.port();
-        let address = PageAddress {
-            port,
-            url: token.loopback_url(port),
-            token: token.to_string(),
-            review: review.to_owned(),
-        };
-        let page = ExplorePage::new(
-            OneRound {
-                token,
-                round: round.clone(),
-            },
-            Hosts::loopback(port),
-            PageFiles::embedded(),
-            |_| {},
-        );
-        let app = page.into_router(axum::Router::new());
+    pub fn start(round: PageRound, directory: PageDirectory, place: PanePlace) -> io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
@@ -176,33 +150,22 @@ impl PageHost {
             .name("explore-page".into())
             .spawn(move || {
                 runtime.block_on(async move {
-                    let Ok(listener) = tokio::net::TcpListener::from_std(listener) else {
-                        return;
-                    };
-                    let _ = axum::serve(page_listener(listener), app)
-                        .with_graceful_shutdown(async move {
-                            let _ = stopped.await;
-                        })
-                        .await;
+                    let _ = stopped.await;
                 });
             })?;
-        let host = Self {
-            address,
-            record: directory.record(place),
-            network: PageNetwork::new(round, handle),
+        Ok(Self {
+            network: PageNetwork::new(round, handle, directory, place),
             stop: Some(stop),
             thread: Some(thread),
-        };
-        directory.publish(&host.record, &host.address)?;
-        Ok(host)
+        })
     }
 
-    pub fn url(&self) -> &str {
-        &self.address.url
+    pub fn url(&self) -> Option<String> {
+        self.network.current_url()
     }
 
     pub fn opener(&self, browser: Browser) -> PageOpener {
-        PageOpener::served(self.address.url.clone(), browser)
+        PageOpener::live(self.network.url_handle(), browser)
     }
 
     pub fn network(&self) -> PageNetwork {
@@ -213,24 +176,12 @@ impl PageHost {
 impl Drop for PageHost {
     fn drop(&mut self) {
         self.network.unshare();
-        self.network.end_tunnels();
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
         }
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
-    }
-}
-
-struct OneRound {
-    token: Token,
-    round: PageRound,
-}
-
-impl Rounds for OneRound {
-    fn find(&self, token: &str) -> Option<PageRound> {
-        self.token.matches(token).then(|| self.round.clone())
     }
 }
 

@@ -31,10 +31,6 @@ impl Token {
         format!("http://{address}/?token={}", self.0)
     }
 
-    pub fn tunnel_url(&self, host: &str) -> String {
-        format!("https://{host}/?token={}", self.0)
-    }
-
     pub fn loopback_url(&self, port: u16) -> String {
         self.url(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
     }
@@ -62,34 +58,18 @@ impl fmt::Display for Token {
 // browser's report of a policy violation, may carry none.
 pub struct Hosts {
     names: Vec<String>,
-    scheme: Scheme,
-}
-
-#[derive(Clone, Copy)]
-enum Scheme {
-    Http,
-    Https,
 }
 
 impl Hosts {
     pub fn loopback(port: u16) -> Self {
         Self {
             names: vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")],
-            scheme: Scheme::Http,
         }
     }
 
     pub fn network(address: SocketAddr) -> Self {
         Self {
             names: vec![address.to_string()],
-            scheme: Scheme::Http,
-        }
-    }
-
-    pub fn tunnel(host: &str) -> Self {
-        Self {
-            names: vec![host.to_owned()],
-            scheme: Scheme::Https,
         }
     }
 
@@ -100,25 +80,15 @@ impl Hosts {
             .filter(|host| self.names.iter().any(|allowed| allowed == host))
             .ok_or(PageEvent::UnknownHost)?;
         match headers.get(header::ORIGIN) {
-            Some(origin) if origin.as_bytes() != self.origin(host).as_bytes() => {
+            Some(origin) if origin.as_bytes() != format!("http://{host}").as_bytes() => {
                 Err(PageEvent::ForeignOrigin)
             }
             _ => Ok(CookieScope::of(host)),
         }
     }
 
-    fn origin(&self, host: &str) -> String {
-        match self.scheme {
-            Scheme::Http => format!("http://{host}"),
-            Scheme::Https => format!("https://{host}"),
-        }
-    }
-
-    pub(crate) fn socket(&self, host: &str) -> String {
-        match self.scheme {
-            Scheme::Http => format!("ws://{host}"),
-            Scheme::Https => format!("wss://{host}"),
-        }
+    pub(crate) fn socket(host: &str) -> String {
+        format!("ws://{host}")
     }
 }
 
