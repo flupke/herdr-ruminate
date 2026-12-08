@@ -83,9 +83,11 @@ enum Payload {
     },
     #[serde(rename_all = "camelCase")]
     PreToolUse {
+        #[serde(default)]
         conversation_id: String,
         #[serde(default)]
         parent_conversation_id: Option<String>,
+        #[serde(default)]
         tool_call: ToolCall,
     },
     #[serde(rename_all = "camelCase")]
@@ -98,8 +100,9 @@ enum Payload {
     Other,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct ToolCall {
+    #[serde(default)]
     name: String,
     #[serde(default)]
     args: Value,
@@ -111,7 +114,19 @@ fn hook(
     agent: u32,
     payload: &[u8],
 ) -> Option<String> {
-    match serde_json::from_slice::<Payload>(payload).ok()? {
+    match serde_json::from_slice::<Payload>(payload) {
+        Ok(parsed) => answer(root, target, agent, parsed),
+        Err(_) => is_pre_tool_use(payload).then(allow),
+    }
+}
+
+fn answer(
+    root: Option<&HookRoot>,
+    target: Option<&HookTarget<'_>>,
+    agent: u32,
+    payload: Payload,
+) -> Option<String> {
+    match payload {
         Payload::SessionStart {
             parent_conversation_id,
             ..
@@ -165,12 +180,12 @@ fn hook(
             conversation_id,
             parent_conversation_id,
             tool_call,
-        } => guard_tool(
-            root?,
+        } => Some(guard_tool(
+            root,
             &conversation_id,
             parent_conversation_id.as_deref(),
             &tool_call,
-        ),
+        )),
         Payload::Stop {
             conversation_id, ..
         } => {
@@ -217,24 +232,35 @@ fn terminate_with(reason: &str) -> String {
     .to_string()
 }
 
+// Antigravity CLI denies a tool call when the answer has no `decision`, so every call outside a
+// fork gets an explicit allow.
 fn guard_tool(
-    root: &HookRoot,
+    root: Option<&HookRoot>,
     session: &str,
     parent_session: Option<&str>,
     tool_call: &ToolCall,
-) -> Option<String> {
-    let guarded = root.is_antigravity_fork(session)
-        || parent_session
-            .filter(|parent| !parent.is_empty())
-            .is_some_and(|parent| root.is_antigravity_fork(parent));
-    if !guarded {
-        return None;
-    }
-    let decision = match crate::guard::tool_refusal(&tool_call.name, &tool_call.args) {
-        Some(reason) => json!({"decision": "deny", "reason": reason}),
-        None => json!({"decision": "allow"}),
+) -> String {
+    let is_fork =
+        |id: &str| !id.is_empty() && root.is_some_and(|root| root.is_antigravity_fork(id));
+    let refusal = if is_fork(session) || parent_session.is_some_and(is_fork) {
+        crate::guard::tool_refusal(&tool_call.name, &tool_call.args)
+    } else {
+        None
     };
-    Some(decision.to_string())
+    match refusal {
+        Some(reason) => json!({"decision": "deny", "reason": reason}).to_string(),
+        None => allow(),
+    }
+}
+
+fn allow() -> String {
+    json!({"decision": "allow"}).to_string()
+}
+
+// A PreToolUse payload that does not parse still needs a decision, or Antigravity CLI denies it.
+fn is_pre_tool_use(payload: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(payload)
+        .is_ok_and(|payload| payload["hookEventName"] == "PreToolUse")
 }
 
 // Antigravity CLI runs command hooks through `sh -c`, so the immediate parent may be the shell

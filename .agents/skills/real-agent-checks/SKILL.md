@@ -98,7 +98,7 @@ scripts/dev-shell cargo build -p reviewer --bin reviewer-control
 scripts/dev-shell cargo nextest run -p reviewer --test antigravity_run_ahead --run-ignored only
 ```
 
-It passed with Antigravity CLI 1.5.25 and herdr-core 0.1.20.
+It passed with Antigravity CLI 1.5.25 and herdr-core 0.1.20, and with Antigravity CLI 1.5.26.
 
 ## Run-ahead with real Claude Code under herdr-app
 

@@ -163,6 +163,38 @@ fn pre_invocation_zero_confirms_an_expected_prompt() {
     assert_eq!(expectation.wait(WAIT), Some(Heard::Submitted));
 }
 
+fn decision_of(answer: Option<String>) -> Value {
+    let answer = answer.expect("PreToolUse always answers with a decision");
+    serde_json::from_str::<Value>(&answer).unwrap()["decision"].clone()
+}
+
+#[test]
+fn pre_tool_use_allows_explicitly_outside_herdr_without_a_conversation_or_when_unreadable() {
+    let (_runtime, root, _directory, _hooks) = setup();
+    root.mark_antigravity_fork("fork-1").unwrap();
+    let bare = json!({"hookEventName": "PreToolUse", "toolCall": {"name": "write_file"}}).to_string();
+    let mistyped = json!({"hookEventName": "PreToolUse", "conversationId": 7}).to_string();
+    let run_command = json!({
+        "hookEventName": "PreToolUse",
+        "conversationId": "live-1",
+        "toolCall": {"name": "run_command", "args": {"CommandLine": "rm -rf /tmp/x"}},
+    })
+    .to_string();
+
+    for (root, payload) in [
+        (None, &bare),
+        (Some(&root), &bare),
+        (None, &run_command),
+        (Some(&root), &mistyped),
+    ] {
+        assert_eq!(
+            decision_of(hook(root, None, std::process::id(), payload.as_bytes())),
+            "allow",
+            "{payload}"
+        );
+    }
+}
+
 #[test]
 fn pre_tool_use_guards_only_marked_antigravity_forks() {
     let (_runtime, root, _directory, _hooks) = setup();
@@ -179,13 +211,13 @@ fn pre_tool_use_guards_only_marked_antigravity_forks() {
     };
 
     assert_eq!(
-        hook(
+        decision_of(hook(
             Some(&root),
             None,
             std::process::id(),
             write_call("live-1").as_bytes()
-        ),
-        None
+        )),
+        "allow"
     );
 
     root.mark_antigravity_fork("fork-1").unwrap();
@@ -209,20 +241,25 @@ fn pre_tool_use_guards_only_marked_antigravity_forks() {
         }
     })
     .to_string();
-    let allowed =
-        hook(Some(&root), None, std::process::id(), read_call.as_bytes()).expect("allow decision");
-    let allowed: Value = serde_json::from_str(&allowed).unwrap();
-    assert_eq!(allowed["decision"], "allow");
+    assert_eq!(
+        decision_of(hook(
+            Some(&root),
+            None,
+            std::process::id(),
+            read_call.as_bytes()
+        )),
+        "allow"
+    );
 
     root.unmark_antigravity_fork("fork-1").unwrap();
     assert_eq!(
-        hook(
+        decision_of(hook(
             Some(&root),
             None,
             std::process::id(),
             write_call("fork-1").as_bytes()
-        ),
-        None
+        )),
+        "allow"
     );
 }
 
