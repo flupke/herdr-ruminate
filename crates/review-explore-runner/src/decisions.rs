@@ -64,8 +64,8 @@ impl fmt::Display for EarlierDecisions {
             writeln!(output, "\nReset rounds: {}", self.reset_rounds)?;
             writeln!(
                 output,
-                "The reviewer reset these rounds and started over: whatever this conversation \
-                 holds of them is void. Build this round from the change alone."
+                "The reviewer reset these rounds and started over: whatever this agent session \
+                 holds of them is void."
             )?;
         }
         if self.decisions.is_empty() {

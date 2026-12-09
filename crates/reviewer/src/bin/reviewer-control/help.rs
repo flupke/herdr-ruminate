@@ -164,12 +164,12 @@ Examples:
 ";
 
 pub(super) const SUBMIT_QUESTION: &str = "\
-Submit the next Explore question about an open design or code decision; take what a clear spec
-that makes sense already decides as given instead of challenging or re-confirming it, and
-challenge the spec only where it does not make sense. Each question takes a single answer from two
+Submit the next Explore question about an open design or code decision, a reachable risk, or a
+place where the spec does not make sense; take what a clear spec that makes sense already decides
+as given instead of challenging or re-confirming it. Each question takes a single answer from two
 to five mutually exclusive choices (or the automatic None of the above), plus an optional comment;
 do not bundle independent decisions into one question or invite picking multiple options. On the
-first turn, design explains the design of the change before that question. After a human answer,
+first turn, design explains the design of the change before that question. After a reviewer answer,
 reviewed and reopened mark or reopen the changed lines it settled. On any turn, not_relevant marks
 the lines read that hold no decision, each with its reason and, for tested_mechanics, the test that
 covers it. Returns shown_as, the question's number on the reviewer's screens, and applied: false
@@ -252,12 +252,12 @@ Example:
 
 pub(super) const SUBMIT_CONCLUSION: &str = "\
 Conclude Explore on its own screen. Separate summary, to_be_implemented (only agreed tasks,
-editable by the human), and future_work (optional or later work). quiz holds one
-whiteboard-level question for the human per key aspect of the change, or is empty with
+editable by the reviewer), and future_work (optional or later work). quiz holds one
+whiteboard-level question for the reviewer per key aspect of the change, or is empty with
 quiz_empty_reason saying why. Preserve the final answer's interpretation and mark the lines
 it settled in reviewed and reopened, and the lines read that hold no decision in
 not_relevant, each with its reason and, for tested_mechanics, the test that covers it. This
-records the conclusion; only the human's Implement action authorizes implementation. Repair
+records the conclusion; only the reviewer's Implement action authorizes implementation. Repair
 validation errors in the same request; retry transport failures with identical arguments. Once it
 is accepted, end your turn.
 

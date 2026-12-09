@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 /// Only the agreed implementation scope is editable and sent by the Implement action.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, Eq, PartialEq, schemars::JsonSchema)]
 pub struct Conclusion {
-    /// Review outcome, limitations and remaining uncertainty. The reviewer's decisions are listed
-    /// beside it from the round itself, so it does not restate them.
+    /// Where the change stands, limitations and remaining uncertainty. The reviewer's decisions
+    /// are listed beside it from the round itself, so it does not restate them.
     pub summary: String,
     /// Only the agreed tasks to implement now, as editable plain text. Empty if none.
     pub to_be_implemented: String,
@@ -32,19 +32,19 @@ pub struct ConclusionSubmission {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     #[schemars(skip)]
     pub review: String,
-    /// Durable Explore round identity, independent of renewable review access.
+    /// Durable Explore round identity from `turn.md`, independent of renewable review access.
     pub instance: String,
-    /// Copy Explore request from the latest wakeup.
+    /// Copy Explore request from `turn.md`.
     pub request: String,
-    /// Copy Review unit and Checkpoint from the latest wakeup.
+    /// Copy Review unit and Checkpoint from `turn.md`.
     pub checkpoint: ReviewCheckpoint,
-    /// Record the latest human decision using its exact Answer ID; otherwise null.
+    /// Record the latest reviewer decision using its exact Answer ID; otherwise null.
     pub interpretation: Option<Interpretation>,
-    /// After a human answer: the changed lines it settled, to mark reviewed. Any
+    /// After a reviewer answer: the changed lines it settled, to mark reviewed. Any
     /// changed lines, cited or not; null lines mark the whole file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reviewed: Vec<crate::CodeLocation>,
-    /// After a human answer: reviewed lines it makes matter again, to reopen. Any
+    /// After a reviewer answer: reviewed lines it makes matter again, to reopen. Any
     /// reviewed lines, whoever marked them; null lines reopen the whole file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reopened: Vec<crate::CodeLocation>,

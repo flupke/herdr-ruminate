@@ -39,8 +39,9 @@ impl ChangeAuthor {
 
 pub const ASK_AUTHOR: &str = "ask-author";
 
-/// One open design or code decision the change puts before the reviewer (not behavior a clear
-/// spec that makes sense already decides), or one place where the spec does not make sense.
+/// One open design or code decision or reachable risk the change puts before the reviewer (not
+/// behavior a clear spec that makes sense already decides), or one place where the spec does not
+/// make sense.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, Eq, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Topic {
@@ -78,9 +79,9 @@ pub struct Alternative {
     pub recommendation: Option<String>,
 }
 
-/// One single-choice question about a single open design or code decision; take what a clear spec
-/// that makes sense already decides as given instead of challenging it or asking a new question to
-/// re-confirm it, and challenge the spec only where it does not make sense.
+/// One single-choice question about a single open design or code decision, a reachable risk, or a
+/// place where the spec does not make sense; take what a clear spec that makes sense already
+/// decides as given instead of challenging or re-confirming it.
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Question {
@@ -95,9 +96,10 @@ pub struct Question {
     /// One single open decision, in one sentence. Never invite the reviewer to pick more than one
     /// option, and do not challenge what a clear spec that makes sense already decides.
     pub text: String,
-    /// Context section body: short summary paragraph, then optional Markdown explanation.
-    /// Leave file paths and line numbers to `evidence`. For a behavior change, say what changes, then
-    /// why, then how.
+    /// Context section: open with a concrete scenario (verified reachable in the source whenever
+    /// it describes a failure, edge case or risk in the code), then state what part of the change
+    /// raises the decision. Leave file paths and line numbers to `evidence`. For a behavior
+    /// change, say what changes, then why, then how.
     pub rationale: Option<String>,
     /// Optional simplified/proposed sketch appended to Context; use a fenced Markdown block.
     pub visual: Option<String>,
@@ -166,7 +168,7 @@ pub struct AnswerInput {
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Interpretation {
-    /// Exact Answer ID from the latest wakeup.
+    /// Exact Answer ID from `turn.md`.
     pub answer: String,
     /// Preserve an unqualified choice's outcome; required changes mean `needs_follow_up`.
     pub status: TopicStatus,
@@ -177,19 +179,19 @@ pub struct Interpretation {
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct InterviewUpdate {
-    /// Copy Explore round from the latest wakeup.
+    /// Copy Explore round from `turn.md`.
     pub instance: String,
-    /// Copy Explore request from the latest wakeup.
+    /// Copy Explore request from `turn.md`.
     pub request: String,
-    /// Copy Review unit and Checkpoint from the latest wakeup.
+    /// Copy Review unit and Checkpoint from `turn.md`.
     pub checkpoint: ReviewCheckpoint,
-    /// Interpret only the latest human decision. Null for kickoff or factual context.
+    /// Interpret only the latest reviewer decision. Null for kickoff or factual context.
     pub interpretation: Option<Interpretation>,
-    /// After a human answer: the changed lines it settled, to mark reviewed. Any
+    /// After a reviewer answer: the changed lines it settled, to mark reviewed. Any
     /// changed lines, cited or not; null lines mark the whole file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reviewed: Vec<CodeLocation>,
-    /// After a human answer: reviewed lines it makes matter again, to reopen. Any
+    /// After a reviewer answer: reviewed lines it makes matter again, to reopen. Any
     /// reviewed lines, whoever marked them; null lines reopen the whole file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reopened: Vec<CodeLocation>,
@@ -221,6 +223,8 @@ pub struct InterviewUpdate {
     pub next: Option<Question>,
     #[schemars(skip)]
     pub conclusion: Option<crate::Conclusion>,
+    /// Missing external context, unreadable base trees or non-text diffs, never code facts
+    /// checkable in the repository.
     pub limitations: Vec<String>,
     pub findings: Vec<String>,
 }

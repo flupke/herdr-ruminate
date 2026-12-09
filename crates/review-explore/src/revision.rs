@@ -7,9 +7,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct QuestionRevision {
-    /// Copy Explore round from the latest Explore prompt.
+    /// Copy Explore round from the latest Explore turn's `turn.md`.
     pub instance: String,
-    /// Copy Review unit and Checkpoint from the latest Explore prompt.
+    /// Copy Review unit and Checkpoint from the latest Explore turn's `turn.md`.
     pub checkpoint: ReviewCheckpoint,
     #[serde(flatten)]
     pub revision: Revision,

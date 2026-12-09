@@ -1,8 +1,8 @@
 ## Design
 
-The design is what you would say at a whiteboard to a colleague who knows only the change's
-title: the picture, not the detail, which the questions bring. `design.thesis` is the change in
-one sentence. Each of the four parts has a one-sentence `thesis` and a short `body`:
+The design explanation is what you would say at a whiteboard to a colleague who knows only the
+change's title: the picture, not the detail, which the questions bring. `design.thesis` is the
+change in one sentence. Each of the four parts has a one-sentence `thesis` and a short `body`:
 
 - `overview`: a numbered story of three to six sentences, on what the code's users did
   before, what changes for them and why; then a diagram of the components (`flowchart LR`).
@@ -12,6 +12,6 @@ one sentence. Each of the four parts has a one-sentence `thesis` and a short `bo
 - `alternatives`: a table that compares the change with each alternative the implementer
   rejected, on the cases that matter, and says why not.
 
-Beside each drawing, say what it shows, why the change works this way, and how. Say which reasons
-the description states and which you infer. A part that does not apply says so in one sentence. A
-thesis fits on one line, and its body does not repeat it.
+Beside each diagram or table, say what it shows, why the change works this way, and how. Say
+which reasons or rejected alternatives a source states and which you infer. A part that does
+not apply says so in one sentence. A thesis fits on one line, and its body does not repeat it.

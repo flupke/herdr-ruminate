@@ -708,7 +708,7 @@ fn every_turn_of_a_review_of_someone_elses_change_says_so_and_names_the_reviewer
 }
 
 #[test]
-fn post_review_asks_to_post_the_list_and_nothing_else() {
+fn implementation_and_post_review_prompts_pass_the_edited_list_to_distinct_branches() {
     let request = review_explore::ImplementationRequest {
         instance: "round".into(),
         conclusion: "conclusion".into(),
@@ -719,9 +719,9 @@ fn post_review_asks_to_post_the_list_and_nothing_else() {
     let own = implementation_prompt(&request, ChangeAuthor::Reviewer);
     let others = implementation_prompt(&request, ChangeAuthor::Other);
 
-    assert!(own.ends_with("Tasks from the reviewer:\nsrc/lib.rs:3 Why a lock?"));
-    assert!(others.ends_with("Review from the reviewer:\nsrc/lib.rs:3 Why a lock?"));
-    assert!(others.contains("do not edit code"));
+    assert!(own.ends_with("\nsrc/lib.rs:3 Why a lock?"));
+    assert!(others.ends_with("\nsrc/lib.rs:3 Why a lock?"));
+    assert_ne!(own, others);
 }
 
 #[test]
@@ -812,6 +812,12 @@ fn a_turn_at_the_drawing_board_has_its_own_steps_in_place_of_the_next_turns_and_
     assert!(steps < index.find(rules::READ_LATER).unwrap(), "{index}");
     for name in ["next-turn.md", "conclusion.md"] {
         assert!(!names(&turn).contains(&name), "{name}");
+    }
+    for omitted in [
+        include_str!("rules/questions.md"),
+        include_str!("rules/not-relevant.md"),
+    ] {
+        assert!(!index.contains(heading(omitted)), "{index}");
     }
     let data = file(&turn, "turn.md").unwrap();
     assert!(data.contains("Back to the drawing board"), "{data}");

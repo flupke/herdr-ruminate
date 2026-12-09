@@ -10,4 +10,5 @@ terminal sandbox hides the command and the reviewer's localhost port. On a valid
 what it reports and submit again; after a transport failure, retry the same arguments. A
 Previous response error in `turn.md` repeats the error of a failed attempt. Once a call is
 accepted, end your turn without a recap: the reviewer reads the turn on their screens, and the
-next answer comes with a new index. If `reviewer-control` is unavailable, say so and stop.
+next answer comes with a new index. If `reviewer-control` is unavailable, say
+so and stop.

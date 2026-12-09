@@ -98,19 +98,25 @@ fn rules(request: &TurnRequest) -> Vec<Rule> {
     rules.push(Rule::new(
         "diagrams.md",
         diagrams(),
-        When::On("before you draw a diagram"),
+        When::On("Mermaid syntax and node classes, before drawing any diagram"),
     ));
     if !drawing_board {
         rules.push(Rule::new(
             "conclusion.md",
             include_str!("rules/conclusion.md"),
-            When::On("before you conclude"),
+            When::On(
+                "conclusion sections and whiteboard quiz, when no open decision or reachable risk \
+                 is still worth asking or before calling `reviewer-control submit-conclusion`",
+            ),
         ));
     }
     rules.push(Rule::new(
         "conversation.md",
         include_str!("rules/conversation.md"),
-        When::On("when `reviewer-control get-new-messages` returns this round's conversation"),
+        When::On(
+            "round conversation replies and `revise-question`, when \
+             `reviewer-control get-new-messages` returns a thread with `explore_round`",
+        ),
     ));
     rules
 }
@@ -148,19 +154,23 @@ fn index(request: &TurnRequest, comparison: &Comparison, rules: &[Rule]) -> Stri
             let _ = writeln!(index, "- `{}`: {condition}.", rule.name);
         }
     }
+    write_shared_rules(&mut index, request, comparison);
+    index
+}
+
+fn write_shared_rules(index: &mut String, request: &TurnRequest, comparison: &Comparison) {
     let _ = write!(index, "\n{}", include_str!("rules/delivery.md"));
-    if kickoff {
+    if request.is_kickoff() {
         let _ = write!(index, "\n{}", include_str!("rules/design.md"));
     }
-    let _ = write!(
-        index,
-        "\n{}\n{}\n{}\n{}",
-        include_str!("rules/questions.md"),
-        sources(comparison),
-        texts(),
-        include_str!("rules/not-relevant.md"),
-    );
-    index
+    let interview = !request.at_drawing_board();
+    if interview {
+        let _ = write!(index, "\n{}", include_str!("rules/questions.md"));
+    }
+    let _ = write!(index, "\n{}\n{}", sources(comparison), texts());
+    if interview {
+        let _ = write!(index, "\n{}", include_str!("rules/not-relevant.md"));
+    }
 }
 
 fn sources(comparison: &Comparison) -> String {

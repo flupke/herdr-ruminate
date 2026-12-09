@@ -79,7 +79,7 @@ pub fn implementation_prompt(
         );
     }
     format!(
-        "The reviewer clicked Implement on the Explore conclusion. Implement the edited task list below in this conversation, following the repository instructions and validating the changes. This action authorizes code edits and tests for these tasks. Summary and future-work items are not additional implementation scope. Do not submit another review question or mark files reviewed as part of this action. Close with a short report: first what changed for each task, then how you checked it and what is left.\n\nTasks from the reviewer:\n{}",
+        "The reviewer clicked Implement on the Explore conclusion. Implement the edited task list below in this agent session, following the repository instructions and validating the changes. This action authorizes code edits and tests for these tasks. Summary and future-work items are not additional implementation scope. Do not submit another review question or mark files reviewed as part of this action. Close with a short report: first what changed for each task, then how you checked it and what is left.\n\nTasks from the reviewer:\n{}",
         request.text
     )
 }

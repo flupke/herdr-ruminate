@@ -32,6 +32,8 @@ pub struct Consequence {
     #[serde(default)]
     pub details: String,
     pub evidence: Vec<EvidenceRef>,
+    /// Facts outside the repository (such as traffic counts, likelihoods or recovery times);
+    /// never unverified code behavior or missing proof of reachability.
     pub unknowns: Vec<String>,
 }
 
