@@ -87,6 +87,26 @@ fn a_saved_explore_page_setting_is_read_back_and_keeps_the_other_settings() {
 }
 
 #[test]
+fn the_sound_setting_is_saved_beside_the_first_port() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    store
+        .save_explore_page_setting(ExplorePageSetting::FirstPort(9000))
+        .unwrap();
+
+    store
+        .save_explore_page_setting(ExplorePageSetting::Sound(true))
+        .unwrap();
+
+    let file: serde_json::Value =
+        serde_json::from_slice(&fs::read(fixture.state.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(
+        file["explore_page"],
+        serde_json::json!({"network": {"first_port": 9000}, "sound": true})
+    );
+}
+
+#[test]
 fn a_setting_saved_by_one_reviewer_keeps_the_setting_another_one_saved() {
     let fixture = Fixture::new();
     let first = fixture.store();

@@ -6,12 +6,14 @@ const DEFAULT_FIRST_PORT: u16 = 8790;
 #[serde(default)]
 pub struct ExplorePageSettings {
     pub network: NetworkAccess,
+    pub sound: bool,
 }
 
 impl ExplorePageSettings {
     pub fn set(&mut self, setting: ExplorePageSetting) {
         match setting {
             ExplorePageSetting::FirstPort(port) => self.network.first_port = port,
+            ExplorePageSetting::Sound(on) => self.sound = on,
         }
     }
 }
@@ -19,6 +21,7 @@ impl ExplorePageSettings {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ExplorePageSetting {
     FirstPort(u16),
+    Sound(bool),
 }
 
 impl ExplorePageSetting {

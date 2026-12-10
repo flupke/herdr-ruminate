@@ -38,6 +38,11 @@ export interface Session {
    * then, when given, at `/?{query}`, such as `reconnect-delay=0` (client/socket.js).
    */
   open(query?: string): Promise<void>;
+  /**
+   * Opens the page at `localhost` in place of `127.0.0.1`, as a reviewer who opens the round on
+   * another address: another origin, whose browser storage holds nothing of the first.
+   */
+  openAtAnotherOrigin(): Promise<void>;
   /** Opens the design screen, at the address the rail's "Design ▾" links to (`#design`). */
   openDesign(): Promise<void>;
   /**
@@ -206,6 +211,11 @@ export async function openSession(baseUrl: string | undefined, page: SessionPage
     open: async (query?: string) => {
       await page.open(`/?token=${token}`);
       if (query) await page.open(`/?${query}`);
+    },
+    openAtAnotherOrigin: async () => {
+      const address = new URL(`/?token=${token}`, baseUrl);
+      address.hostname = 'localhost';
+      await page.open(address.href);
     },
     openDesign: async () => {
       await page.open(`/?token=${token}#design`);

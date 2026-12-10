@@ -1,6 +1,8 @@
-import { readFlag, writeFlag } from './prefs.js';
+/** @import { StatusCard } from "./types.ts" */
 
-const KEY = 'explore-sound';
+import { forgetFlag, readFlag } from './prefs.js';
+
+const BROWSER_KEY = 'explore-sound';
 const MAX_RESUME_WAIT_MS = 500;
 const CHIME = [
   { frequency: 587.33, offset: 0, duration: 0.24, peak: 0.14 },
@@ -10,15 +12,53 @@ const CHIME = [
 /** @typedef {'on' | 'off' | 'unavailable'} SoundState */
 
 export class Sound {
-  /** @param {() => void} changed */
-  constructor(changed) {
+  /**
+   * @param {() => void} changed
+   * @param {(on: boolean) => Promise<StatusCard | null>} save
+   */
+  constructor(changed, save) {
     this.changed = changed;
-    this.enabled = readFlag(KEY);
+    this.save = save;
+    this.saved = false;
+    this.enabled = false;
+    this.saving = 0;
+    /** @type {Promise<StatusCard | null>} */
+    this.queue = Promise.resolve(null);
+    this.carried = false;
     /** @type {AudioContext | null} */
     this.context = null;
     this.listening = false;
     this.onGesture = () => this.unlock();
-    if (this.enabled) this.watchGestures();
+  }
+
+  /** @param {boolean} saved */
+  update(saved) {
+    this.saved = saved;
+    if (!this.carried) {
+      this.carried = true;
+      if (readFlag(BROWSER_KEY) && !saved) {
+        this.turn(true);
+        void this.persist().then((refused) => {
+          if (!refused) forgetFlag(BROWSER_KEY);
+        });
+        return;
+      }
+      forgetFlag(BROWSER_KEY);
+    }
+    if (this.saving === 0) this.follow();
+  }
+
+  follow() {
+    if (this.enabled === this.saved) return false;
+    this.turn(this.saved);
+    return true;
+  }
+
+  /** @param {boolean} on */
+  turn(on) {
+    this.enabled = on;
+    if (on) this.watchGestures();
+    else this.stopWatching();
   }
 
   /** @returns {SoundState} */
@@ -27,17 +67,28 @@ export class Sound {
     return this.enabled ? 'on' : 'off';
   }
 
-  toggle() {
-    if (this.state() === 'unavailable') return;
-    this.enabled = !this.enabled;
-    writeFlag(KEY, this.enabled);
-    if (this.enabled) {
-      this.watchGestures();
-      this.play();
-    } else {
-      this.stopWatching();
-    }
+  /** @returns {Promise<StatusCard | null>} */
+  async toggle() {
+    if (this.state() === 'unavailable') return null;
+    this.turn(!this.enabled);
+    this.play();
+    const saving = this.persist();
     this.changed();
+    return saving;
+  }
+
+  /** @returns {Promise<StatusCard | null>} */
+  async persist() {
+    const on = this.enabled;
+    this.saving += 1;
+    const saved = this.queue.then(() => this.save(on));
+    this.queue = saved.catch(() => null);
+    try {
+      return await saved;
+    } finally {
+      this.saving -= 1;
+      if (this.saving === 0 && this.follow()) this.changed();
+    }
   }
 
   play() {

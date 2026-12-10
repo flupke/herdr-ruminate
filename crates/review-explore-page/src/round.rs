@@ -18,7 +18,9 @@ use tokio::sync::watch;
 use ts_rs::TS;
 
 use crate::blind::BlindQuestion;
-use crate::{CommandSender, PageConversation, PageQuizResponse, PastRounds, Token, Waiting};
+use crate::{
+    CommandSender, PageConversation, PageQuizResponse, PageSettings, PastRounds, Token, Waiting,
+};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RoundStage {
@@ -767,6 +769,7 @@ pub struct PageRound {
     pub(crate) commands: CommandSender,
     pub(crate) conversation: Option<PageConversation>,
     pub(crate) past: Option<PastRounds>,
+    pub(crate) settings: Option<PageSettings>,
 }
 
 impl PageRound {
@@ -776,6 +779,7 @@ impl PageRound {
             commands,
             conversation: None,
             past: None,
+            settings: None,
         }
     }
 
@@ -788,6 +792,12 @@ impl PageRound {
     #[must_use]
     pub fn with_conversation(mut self, conversation: PageConversation) -> Self {
         self.conversation = Some(conversation);
+        self
+    }
+
+    #[must_use]
+    pub fn with_settings(mut self, settings: PageSettings) -> Self {
+        self.settings = Some(settings);
         self
     }
 

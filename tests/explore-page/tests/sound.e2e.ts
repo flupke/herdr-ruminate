@@ -102,7 +102,7 @@ async function nextChime(browser: EvalBrowser) {
   );
 }
 
-test('the reviewer turns on the sound, hears each finished turn while focused, and keeps the choice across reloads', async ({
+test('the reviewer turns on the sound, hears each finished turn while focused, and keeps the choice on another address and across reloads', async ({
   explore,
   screen,
   browser,
@@ -154,7 +154,7 @@ test('the reviewer turns on the sound, hears each finished turn while focused, a
   await expect(browser).toHaveTitle(/^Conclusion/);
   expect(await chimes(browser)).toBe(5);
 
-  await browser.reload();
+  await explore.openAtAnotherOrigin();
   await expect(browser).toHaveTitle(/^Conclusion/);
   await stubAudio(browser);
   await screen.getByRole('button', 'Round menu').tap();

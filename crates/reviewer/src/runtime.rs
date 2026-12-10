@@ -8,6 +8,7 @@ mod events;
 mod highlighting;
 mod host;
 mod jev;
+mod page_settings;
 mod page_sharing;
 mod page_threads;
 mod restart;
@@ -48,7 +49,8 @@ use linear_issues::LinearSettings;
 use ratatui::Terminal;
 use ratatui::backend::Backend;
 use review_explore_page::{
-    CommandSender, PageConversation, PageRound, PastRounds, RoundFeed, RoundPublisher, ThreadsFeed,
+    CommandSender, PageConversation, PageRound, PageSettings, PastRounds, RoundFeed,
+    RoundPublisher, ThreadsFeed,
 };
 use review_explore_page_host::{Browser, PageDirectory, PageHost, PanePlace};
 use review_explore_page_settings::ExplorePageSettings;
@@ -213,14 +215,14 @@ impl Runtime {
         let saved =
             explore_session::SavedRoundsReader::new(settings.clone(), self.repository.clone());
         let (past_rounds, past) = saved.serve();
-        let page = self.serve_explore_page(
+        let round = Self::page_round(
             page_stages,
             page_threads.subscribe(),
             past_rounds,
-            &explore_page,
-            &mut effects,
-            &event_sender,
+            page_settings::watched(&settings, &watcher),
+            &effects,
         );
+        let page = self.serve_explore_page(round, &explore_page, &mut effects, &event_sender);
         let mut event_producers = RuntimeEventProducers::new();
         event_producers.forward_host_events(Arc::clone(&self.host), event_sender.clone());
         let mut terminal_events = TerminalEventProducer::start(input_sender, in_vision_session());
@@ -334,24 +336,32 @@ impl Runtime {
         });
     }
 
-    fn serve_explore_page(
-        &self,
+    fn page_round(
         stages: RoundFeed,
         threads: ThreadsFeed,
         past: PastRounds,
-        settings: &ExplorePageSettings,
-        effects: &mut Effects,
-        events: &EventSender<EventEnvelope>,
-    ) -> Option<PageHost> {
-        let directory = PageDirectory::new(&self.state_dir);
+        settings: PageSettings,
+        effects: &Effects,
+    ) -> PageRound {
         let explore = effects.explore_inbox();
         let commands = CommandSender::new(move |command, reply| {
             explore.deliver(explore_session::Input::Page { command, reply });
         });
         let conversation = PageConversation::new(threads, effects.page_thread_sender());
-        let round = PageRound::new(stages, commands)
+        PageRound::new(stages, commands)
             .with_conversation(conversation)
-            .with_past_rounds(past);
+            .with_past_rounds(past)
+            .with_settings(settings)
+    }
+
+    fn serve_explore_page(
+        &self,
+        round: PageRound,
+        settings: &ExplorePageSettings,
+        effects: &mut Effects,
+        events: &EventSender<EventEnvelope>,
+    ) -> Option<PageHost> {
+        let directory = PageDirectory::new(&self.state_dir);
         let host = match PageHost::start(round, directory, self.page_place()) {
             Ok(host) => host,
             Err(error) => {

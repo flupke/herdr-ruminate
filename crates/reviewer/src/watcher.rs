@@ -23,7 +23,7 @@ enum WatchCommand {
     Event(Event),
     Source(Option<PathBuf>),
     SourceEvent(Event),
-    State(PathBuf, state::StateObserver),
+    State(state::StateRequest),
     Failed,
     Stop,
 }
@@ -224,8 +224,8 @@ impl RepositoryWatcher {
                         Ok(())
                     }
                     WatchCommand::SourceEvent(event) => source.update(&event, &thread_state),
-                    WatchCommand::State(path, changed) => {
-                        state_watch.watch(&path, &changed);
+                    WatchCommand::State(request) => {
+                        state_watch.watch(request);
                         Ok(())
                     }
                     WatchCommand::Failed => {
@@ -267,7 +267,23 @@ impl RepositoryWatcher {
     ) {
         let _ = self
             .commands
-            .send(WatchCommand::State(path, Arc::new(changed)));
+            .send(WatchCommand::State(state::StateRequest::Rounds(
+                path,
+                Arc::new(changed),
+            )));
+    }
+
+    pub(super) fn watch_state_file(
+        &self,
+        file: PathBuf,
+        changed: impl Fn(Result<(), String>) + Send + Sync + 'static,
+    ) {
+        let _ = self
+            .commands
+            .send(WatchCommand::State(state::StateRequest::File(
+                file,
+                Arc::new(changed),
+            )));
     }
 
     pub(super) fn source_requests(&self) -> SourceWatchRequests {

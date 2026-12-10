@@ -6,6 +6,7 @@ mod question_parts;
 mod rich;
 mod round_data;
 mod sessions;
+mod settings;
 mod short;
 mod tally;
 

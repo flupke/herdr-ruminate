@@ -25,6 +25,7 @@ pub(crate) struct Seq {
     pub(crate) picks: u64,
     pub(crate) threads: u64,
     pub(crate) rounds: u64,
+    pub(crate) settings: u64,
 }
 
 #[derive(Debug, Deserialize, TS)]
@@ -40,6 +41,7 @@ pub(crate) enum Call {
     Round(RoundCall),
     Conclusion(ConclusionCall),
     Conversation(ConversationCall),
+    Settings(SettingsCall),
 }
 
 #[derive(Debug, Deserialize, TS)]
@@ -64,6 +66,17 @@ pub(crate) enum ConclusionCall {
     QuizSkip(QuizSkipParams),
     CancelImplementation(CancelImplementationParams),
     ResendImplementation(ResendImplementationParams),
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(tag = "method", content = "params", rename_all = "kebab-case")]
+pub(crate) enum SettingsCall {
+    Sound(SoundParams),
+}
+
+#[derive(Debug, Deserialize, TS)]
+pub(crate) struct SoundParams {
+    pub(crate) on: bool,
 }
 
 #[derive(Debug, Deserialize, TS)]

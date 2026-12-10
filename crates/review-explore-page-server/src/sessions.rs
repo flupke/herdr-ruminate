@@ -9,10 +9,10 @@ use review_explore::{
 use review_explore_citations::Citation;
 use review_explore_page::{
     Answered, AnsweredQuestion, CommandRefusal, CommandSender, ImplementationState, Interruption,
-    LatestAnswer, PageCommand, PageConversation, PageImplementation, PageRound, PastChange,
-    PastRound, PastRoundEntry, PastRounds, PastRoundsPublisher, PublishedRound, QuestionMarks,
-    Recovery, ReviewName, RoundPublisher, RoundStage, Rounds, SentAnswer, ThreadSender, Token,
-    Waiting,
+    LatestAnswer, PageCommand, PageConversation, PageImplementation, PageRound, PageSettings,
+    PastChange, PastRound, PastRoundEntry, PastRounds, PastRoundsPublisher, PublishedRound,
+    QuestionMarks, Recovery, ReviewName, RoundPublisher, RoundStage, Rounds, SentAnswer,
+    ThreadSender, Token, Waiting,
 };
 use review_explore_tally::MarkTally;
 use review_repository::repository::ShortRevision;
@@ -24,6 +24,7 @@ use serde::Serialize;
 use crate::conversation::{SentMessage, SessionThreads};
 use crate::overview::Posted;
 use crate::round_data::RoundData;
+use crate::settings::SessionSettings;
 use crate::tally::SessionMarks;
 
 #[derive(Clone)]
@@ -66,6 +67,7 @@ struct Session {
     page: PageLink,
     past: Vec<PastRound>,
     past_list: PastRoundsPublisher,
+    settings: PageSettings,
 }
 
 struct RoundParts {
@@ -196,6 +198,7 @@ impl Session {
             page: PageLink::Following,
             past: Vec::new(),
             past_list: PastRoundsPublisher::default(),
+            settings: PageSettings::new(SessionSettings::default()),
         }
     }
 
@@ -1256,13 +1259,14 @@ impl Rounds for Sessions {
         let opener = self.clone();
         let owner = token.to_owned();
         let open = move |id: &str| opener.past_round(&owner, id);
-        let (stages, threads, past) = {
+        let (stages, threads, past, settings) = {
             let mut sessions = self.lock();
             let session = find(&mut sessions, token)?;
             (
                 session.round.subscribe(),
                 session.threads.subscribe(),
                 PastRounds::new(&session.past_list, open),
+                session.settings.clone(),
             )
         };
         let sessions = self.clone();
@@ -1278,7 +1282,8 @@ impl Rounds for Sessions {
         Some(
             PageRound::new(stages, commands)
                 .with_conversation(PageConversation::new(threads, sender))
-                .with_past_rounds(past),
+                .with_past_rounds(past)
+                .with_settings(settings),
         )
     }
 }

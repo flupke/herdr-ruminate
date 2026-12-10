@@ -1,6 +1,7 @@
 mod conversation;
 
 use review_explore::{AnswerInput, DiagramError, QuizResponse};
+use review_explore_page_settings::ExplorePageSetting;
 
 use crate::blind::Pick;
 use crate::command::{PageAnswer, PageCommand, PageImplement, PageQuizResponse};
@@ -10,7 +11,8 @@ use crate::round::PageRound;
 use crate::round::{Answered, ImplementationState, Interruption, RoundStage};
 use crate::rpc::{
     AnswerParams, Call, ConclusionCall, ImplementParams, Outcome, PickParams, QuizParams,
-    ResendImplementationParams, ResetParams, RetryParams, RoundCall, StartParams, StopParams,
+    ResendImplementationParams, ResetParams, RetryParams, RoundCall, SettingsCall, StartParams,
+    StopParams,
 };
 use crate::{Recovery, Rounds, Waiting};
 
@@ -25,7 +27,23 @@ impl<R: Rounds> Actions<'_, R> {
             Call::Round(call) => self.on_round(call).await,
             Call::Conclusion(call) => self.on_conclusion(call).await,
             Call::Conversation(call) => self.in_conversation(call).await,
+            Call::Settings(SettingsCall::Sound(params)) => {
+                self.save_setting(ExplorePageSetting::Sound(params.on))
+                    .await
+            }
         }
+    }
+
+    async fn save_setting(&self, setting: ExplorePageSetting) -> Result<Outcome, Notice> {
+        let Some(settings) = &self.round.settings else {
+            let reason = "This page keeps no settings".to_owned();
+            return Err(Notice::new(Action::Setting, Problem::Failed(reason)));
+        };
+        settings
+            .save(setting)
+            .await
+            .map(|()| Outcome::applied(true))
+            .map_err(|reason| Notice::new(Action::Setting, Problem::Failed(reason)))
     }
 
     async fn on_round(&self, call: RoundCall) -> Result<Outcome, Notice> {

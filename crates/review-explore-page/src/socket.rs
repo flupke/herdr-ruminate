@@ -16,9 +16,10 @@ use crate::round::{PageRound, RoundFeed};
 use crate::rpc::{
     Call, Notification, Outcome, Reply, Request, RoundCall, RpcError, Seq, StateParams,
 };
+use crate::settings::SettingsFeed;
 use crate::status::StatusCard;
 use crate::view::PageView;
-use crate::{Rounds, notice::Notice};
+use crate::{PageSettings, Rounds, notice::Notice};
 
 pub fn page_listener(
     listener: tokio::net::TcpListener,
@@ -118,10 +119,14 @@ impl<R: Rounds> Connection<R> {
             .as_ref()
             .map(|conversation| conversation.threads.clone());
         let mut past_rounds = self.round.past.clone();
+        let mut settings = self.round.settings.as_ref().map(PageSettings::subscribe);
         let (done, mut replies) = mpsc::unbounded_channel::<Reply>();
         let mut heartbeat = tokio::time::interval(HEARTBEAT);
         heartbeat.tick().await;
         self.open_past().await;
+        if let Some(settings) = &self.round.settings {
+            let _ = settings.reload().await;
+        }
         if self.send_view(socket).await.is_err() {
             return End::Closed;
         }
@@ -151,6 +156,7 @@ impl<R: Rounds> Connection<R> {
                 }
                 Ok(()) = picks.changed() => self.send_view(socket).await,
                 true = threads_changed(&mut threads) => self.send_view(socket).await,
+                true = settings_changed(&mut settings) => self.send_view(socket).await,
                 true = past_rounds_changed(&mut past_rounds) => {
                     self.reload_past().await;
                     self.send_view(socket).await
@@ -221,7 +227,12 @@ impl<R: Rounds> Connection<R> {
             }
         };
         self.pending += 1;
-        if self.past.is_some() && !matches!(request.call, Call::Round(RoundCall::Ping)) {
+        if self.past.is_some()
+            && !matches!(
+                request.call,
+                Call::Round(RoundCall::Ping) | Call::Settings(_)
+            )
+        {
             let _ = done.send(Reply::Error {
                 id: request.id,
                 error: RpcError {
@@ -276,6 +287,12 @@ impl<R: Rounds> Connection<R> {
 
     async fn send_view(&mut self, socket: &mut WebSocket) -> Result<(), axum::Error> {
         let snapshot = self.round.stages.latest();
+        let shown = self
+            .round
+            .settings
+            .as_ref()
+            .map(PageSettings::shown)
+            .unwrap_or_default();
         let threads = self
             .round
             .conversation
@@ -286,6 +303,7 @@ impl<R: Rounds> Connection<R> {
             picks: self.page.picks.count(snapshot.round.as_deref()),
             threads: threads.as_ref().map_or(0, |threads| threads.revision),
             rounds: self.round.past.as_ref().map_or(0, PastRounds::revision),
+            settings: shown.revision,
         };
         if self.sent == Some(seq) {
             return Ok(());
@@ -299,7 +317,8 @@ impl<R: Rounds> Connection<R> {
             Some(past) => PageView::of_past(past, &snapshot, threads.as_ref()),
             None => PageView::new(&snapshot, &self.page.picks, threads.as_ref()),
         }
-        .listing(listed);
+        .listing(listed)
+        .sound(shown.sound);
         let state = Notification::State(Box::new(StateParams {
             epoch: self.page.epoch().to_owned(),
             seq,
@@ -319,6 +338,17 @@ async fn threads_changed(threads: &mut Option<ThreadsFeed>) -> bool {
         return true;
     }
     *threads = None;
+    false
+}
+
+async fn settings_changed(settings: &mut Option<SettingsFeed>) -> bool {
+    let Some(feed) = settings else {
+        return std::future::pending().await;
+    };
+    if feed.changed().await.is_ok() {
+        return true;
+    }
+    *settings = None;
     false
 }
 

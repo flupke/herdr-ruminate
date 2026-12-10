@@ -1,4 +1,4 @@
-/** @import { DesignView, PageView, RailStep, ReviewName, Step, TabTitle } from "./types.ts" */
+/** @import { DesignView, PageView, RailStep, ReviewName, StatusCard, Step, TabTitle } from "./types.ts" */
 /** @import { Notifier, NotifyState } from "./notify.js" */
 /** @import { Sound, SoundState } from "./sound.js" */
 
@@ -23,12 +23,14 @@ export class Masthead {
    * @param {() => void} redraw
    * @param {Notifier} notifier
    * @param {Sound} sound
+   * @param {(notice: StatusCard | null) => void} showNotice
    */
-  constructor(header, redraw, notifier, sound) {
+  constructor(header, redraw, notifier, sound, showNotice) {
     this.header = header;
     this.redraw = redraw;
     this.notifier = notifier;
     this.sound = sound;
+    this.showNotice = showNotice;
     const identity = h('div', { class: 'identity' }, h('p', { class: 'product' }, 'Explore'));
     header.replaceChildren(identity);
     this.review = new Region(identity, 'review');
@@ -235,9 +237,11 @@ export class Masthead {
     this.focusMenuItem('notify');
   }
 
-  toggleSound() {
-    this.sound.toggle();
+  async toggleSound() {
+    const saving = this.sound.toggle();
     this.focusMenuItem('sound');
+    const refused = await saving;
+    if (refused) this.showNotice(refused);
   }
 
   /** @param {string} key */

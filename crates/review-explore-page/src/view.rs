@@ -48,6 +48,7 @@ pub(crate) struct PageView {
     past: Option<PastView>,
     past_rounds: Option<Vec<PastChange>>,
     live: LiveRoundView,
+    sound: bool,
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -214,6 +215,7 @@ impl PageView {
             past,
             past_rounds: None,
             live,
+            sound: false,
         }
     }
 
@@ -249,6 +251,10 @@ impl PageView {
             past_rounds,
             ..self
         }
+    }
+
+    pub(crate) fn sound(self, sound: bool) -> Self {
+        Self { sound, ..self }
     }
 }
 

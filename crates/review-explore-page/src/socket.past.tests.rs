@@ -3,7 +3,7 @@ use change_references::ChangeReferences;
 
 use crate::{PastChange, PastRound, PastRoundEntry, PastRounds, PastRoundsPublisher, ReviewName};
 
-const PAST: &str = "past-1";
+pub(super) const PAST: &str = "past-1";
 
 fn past_round() -> PastRound {
     past_round_at(asking(question("q0", "one_way")))
@@ -36,7 +36,7 @@ fn past_round_at(stage: RoundStage) -> PastRound {
     PastRound::new(round, stage, name, ChangeReferences::default(), None, 1_000)
 }
 
-fn change(rounds: &[&str]) -> PastChange {
+pub(super) fn change(rounds: &[&str]) -> PastChange {
     PastChange {
         title: "Name the queue's flush policy".into(),
         references: ChangeReferences::default(),
@@ -51,7 +51,11 @@ fn change(rounds: &[&str]) -> PastChange {
     }
 }
 
-fn with_past(owner: Owner, publisher: &PastRoundsPublisher, changes: Vec<PastChange>) -> Owner {
+pub(super) fn with_past(
+    owner: Owner,
+    publisher: &PastRoundsPublisher,
+    changes: Vec<PastChange>,
+) -> Owner {
     with_past_round(owner, publisher, changes, past_round)
 }
 

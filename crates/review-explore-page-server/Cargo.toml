@@ -17,6 +17,7 @@ axum.workspace = true
 review-explore = { path = "../review-explore" }
 review-explore-citations = { path = "../review-explore-citations" }
 review-explore-page = { path = "../review-explore-page" }
+review-explore-page-settings = { path = "../review-explore-page-settings" }
 review-explore-tally = { path = "../review-explore-tally" }
 review-repository = { path = "../review-repository" }
 review-source = { path = "../review-source" }

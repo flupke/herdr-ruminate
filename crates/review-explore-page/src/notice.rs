@@ -16,6 +16,7 @@ pub(crate) enum Action {
     Message,
     RetryMessages,
     Recover(RecoveryAction),
+    Setting,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -72,6 +73,7 @@ impl Action {
             Self::Quiz => "quiz",
             Self::Message => "send-message",
             Self::RetryMessages => "retry-messages",
+            Self::Setting => "setting",
             Self::Recover(recovery) => recovery.name(),
         }
     }

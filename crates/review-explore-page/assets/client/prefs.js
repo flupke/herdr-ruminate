@@ -17,3 +17,11 @@ export function writeFlag(key, on) {
   } catch {
   }
 }
+
+/** @param {string} key */
+export function forgetFlag(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+  }
+}

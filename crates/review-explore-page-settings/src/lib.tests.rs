@@ -14,9 +14,10 @@ fn settings_saved_without_a_value_take_its_default() {
 
 #[test]
 fn settings_read_back_as_they_were_saved() {
-    let saved = r#"{"network":{"first_port":9000}}"#;
+    let saved = r#"{"network":{"first_port":9000},"sound":true}"#;
     let settings = ExplorePageSettings {
         network: NetworkAccess { first_port: 9000 },
+        sound: true,
     };
 
     assert_eq!(serde_json::to_string(&settings).unwrap(), saved);

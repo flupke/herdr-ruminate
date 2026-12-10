@@ -10,6 +10,7 @@ mod page;
 mod past;
 mod round;
 mod rpc;
+mod settings;
 mod socket;
 mod status;
 #[cfg(test)]
@@ -30,4 +31,5 @@ pub use round::{
     PageImplementation, PageQuiz, PageRound, PublishedRound, QuestionMarks, QuestionRevised,
     ReviewName, RoundFeed, RoundPublisher, RoundStage, Rounds, SentAnswer, TurnResponse,
 };
+pub use settings::{PageSettings, SettingsStore};
 pub use socket::page_listener;

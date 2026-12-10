@@ -788,6 +788,12 @@ impl NoticeWords {
                 "Load this page again to see whether the agent was woken again.",
             ),
             Action::Recover(recovery) => Self::recovery(recovery),
+            Action::Setting => Self::new(
+                "Your setting was not saved",
+                "The setting changed meanwhile",
+                "It was changed in another tab, so your change was not saved.",
+                "Load this page again to see whether it saved your setting.",
+            ),
         }
     }
 

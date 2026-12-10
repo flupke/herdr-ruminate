@@ -42,6 +42,7 @@ struct Owner {
     thread_commands: Arc<Mutex<Vec<String>>>,
     held: Arc<Mutex<Option<Vec<CommandReply>>>>,
     past: Option<crate::PastRounds>,
+    settings: Option<crate::PageSettings>,
 }
 
 impl Owner {
@@ -65,6 +66,7 @@ impl Owner {
             thread_commands: Arc::default(),
             held: Arc::default(),
             past: None,
+            settings: None,
         };
         owner.publish(stage);
         owner
@@ -265,12 +267,15 @@ impl Rounds for Owner {
             reply.send(owner.take_thread_command(command));
         });
         let conversation = PageConversation::new(self.threads.subscribe(), threads);
-        let round =
+        let mut round =
             PageRound::new(self.publisher.subscribe(), commands).with_conversation(conversation);
-        Some(match &self.past {
-            Some(past) => round.with_past_rounds(past.clone()),
-            None => round,
-        })
+        if let Some(past) = &self.past {
+            round = round.with_past_rounds(past.clone());
+        }
+        if let Some(settings) = &self.settings {
+            round = round.with_settings(settings.clone());
+        }
+        Some(round)
     }
 }
 
@@ -1865,3 +1870,6 @@ async fn changing_the_panes_author_updates_the_start_screens_selection_over_the_
 
 #[path = "socket.past.tests.rs"]
 mod past;
+
+#[path = "socket.settings.tests.rs"]
+mod settings;

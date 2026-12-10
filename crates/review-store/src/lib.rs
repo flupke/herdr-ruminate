@@ -325,7 +325,7 @@ impl ReviewStore {
         }
     }
 
-    fn settings_path(&self) -> PathBuf {
+    pub fn settings_path(&self) -> PathBuf {
         self.state_root.join("settings.json")
     }
 

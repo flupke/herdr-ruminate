@@ -13,7 +13,7 @@ const line = /** @type {HTMLElement} */ (document.getElementById('connection'));
 const header = /** @type {HTMLElement} */ (document.querySelector('header.masthead'));
 const page = new Page(main, header, (call) => link.call(call));
 /** @type {Seq} */
-const NONE_SHOWN = { revision: -1, picks: -1, threads: -1, rounds: -1 };
+const NONE_SHOWN = { revision: -1, picks: -1, threads: -1, rounds: -1, settings: -1 };
 /** @type {{ epoch: string, seq: Seq }} */
 let shown = { epoch: '', seq: NONE_SHOWN };
 
@@ -25,7 +25,8 @@ function after(seq, than) {
   if (seq.revision !== than.revision) return seq.revision > than.revision;
   if (seq.picks !== than.picks) return seq.picks > than.picks;
   if (seq.threads !== than.threads) return seq.threads > than.threads;
-  return seq.rounds > than.rounds;
+  if (seq.rounds !== than.rounds) return seq.rounds > than.rounds;
+  return seq.settings > than.settings;
 }
 
 const link = new Link({
@@ -43,7 +44,7 @@ const link = new Link({
       });
     });
     page.render(params.view);
-    main.dataset.seq = `${params.seq.revision}.${params.seq.picks}.${params.seq.threads}.${params.seq.rounds}`;
+    main.dataset.seq = `${params.seq.revision}.${params.seq.picks}.${params.seq.threads}.${params.seq.rounds}.${params.seq.settings}`;
     actions.enable();
   },
   link: (state) => {

@@ -36,10 +36,17 @@ export class Page {
     const redraw = () => {
       if (this.view) this.render(this.view);
     };
-    this.sound = new Sound(redraw);
+    this.sound = new Sound(redraw, async (on) => {
+      try {
+        const reply = await call({ method: 'sound', params: { on } });
+        return 'error' in reply ? reply.error.data : null;
+      } catch {
+        return null;
+      }
+    });
     this.notifier = new Notifier(redraw);
     this.turns = new TurnEvents();
-    this.masthead = new Masthead(header, redraw, this.notifier, this.sound);
+    this.masthead = new Masthead(header, redraw, this.notifier, this.sound, (notice) => this.showNotice(notice));
     this.meter = new Meter(/** @type {HTMLElement} */ (header.querySelector('#masthead-line')));
     this.favicon = new Favicon();
     this.chat = new Chat(/** @type {HTMLElement} */ (header.querySelector('#masthead-chat')), call, () => {
@@ -101,6 +108,7 @@ export class Page {
   /** @param {PageView} view */
   render(view) {
     this.view = view;
+    this.sound.update(view.sound);
     this.glossary.set(view.glossary);
     const cards = this.notice ? [this.notice, ...view.cards] : view.cards;
     this.past.show(keyOf([view.past, view.review]), () => (view.past ? pastBanner(view.past, view.review) : null));
