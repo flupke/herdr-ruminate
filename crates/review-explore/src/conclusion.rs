@@ -8,7 +8,8 @@ pub struct Conclusion {
     /// Where the change stands, limitations and remaining uncertainty. The reviewer's decisions
     /// are listed beside it from the round itself, so it does not restate them.
     pub summary: String,
-    /// Only the agreed tasks to implement now, as editable plain text. Empty if none.
+    /// Only the agreed tasks to implement now, as editable plain text. Empty if none. A coding
+    /// agent in a new agent session implements them, so each task stands on its own.
     pub to_be_implemented: String,
     /// Optional or later work, excluded from the Implement action. Empty if none.
     pub future_work: String,

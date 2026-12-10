@@ -7,8 +7,8 @@ use ratatui::widgets::{Paragraph, Wrap};
 use review_explore::ImplementationState;
 use ui_actions::Action;
 use ui_events::{
-    ExploreImplementationFinished, ImplementationProgress, ReviewNavigation, ReviewPane,
-    ReviewPaneFocusRequested,
+    ExploreImplementationFinished, ExploreImplementationStep, ImplementationProgress,
+    ReviewNavigation, ReviewPane, ReviewPaneFocusRequested,
 };
 use ui_theme::Palette;
 
@@ -53,9 +53,18 @@ pub(super) struct ConclusionView {
     pub(super) replying: bool,
     delivery: Delivery,
     attempt: Option<String>,
+    step: Option<String>,
 }
 
 impl ConclusionView {
+    fn render_sending(&self, what: &str, layout: &mut ConversationLayout, palette: Palette) {
+        layout.text(format!("Sending {what}…"), palette.text, None);
+        if let Some(step) = &self.step {
+            layout.text(step, palette.dim, None);
+        }
+        layout.controls([(format!("Cancel {what}"), Control::CancelImplementation)]);
+    }
+
     pub(super) fn can_edit(&self) -> bool {
         self.delivery.can_edit()
     }
@@ -96,6 +105,7 @@ impl ExploreComponent {
                 replying: false,
                 delivery: Delivery::Ready,
                 attempt: None,
+                step: None,
             },
         );
         self.visit_conclusion_at(request);
@@ -205,6 +215,7 @@ impl ExploreComponent {
             Ok(request) => {
                 view.delivery = Delivery::Pending(request.clone());
                 view.attempt = None;
+                view.step = None;
                 self.editing = false;
                 vec![Action::Explore(review_explore::Command::Implement(request))]
             }
@@ -245,6 +256,21 @@ impl ExploreComponent {
             && view.attempt == event.attempt
         {
             view.delivery = Delivery::shown(&event.request, &event.state);
+        }
+    }
+
+    pub(super) fn implementation_step(&mut self, event: &ExploreImplementationStep) {
+        if self
+            .exploration
+            .as_ref()
+            .is_none_or(|exploration| exploration.instance != event.request.instance)
+        {
+            return;
+        }
+        if let Some(view) = self.conclusions.get_mut(&event.request.conclusion)
+            && view.delivery.pending_delivery() == Some(event.request.delivery.as_str())
+        {
+            view.step.clone_from(&event.step);
         }
     }
 
@@ -314,10 +340,7 @@ impl ExploreComponent {
             Delivery::Cancelling(_) => {
                 layout.text(format!("Cancelling queued {what}…"), palette.text, None);
             }
-            Delivery::Pending(_) => {
-                layout.text(format!("Sending {what}…"), palette.text, None);
-                layout.controls([(format!("Cancel {what}"), Control::CancelImplementation)]);
-            }
+            Delivery::Pending(_) => view.render_sending(what, layout, palette),
             Delivery::Paused(request) => {
                 layout.text(
                     format!("Saved {what} is paused; it has not been sent."),
@@ -473,6 +496,7 @@ impl ExploreComponent {
                     replying: false,
                     delivery: Delivery::Ready,
                     attempt: None,
+                    step: None,
                 },
             );
         }
@@ -499,6 +523,7 @@ impl ExploreComponent {
         } else if progress.state == ImplementationState::Sending {
             view.delivery = Delivery::Pending(progress.request.clone());
             view.attempt = Some(progress.attempt.clone());
+            view.step = None;
             if self.editor_target == EditorTarget::Implementation
                 && self.general_context.as_ref() == Some(&progress.request.conclusion)
             {

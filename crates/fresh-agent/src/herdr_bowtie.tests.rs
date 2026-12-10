@@ -13,7 +13,12 @@ fn script(folder: &Path, script: &str) -> PathBuf {
 }
 
 fn replace(program: PathBuf, limit: Duration) -> Result<Replacement, String> {
-    HerdrBowtie::at(program).replace(&PaneId("w:p1".into()), limit, &EventCanceller::default())
+    HerdrBowtie::at(program).replace(
+        Swap::Start,
+        &PaneId("w:p1".into()),
+        limit,
+        &EventCanceller::default(),
+    )
 }
 
 const GUARD: Duration = Duration::from_secs(60);
@@ -60,7 +65,8 @@ fn a_stopped_command_ends_before_the_start_goes_on() {
             pid.trim().to_owned()
         })
     };
-    let stopped = HerdrBowtie::at(program).replace(&PaneId("w:p1".into()), GUARD, &stop);
+    let stopped =
+        HerdrBowtie::at(program).replace(Swap::Start, &PaneId("w:p1".into()), GUARD, &stop);
 
     assert_eq!(stopped, Err(crate::STOPPED.into()));
     let pid = running.join().unwrap();
@@ -84,4 +90,15 @@ fn an_answer_that_names_no_terminal_is_an_error() {
     let result = replace(script(folder.path(), "echo replaced"), GUARD);
 
     assert!(result.unwrap_err().contains("named no terminal"));
+}
+
+#[test]
+fn a_herdr_bowtie_without_the_subcommand_holds_no_worker() {
+    let folder = tempfile::tempdir().unwrap();
+    let earlier = script(
+        folder.path(),
+        "echo 'herdr-bowtie: usage:' >&2; echo '  herdr-bowtie daemon' >&2; exit 1",
+    );
+
+    assert_eq!(replace(earlier, GUARD), Ok(Replacement::NotAWorker));
 }

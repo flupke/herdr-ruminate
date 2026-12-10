@@ -295,6 +295,52 @@ fn a_request_sent_from_the_explore_page_shows_as_sending_then_sent_and_cannot_be
 }
 
 #[test]
+fn a_request_that_waits_for_herdr_bowtie_s_worker_shows_what_it_waits_for() {
+    let (mut fixture, kickoff) = ExploreUi::new();
+    let conclusion = finish(&mut fixture, &kickoff);
+    let request = ImplementationRequest {
+        instance: kickoff.instance.clone(),
+        conclusion: conclusion.request.clone(),
+        delivery: "page-delivery".into(),
+        text: "Edited on the page.".into(),
+    };
+    let round = authorized_round(&fixture, &kickoff, conclusion, &request);
+    let saved = round.implementations[&request.delivery].clone();
+    fixture
+        .app
+        .publish(ui_events::ExploreImplementationSaved(progress(
+            &saved,
+            ImplementationState::Sending,
+        )));
+
+    fixture.app.publish(ui_events::ExploreImplementationStep {
+        request: request.clone(),
+        step: Some("Waiting for the new agent to start…".into()),
+    });
+    fixture.app.publish(ui_events::ExploreImplementationStep {
+        request: ImplementationRequest {
+            delivery: "another-delivery".into(),
+            ..request.clone()
+        },
+        step: Some("Not this request's step".into()),
+    });
+
+    let text = fixture.text();
+    assert!(
+        text.contains("Waiting for the new agent to start…"),
+        "{text}"
+    );
+    assert!(!text.contains("Not this request's step"), "{text}");
+    fixture.app.publish(ui_events::ExploreImplementationStep {
+        request,
+        step: None,
+    });
+    let text = fixture.text();
+    assert!(text.contains("Sending"), "{text}");
+    assert!(!text.contains("new agent"), "{text}");
+}
+
+#[test]
 fn submitted_instructions_stay_read_only_in_both_editor_keymaps() {
     for keymap in [
         comment_editor::EditorKeymap::Regular,

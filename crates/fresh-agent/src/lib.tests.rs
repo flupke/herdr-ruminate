@@ -96,8 +96,32 @@ impl Desk {
     fn start(
         &mut self,
         herdr_bowtie: HerdrBowtie,
-        mut told: impl FnMut(&Self, &Step),
+        told: impl FnMut(&Self, &Step),
     ) -> (Result<Fresh, String>, Vec<Step>) {
+        self.swap(herdr_bowtie, told, FreshAgents::start)
+    }
+
+    fn finish(
+        &mut self,
+        herdr_bowtie: HerdrBowtie,
+        told: impl FnMut(&Self, &Step),
+    ) -> (Result<Finished, String>, Vec<Step>) {
+        self.swap(herdr_bowtie, told, |fresh, target, stop, tell| {
+            fresh.finish(&pane(BESIDE), target, stop, tell)
+        })
+    }
+
+    fn swap<T>(
+        &mut self,
+        herdr_bowtie: HerdrBowtie,
+        mut told: impl FnMut(&Self, &Step),
+        swap: impl FnOnce(
+            &FreshAgents,
+            &mut AgentTarget,
+            &EventCanceller,
+            &mut dyn FnMut(Step),
+        ) -> Result<T, String>,
+    ) -> (Result<T, String>, Vec<Step>) {
         let fresh = FreshAgents {
             agents: Arc::new(self.agents.clone()),
             hooks: None,
@@ -107,7 +131,7 @@ impl Desk {
         };
         let mut target = self.target.clone();
         let mut steps = Vec::new();
-        let result = fresh.start(&mut target, &self.stop, &mut |step| {
+        let result = swap(&fresh, &mut target, &self.stop, &mut |step| {
             told(self, &step);
             steps.push(step);
         });
@@ -331,4 +355,83 @@ fn a_start_without_an_agent_beside_the_pane_replaces_none() {
 
     assert_eq!(result, Ok(Fresh::NoAgent));
     assert!(!desk.asked().exists());
+}
+
+#[test]
+fn a_worker_is_swapped_back_once_idle_and_the_new_worker_has_ended_its_first_turn() {
+    let mut desk = Desk::beside("claude", AgentStatus::Working);
+    let herdr_bowtie = desk.herdr_bowtie(&format!(
+        "echo \"$*\" > '{}'\necho '{{\"terminal\":\"{NEW}\"}}'",
+        desk.asked().display()
+    ));
+
+    let (result, steps) = desk.finish(herdr_bowtie, |desk, step| match step {
+        Step::AgentWorks => {
+            assert!(
+                !desk.asked().exists(),
+                "the agent is swapped while it works"
+            );
+            desk.set(BESIDE, "claude", "before", AgentStatus::Idle);
+        }
+        Step::NewAgentStarts => {
+            desk.agents.remove_agent(&pane(BESIDE));
+            desk.set(NEW, "claude", "new", AgentStatus::Working);
+        }
+        Step::NewAgentWorks => desk.set(NEW, "claude", "new", AgentStatus::Idle),
+        _ => {}
+    });
+
+    assert_eq!(result, Ok(Finished::Replaced(pane(NEW))));
+    assert_eq!(
+        steps,
+        [
+            Step::AgentWorks,
+            Step::Replacing,
+            Step::NewAgentStarts,
+            Step::NewAgentWorks
+        ]
+    );
+    assert_eq!(
+        fs::read_to_string(desk.asked()).unwrap().trim(),
+        format!("human-reviews finish --replace {BESIDE}")
+    );
+    let beside = desk.target.resolve(&desk.agents).unwrap().unwrap();
+    assert_eq!(beside.pane_id, pane(NEW));
+    assert!(desk.typed().is_empty());
+}
+
+#[test]
+fn an_agent_herdr_bowtie_did_not_start_is_kept_after_the_review_without_a_new_conversation() {
+    for script in [Some("exit 4"), None] {
+        let mut desk = Desk::beside("claude", AgentStatus::Idle);
+        let herdr_bowtie =
+            script.map_or_else(HerdrBowtie::absent, |script| desk.herdr_bowtie(script));
+
+        let (result, steps) = desk.finish(herdr_bowtie, |_, _| {});
+
+        assert_eq!(result, Ok(Finished::Kept), "{script:?}");
+        assert!(desk.typed().is_empty(), "{script:?}");
+        assert!(!steps.contains(&Step::NewAgentStarts), "{script:?}");
+    }
+}
+
+#[test]
+fn without_herdr_bowtie_the_agent_after_the_review_is_not_waited_for() {
+    let mut desk = Desk::beside("claude", AgentStatus::Working);
+
+    let (result, steps) = desk.finish(HerdrBowtie::absent(), |desk, _| desk.stop.cancel());
+
+    assert_eq!(result, Ok(Finished::Kept));
+    assert!(steps.is_empty(), "{steps:?}");
+}
+
+#[test]
+fn a_refused_swap_after_the_review_stops_with_its_reason() {
+    let mut desk = Desk::beside("claude", AgentStatus::Idle);
+    let herdr_bowtie = desk.herdr_bowtie("echo 'the task is not in review' >&2; exit 2");
+
+    let (result, _) = desk.finish(herdr_bowtie, |_, _| {});
+
+    assert_eq!(result, Err("the task is not in review".into()));
+    assert!(desk.typed().is_empty());
 }

@@ -13,7 +13,7 @@ use herdr_client::protocol::{Agent, AgentPort, AgentSession, AgentStatus, AgentT
 use review_thread_service::{PromptHold, PromptSender};
 
 pub use herdr_bowtie::HerdrBowtie;
-use herdr_bowtie::Replacement;
+use herdr_bowtie::{Replacement, Swap};
 pub use step::Step;
 pub use waits::Waits;
 
@@ -36,6 +36,12 @@ pub enum Fresh {
     NewConversation,
     Kept { reason: String },
     NoAgent,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Finished {
+    Replaced(PaneId),
+    Kept,
 }
 
 struct Start<'a> {
@@ -63,26 +69,59 @@ impl FreshAgents {
         };
         let pane = agent.pane_id;
         let _held = start.wait_until_idle(&pane)?;
-        let earlier = start.agent(&pane)?.and_then(|agent| agent.agent_session);
-        if self.herdr_bowtie.is_installed() {
-            start.tell(Step::Replacing);
-            match self
-                .herdr_bowtie
-                .replace(&pane, self.waits.replacement, stop)?
-            {
-                Replacement::Replaced(terminal) => {
-                    target.observe_focus(&terminal);
-                    start.wait_for_first_turn(&terminal, earlier.as_ref())?;
-                    return Ok(Fresh::Replaced);
-                }
-                Replacement::NotAWorker => {}
-            }
+        if self.herdr_bowtie.is_installed() && start.swap(Swap::Start, &pane, target)?.is_some() {
+            return Ok(Fresh::Replaced);
         }
         start.new_conversation(&pane)
+    }
+
+    pub fn finish(
+        &self,
+        pane: &PaneId,
+        target: &mut AgentTarget,
+        stop: &EventCanceller,
+        tell: &mut dyn FnMut(Step),
+    ) -> Result<Finished, String> {
+        if !self.herdr_bowtie.is_installed() {
+            return Ok(Finished::Kept);
+        }
+        let mut start = Start {
+            fresh: self,
+            stop,
+            tell,
+            told: None,
+        };
+        let _held = start.wait_until_idle(pane)?;
+        Ok(match start.swap(Swap::Finish, pane, target)? {
+            Some(terminal) => Finished::Replaced(terminal),
+            None => Finished::Kept,
+        })
     }
 }
 
 impl Start<'_> {
+    fn swap(
+        &mut self,
+        swap: Swap,
+        pane: &PaneId,
+        target: &mut AgentTarget,
+    ) -> Result<Option<PaneId>, String> {
+        let earlier = self.agent(pane)?.and_then(|agent| agent.agent_session);
+        self.tell(Step::Replacing);
+        let replacement =
+            self.fresh
+                .herdr_bowtie
+                .replace(swap, pane, self.fresh.waits.replacement, self.stop)?;
+        match replacement {
+            Replacement::Replaced(terminal) => {
+                target.observe_focus(&terminal);
+                self.wait_for_first_turn(&terminal, earlier.as_ref())?;
+                Ok(Some(terminal))
+            }
+            Replacement::NotAWorker => Ok(None),
+        }
+    }
+
     fn tell(&mut self, step: Step) {
         if self.told.as_ref() != Some(&step) {
             (self.tell)(step.clone());

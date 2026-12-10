@@ -97,6 +97,12 @@ pub struct ExplorePageReset {
 #[derive(Clone, Debug)]
 pub struct ExploreImplementationSaved(pub ImplementationProgress);
 
+#[derive(Clone, Debug)]
+pub struct ExploreImplementationStep {
+    pub request: review_explore::ImplementationRequest,
+    pub step: Option<String>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ImplementationProgress {
     pub request: review_explore::ImplementationRequest,

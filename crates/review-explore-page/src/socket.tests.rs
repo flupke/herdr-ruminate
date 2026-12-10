@@ -157,6 +157,7 @@ impl Owner {
                     text: implement.text,
                     state: ImplementationState::Sending,
                     sent_at_ms: None,
+                    step: None,
                 };
                 let next = RoundStage::Conclusion {
                     request,
@@ -1638,6 +1639,7 @@ fn implemented(state: ImplementationState) -> RoundStage {
             text: "Save the draft with the round.".into(),
             state,
             sent_at_ms: None,
+            step: None,
         }),
         quiz,
         response,

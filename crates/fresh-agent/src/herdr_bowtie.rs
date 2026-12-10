@@ -12,8 +12,11 @@ use serde::Deserialize;
 
 const PROGRAM: &str = "herdr-bowtie";
 
-// `herdr-bowtie human-reviews start --replace`'s status for a terminal without one of its workers.
+// `herdr-bowtie human-reviews start|finish --replace`'s status for a terminal without one of its
+// agents.
 const NOT_A_WORKER: i32 = 4;
+
+const USAGE: &str = "herdr-bowtie: usage:";
 
 const POLL: Duration = Duration::from_millis(50);
 
@@ -23,6 +26,21 @@ const OUTPUT_LIMIT: Duration = Duration::from_secs(1);
 #[derive(Clone, Debug)]
 pub struct HerdrBowtie {
     programs: Vec<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Swap {
+    Start,
+    Finish,
+}
+
+impl Swap {
+    fn subcommand(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Finish => "finish",
+        }
+    }
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -70,12 +88,13 @@ impl HerdrBowtie {
         self.programs.iter().find(|program| program.is_file())
     }
 
-    pub(crate) fn is_installed(&self) -> bool {
+    pub fn is_installed(&self) -> bool {
         self.program().is_some()
     }
 
     pub(crate) fn replace(
         &self,
+        swap: Swap,
         terminal: &PaneId,
         limit: Duration,
         stop: &EventCanceller,
@@ -84,7 +103,7 @@ impl HerdrBowtie {
             return Ok(Replacement::NotAWorker);
         };
         let mut child = Command::new(program)
-            .args(["human-reviews", "start", "--replace", &terminal.0])
+            .args(["human-reviews", swap.subcommand(), "--replace", &terminal.0])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -104,6 +123,9 @@ impl HerdrBowtie {
             _ => {
                 let complained = complained.recv_timeout(OUTPUT_LIMIT).unwrap_or_default();
                 let reason = complained.trim();
+                if reason.starts_with(USAGE) {
+                    return Ok(Replacement::NotAWorker);
+                }
                 Err(if reason.is_empty() {
                     format!("herdr-bowtie did not replace the agent ({status})")
                 } else {

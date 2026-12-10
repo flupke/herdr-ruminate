@@ -15,9 +15,12 @@ answer) its `interpretation`, `reviewed` and `reopened`, plus:
   uncertainty, and source or context limitations. The round lists the reviewer's decisions
   beside `summary`, so omit them here.
 - `to_be_implemented`: only the agreed changes to implement, as a plain-text list; it fills the
-  reviewer's editable task box. Empty when there is none. An item that one of the Earlier
-  decisions in `round.md` agreed and the code still lacks says so and names that decision by
-  its subject.
+  reviewer's editable task box. Empty when there is none. Someone else implements it: a coding agent
+  in a new agent session, which saw neither this round nor the source you read. So make each item
+  stand on its own: what to change, in which files, types or functions, and why, without round
+  question numbers (Q1, Q2) or references to what the round said. An item that one of the
+  Earlier decisions in `round.md` agreed and the code still lacks says so and names that
+  decision by its subject.
 - `future_work`: optional or later work. Empty when there is none.
 - `quiz`, or `quiz_empty_reason` when it is empty: see Quiz below.
 

@@ -26,6 +26,7 @@ mod unreviewed_diffs;
 mod words;
 
 pub use fresh_agent::FreshAgentInput;
+pub use implementation::ImplementationWorkerInput;
 pub use past::{PastRoundsRefresh, SavedRoundsReader};
 pub use run_ahead::{RunAheadInput, TALK_QUIET};
 pub use start_watch::TurnAttempt;
@@ -60,6 +61,7 @@ pub enum Input {
     },
     RunAhead(RunAheadInput),
     FreshAgent(FreshAgentInput),
+    ImplementationWorker(ImplementationWorkerInput),
     RoundMessage(review_thread_service::RoundMessage),
 }
 
@@ -353,12 +355,23 @@ impl ExploreSession {
             }
             Input::StorageChanged => self.storage_changed(),
             Input::Page { command, reply } => self.page_command(command, reply),
-            Input::RunAhead(input) => self.run_ahead_input(input),
-            Input::FreshAgent(input) => self.handle_fresh_agent(input),
-            Input::RoundMessage(message) => self.run_ahead_round_message(&message),
+            news @ (Input::RunAhead(_)
+            | Input::FreshAgent(_)
+            | Input::ImplementationWorker(_)
+            | Input::RoundMessage(_)) => self.background_news(news),
         }
         self.run_ahead_reconcile();
         self.publish_page();
+    }
+
+    fn background_news(&mut self, news: Input) {
+        match news {
+            Input::RunAhead(input) => self.run_ahead_input(input),
+            Input::FreshAgent(input) => self.handle_fresh_agent(input),
+            Input::ImplementationWorker(input) => self.implementation_worker(input),
+            Input::RoundMessage(message) => self.run_ahead_round_message(&message),
+            _ => {}
+        }
     }
 
     fn handle_fresh_agent(&mut self, input: FreshAgentInput) {
@@ -407,7 +420,7 @@ impl ExploreSession {
             Command::Implement(request) => {
                 let _ = self.implement(request);
             }
-            Command::CancelImplementation => self.state.implementation = None,
+            Command::CancelImplementation => self.cancel_implementation(),
             Command::CancelAnswer(answer) => {
                 let _ = self.cancel_answer(answer, cancel::Cancel::Latest);
             }
@@ -423,6 +436,7 @@ impl ExploreSession {
         self.state.renew_access();
         self.state.stop_turn_activity();
         self.state.pending = None;
+        self.cancel_implementation();
         self.state.implementation = None;
         if let Some(request) = waited {
             let _ = self.retry(request);

@@ -204,19 +204,22 @@ impl StatusCard {
         };
         match &implementation.state {
             ImplementationState::Sending => {
-                Self::new(Progress, ID, format!("Sending the {what} to the agent…")).action(
-                    offers_actions.then(|| StatusAction {
-                        method: "cancel-implementation",
-                        fields: vec![delivery()],
-                        label: if posts_review {
-                            "Cancel the review request"
-                        } else {
-                            "Cancel the implementation request"
-                        },
-                        tier: ButtonTier::Secondary,
-                        hint: Some("Cancel stops the request if it has not reached the agent yet."),
-                    }),
-                )
+                let card = Self::new(Progress, ID, format!("Sending the {what} to the agent…"));
+                match &implementation.step {
+                    Some(step) => card.reason(step.as_str()),
+                    None => card,
+                }
+                .action(offers_actions.then(|| StatusAction {
+                    method: "cancel-implementation",
+                    fields: vec![delivery()],
+                    label: if posts_review {
+                        "Cancel the review request"
+                    } else {
+                        "Cancel the implementation request"
+                    },
+                    tier: ButtonTier::Secondary,
+                    hint: Some("Cancel stops the request if it has not reached the agent yet."),
+                }))
             }
             ImplementationState::Sent => {
                 Self::new(Ok, ID, format!("The agent received the {what}"))

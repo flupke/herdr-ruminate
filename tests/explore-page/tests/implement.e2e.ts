@@ -17,6 +17,7 @@ test('the reviewer edits the list, sends it, sees it received, then starts a new
   await tasks.fill(TASKS);
   await implement.tap();
   await expect(screen.getByRole('status')).toContainText('Sending the implementation request');
+  await expect(screen.getByRole('status')).toContainText('herdr-bowtie replaces the agent beside the pane');
   expect(await explore.implementations()).toEqual([TASKS]);
 
   await explore.deliverImplementation();

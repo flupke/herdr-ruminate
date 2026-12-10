@@ -253,7 +253,8 @@ Example:
 
 pub(super) const SUBMIT_CONCLUSION: &str = "\
 Conclude Explore on its own screen. Separate summary, to_be_implemented (only agreed tasks,
-editable by the reviewer), and future_work (optional or later work). quiz holds one
+editable by the reviewer, each standing on its own for a coding agent in a new agent session
+that implements it), and future_work (optional or later work). quiz holds one
 whiteboard-level question for the reviewer per key aspect of the change, or is empty with
 quiz_empty_reason saying why. Preserve the final answer's interpretation and mark the lines
 it settled in reviewed and reopened, and the lines read that hold no decision in

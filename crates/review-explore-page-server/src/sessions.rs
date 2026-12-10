@@ -675,6 +675,7 @@ impl Session {
                 text: self.data.to_be_implemented(),
                 state: ImplementationState::Sent,
                 sent_at_ms: Some(SENT_AT_MS),
+                step: None,
             }))),
             _ => self.finish_sending(ImplementationState::Sent),
         }
@@ -700,6 +701,7 @@ impl Session {
         Some(self.conclusion(Some(PageImplementation {
             state,
             sent_at_ms,
+            step: None,
             ..sending
         })))
     }
@@ -924,6 +926,7 @@ impl Session {
                     text: implement.text,
                     state: ImplementationState::Sending,
                     sent_at_ms: None,
+                    step: Some("herdr-bowtie replaces the agent beside the pane…".into()),
                 };
                 let stage = self.conclusion(Some(sending));
                 self.publish(stage);

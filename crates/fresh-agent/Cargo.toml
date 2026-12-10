@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
-description = "Puts a fresh agent beside the review pane before an Explore round: herdr-bowtie's, or a new conversation of the agent that is there."
+description = "Puts a fresh agent beside the review pane: before an Explore round, herdr-bowtie's or a new conversation of the agent that is there; after it, herdr-bowtie's worker that implements the conclusion."
 
 [dependencies]
 agent-hooks = { path = "../agent-hooks" }

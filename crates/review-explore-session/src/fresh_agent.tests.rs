@@ -7,7 +7,7 @@ use review_explore_page::{CommandRefusal, PageCommand, RoundStage};
 use super::*;
 
 impl Harness {
-    fn install_herdr_bowtie(&mut self, script: &str) {
+    pub(super) fn install_herdr_bowtie(&mut self, script: &str) {
         let program = self.state.path().join("herdr-bowtie");
         fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
@@ -15,7 +15,7 @@ impl Harness {
         self.reopen();
     }
 
-    fn set_status(&self, status: AgentStatus) {
+    pub(super) fn set_status(&self, status: AgentStatus) {
         let mut agent = agent();
         agent.agent_status = status;
         self.agents.upsert_agent(agent);

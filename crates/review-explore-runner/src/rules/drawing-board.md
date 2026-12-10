@@ -18,9 +18,11 @@ it changes.
      structure changes (see `diagrams.md`). Keep what the reviewer or the code requires apart
      from what you propose on top.
    - `to_be_implemented`: the changes, one per line, each with what to change and why, followed
-     by the items earlier answers agreed that the code still lacks. In a review of someone
-     else's change, write them as review comments for its author. The reviewer edits this list
-     before acting on it.
+     by the items earlier answers agreed that the code still lacks. Someone else implements
+     them, in a new agent session that saw neither this round nor the source you read, so each
+     line stands on its own and names the files, types or functions it changes. In a review of
+     someone else's change, write them as review comments for its author. The reviewer edits
+     this list before acting on it.
    - `future_work`: what can wait for a later change. Empty when nothing can.
    - `quiz` empty, and `quiz_empty_reason` saying that the quiz waits for the new design.
    - `interpretation` null, and `reviewed`, `reopened` and `not_relevant` empty: the code will

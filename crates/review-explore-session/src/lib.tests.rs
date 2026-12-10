@@ -26,6 +26,8 @@ mod diagram;
 mod fresh_agent;
 #[path = "front_ends.tests.rs"]
 mod front_ends;
+#[path = "implementation_worker.tests.rs"]
+mod implementation_worker;
 #[path = "mark_tally.tests.rs"]
 mod mark_tally;
 #[path = "not_started.tests.rs"]

@@ -536,6 +536,7 @@ impl Component<Action> for ExploreComponent {
         subscriptions.subscribe(Self::submitted);
         subscriptions.subscribe(Self::navigation);
         subscriptions.subscribe(Self::implementation_finished);
+        subscriptions.subscribe(Self::implementation_step);
         subscriptions.subscribe(Self::expiration_tick);
         subscriptions.subscribe(Self::page_shared);
         subscriptions.subscribe(Self::page_not_shared);

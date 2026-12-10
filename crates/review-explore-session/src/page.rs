@@ -362,6 +362,11 @@ impl ExploreSession {
             round,
             LatestTurn {
                 sending,
+                step: self
+                    .state
+                    .implementation
+                    .as_ref()
+                    .and_then(|sending| sending.step().map(|step| (sending.delivery(), step))),
                 takes_quiz_answers,
                 paths: self.run_ahead.turn_paths(),
             },
@@ -428,6 +433,7 @@ fn waiting_question(exploration: &Exploration) -> Option<&Question> {
 #[derive(Clone, Copy)]
 pub(crate) struct LatestTurn<'a> {
     pub(crate) sending: bool,
+    pub(crate) step: Option<(&'a str, &'a str)>,
     pub(crate) takes_quiz_answers: bool,
     pub(crate) paths: &'a BTreeMap<String, TurnPath>,
 }
@@ -470,9 +476,15 @@ pub(crate) fn latest_turn(
         return RoundStage::Conclusion {
             request: request.clone(),
             conclusion: Box::new(conclusion.clone()),
-            implementation: round
-                .latest_implementation(request)
-                .map(|delivery| page_implementation(delivery, latest.sending)),
+            implementation: round.latest_implementation(request).map(|delivery| {
+                PageImplementation {
+                    step: latest
+                        .step
+                        .filter(|(sent, _)| *sent == delivery.request.delivery)
+                        .map(|(_, step)| step.to_owned()),
+                    ..page_implementation(delivery, latest.sending)
+                }
+            }),
             quiz: PageQuiz {
                 proofs: citations.lists(&proofs, &exploration.comparison, code),
                 answers: exploration
@@ -506,6 +518,7 @@ fn page_implementation(delivery: &ImplementationDelivery, sending: bool) -> Page
         text: delivery.request.text.clone(),
         state,
         sent_at_ms: delivery.sent_at_ms,
+        step: None,
     }
 }
 

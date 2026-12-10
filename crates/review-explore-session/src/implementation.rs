@@ -1,7 +1,12 @@
-use crate::{ExploreSession, dispatch::DurableDispatch, turn_log::SentTurn};
+use crate::{ExploreSession, Input, dispatch::DurableDispatch, turn_log::SentTurn};
+use fresh_agent::Finished;
+use herdr_client::{client::EventCanceller, protocol::PaneId};
 use review_explore::{
-    DispatchState, ExploreRound, ImplementationDelivery, ImplementationRequest, ImplementationState,
+    ChangeAuthor, DispatchState, ExploreRound, ImplementationDelivery, ImplementationRequest,
+    ImplementationState,
 };
+use review_thread_service::{DispatchObserver, PinnedAgent, PromptCancellation, PromptError};
+use review_types::ReviewUnit;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use ui_events::{ExploreImplementationFinished, ImplementationProgress};
@@ -17,7 +22,62 @@ pub(crate) fn progress(delivery: &ImplementationDelivery, sending: bool) -> Impl
 #[derive(Debug)]
 pub(crate) struct SendingImplementation {
     delivery: String,
-    _cancellation: review_thread_service::PromptCancellation,
+    activity: Activity,
+}
+
+#[derive(Debug)]
+enum Activity {
+    Worker(AwaitedWorker),
+    Prompt { _cancellation: PromptCancellation },
+}
+
+#[derive(Debug)]
+struct AwaitedWorker {
+    id: String,
+    agent: PinnedAgent,
+    request: ImplementationRequest,
+    attempt: String,
+    unit: ReviewUnit,
+    stop: EventCanceller,
+    step: Option<String>,
+}
+
+impl Drop for AwaitedWorker {
+    fn drop(&mut self) {
+        self.stop.cancel();
+    }
+}
+
+#[derive(Debug)]
+pub struct ImplementationWorkerInput {
+    id: String,
+    news: WorkerNews,
+}
+
+#[derive(Debug)]
+enum WorkerNews {
+    Step(fresh_agent::Step),
+    Done(Result<Finished, String>),
+}
+
+#[cfg(test)]
+impl ImplementationWorkerInput {
+    pub(crate) fn is_done(&self) -> bool {
+        matches!(self.news, WorkerNews::Done(_))
+    }
+}
+
+impl SendingImplementation {
+    pub(crate) fn delivery(&self) -> &str {
+        &self.delivery
+    }
+
+    pub(crate) fn step(&self) -> Option<&str> {
+        match &self.activity {
+            Activity::Worker(awaited) => awaited.step.as_deref(),
+            Activity::Prompt { .. } => None,
+        }
+    }
 }
 
 pub(crate) fn round_progress(
@@ -62,7 +122,7 @@ impl ExploreSession {
             .state
             .implementation
             .as_ref()
-            .map(|sending| sending.delivery.as_str());
+            .map(SendingImplementation::delivery);
         round_progress(round, sending)
     }
 
@@ -81,39 +141,186 @@ impl ExploreSession {
             }
         };
         self.publish_implementation(&request, &round);
+        let delivery = &round.implementations[&request.delivery];
         let _ = self
             .events
             .send(ui_events::ExploreImplementationSaved(progress(
-                &round.implementations[&request.delivery],
-                true,
+                delivery, true,
             )));
-        let prompt =
-            review_explore_runner::implementation_prompt(&request, round.exploration.author);
-        let observer = DurableDispatch {
+        let attempt = delivery.attempt.clone();
+        let unit = round.exploration.comparison.checkpoint.review_unit.clone();
+        let author = round.exploration.author;
+        match agent.known_agent() {
+            Some(known)
+                if author == ChangeAuthor::Reviewer
+                    && self.fresh_agents.herdr_bowtie.is_installed() =>
+            {
+                self.await_worker(known.pane_id, agent, request, attempt, unit);
+            }
+            _ => self.send_implementation(request, attempt, &unit, author, agent),
+        }
+        Ok(())
+    }
+
+    fn await_worker(
+        &mut self,
+        pane: PaneId,
+        agent: PinnedAgent,
+        request: ImplementationRequest,
+        attempt: String,
+        unit: ReviewUnit,
+    ) {
+        let id = uuid::Uuid::new_v4().to_string();
+        let stop = EventCanceller::default();
+        self.state.implementation = Some(SendingImplementation {
+            delivery: request.delivery.clone(),
+            activity: Activity::Worker(AwaitedWorker {
+                id: id.clone(),
+                agent,
+                request,
+                attempt,
+                unit,
+                stop: stop.clone(),
+                step: None,
+            }),
+        });
+        let (fresh, mut target) = (self.fresh_agents.clone(), self.target.clone());
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || {
+            let tell = |news| {
+                inbox.deliver(Input::ImplementationWorker(ImplementationWorkerInput {
+                    id: id.clone(),
+                    news,
+                }));
+            };
+            let result = fresh.finish(&pane, &mut target, &stop, &mut |step| {
+                tell(WorkerNews::Step(step));
+            });
+            tell(WorkerNews::Done(result));
+        });
+    }
+
+    pub(crate) fn implementation_worker(&mut self, input: ImplementationWorkerInput) {
+        let Some(SendingImplementation {
+            activity: Activity::Worker(awaited),
+            ..
+        }) = &mut self.state.implementation
+        else {
+            return;
+        };
+        if awaited.id != input.id {
+            return;
+        }
+        match input.news {
+            WorkerNews::Step(step) => {
+                let step = step.to_string();
+                awaited.step = Some(step.clone());
+                let _ = self.events.send(ui_events::ExploreImplementationStep {
+                    request: awaited.request.clone(),
+                    step: Some(step),
+                });
+            }
+            WorkerNews::Done(result) => {
+                let Some(SendingImplementation {
+                    activity: Activity::Worker(awaited),
+                    ..
+                }) = self.state.implementation.take()
+                else {
+                    return;
+                };
+                let _ = self.events.send(ui_events::ExploreImplementationStep {
+                    request: awaited.request.clone(),
+                    step: None,
+                });
+                let recipient = match result {
+                    Ok(Finished::Kept) => Ok(awaited.agent.clone()),
+                    Ok(Finished::Replaced(terminal)) => self
+                        .select_agent_at(&terminal)
+                        .map_err(|error| error.to_string()),
+                    Err(error) => Err(error),
+                };
+                match recipient {
+                    Ok(agent) => self.send_implementation(
+                        awaited.request.clone(),
+                        awaited.attempt.clone(),
+                        &awaited.unit,
+                        ChangeAuthor::Reviewer,
+                        agent,
+                    ),
+                    Err(error) => self.not_sent(&awaited, PromptError::Delivery(error)),
+                }
+            }
+        }
+    }
+
+    pub(crate) fn cancel_implementation(&mut self) {
+        if let Some(SendingImplementation {
+            activity: Activity::Worker(awaited),
+            ..
+        }) = self.state.implementation.take()
+        {
+            self.not_sent(&awaited, PromptError::Cancelled);
+        }
+    }
+
+    fn not_sent(&self, awaited: &AwaitedWorker, error: PromptError) {
+        let result = Err(error);
+        let _ = self
+            .implementation_dispatch(&awaited.request, &awaited.attempt, &awaited.unit, None)
+            .finished(&result);
+        let _ = self.events.send(ExploreImplementationFinished {
+            request: awaited.request.clone(),
+            attempt: Some(awaited.attempt.clone()),
+            state: ImplementationState::of(&DurableDispatch::outcome(&result), true),
+        });
+    }
+
+    fn implementation_dispatch(
+        &self,
+        request: &ImplementationRequest,
+        attempt: &str,
+        unit: &ReviewUnit,
+        prompt: Option<&str>,
+    ) -> DurableDispatch {
+        DurableDispatch {
             began: std::sync::atomic::AtomicBool::default(),
             grants: None,
             rounds: self.rounds.clone(),
-            unit: round.exploration.comparison.checkpoint.review_unit.clone(),
+            unit: unit.clone(),
             instance: request.instance.clone(),
             id: review_explore::DispatchId::Implementation {
                 request: request.delivery.clone(),
-                attempt: round.implementations[&request.delivery].attempt.clone(),
+                attempt: attempt.to_owned(),
             },
             events: self.events.clone(),
-            turn: self
-                .turns
-                .clone()
-                .map(|turns| (turns, SentTurn::implement(prompt.clone()))),
-        };
+            turn: prompt.and_then(|prompt| {
+                self.turns
+                    .clone()
+                    .map(|turns| (turns, SentTurn::implement(prompt.to_owned())))
+            }),
+        }
+    }
+
+    fn send_implementation(
+        &mut self,
+        request: ImplementationRequest,
+        attempt: String,
+        unit: &ReviewUnit,
+        author: ChangeAuthor,
+        agent: PinnedAgent,
+    ) {
+        let prompt = review_explore_runner::implementation_prompt(&request, author);
+        let observer = self.implementation_dispatch(&request, &attempt, unit, Some(&prompt));
         let (receipt, cancellation) =
             self.prompts
                 .send_observed(agent, prompt, Some(Arc::new(observer)));
         self.state.implementation = Some(SendingImplementation {
             delivery: request.delivery.clone(),
-            _cancellation: cancellation,
+            activity: Activity::Prompt {
+                _cancellation: cancellation,
+            },
         });
         let events = self.events.clone();
-        let attempt = round.implementations[&request.delivery].attempt.clone();
         std::thread::spawn(move || {
             let _ = events.send(ExploreImplementationFinished {
                 request,
@@ -121,7 +328,6 @@ impl ExploreSession {
                 state: ImplementationState::of(&DurableDispatch::outcome(&receipt.wait()), true),
             });
         });
-        Ok(())
     }
 
     fn prepare_implementation(

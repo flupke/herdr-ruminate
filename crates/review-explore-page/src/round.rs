@@ -257,6 +257,7 @@ pub struct PageImplementation {
     pub text: String,
     pub state: ImplementationState,
     pub sent_at_ms: Option<u64>,
+    pub step: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
