@@ -24,6 +24,7 @@ Setup
   codex-plugin <install|uninstall>           manage the reviewer's Codex hooks plugin
   herdr-app-mod script                       print a self-contained herdr-app mod installer
   mcp-cleanup [codex|claude|antigravity]     remove legacy herdr_reviewer MCP registrations
+  restart-reviewers                          restart open reviewers onto the installed build
 
 Options: --port <port> (or HERDR_REVIEWER_PORT), -h --help
 Per command: reviewer-control <command> --help
@@ -317,6 +318,16 @@ none. Leaves missing files, other servers and other grants alone.
 Usage: reviewer-control mcp-cleanup [--uninstall] [codex|claude|antigravity]
 ";
 
+pub(super) const RESTART_REVIEWERS: &str = "\
+Restart each open reviewer of this user that runs the reviewer beside this reviewer-control
+with a binary an install replaced, onto the binary there now. Each one stops as it does when
+its pane closes, at once or once its Explore turn ends, then starts again in the same pane:
+what it saved comes back, as when the pane reopens. A reviewer that started before reviewers could restart is named, for its pane to
+be reopened. Reviewers of another path, such as a sandboxed one, stay. `make install` runs it.
+
+Usage: reviewer-control restart-reviewers
+";
+
 const COMMAND_HELP: &[(&str, &str)] = &[
     ("help", MAIN),
     ("agents", AGENTS_HELP),
@@ -329,6 +340,7 @@ const COMMAND_HELP: &[(&str, &str)] = &[
     ("submit-conclusion", SUBMIT_CONCLUSION),
     ("herdr-app-mod", HERDR_APP_MOD),
     ("mcp-cleanup", MCP_CLEANUP),
+    ("restart-reviewers", RESTART_REVIEWERS),
 ];
 
 pub(super) fn for_command(command: &str) -> Option<&'static str> {

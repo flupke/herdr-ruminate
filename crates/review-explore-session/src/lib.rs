@@ -367,6 +367,14 @@ impl ExploreSession {
         }
     }
 
+    pub fn turn_in_flight(&self) -> bool {
+        self.state
+            .round
+            .as_ref()
+            .and_then(|round| round.exploration.pending_request())
+            .is_some_and(|request| self.state.is_pending(&request.instance, &request.request))
+    }
+
     pub fn runs_round(&self) -> bool {
         self.state.round.is_some()
     }

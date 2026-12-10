@@ -60,6 +60,7 @@ review-types = { path = "../review-types" }
 review-ui = { path = "../review-ui" }
 reviewer-config = { path = "../reviewer-config" }
 reviewer-dirs = { path = "../reviewer-dirs" }
+reviewer-restart = { path = "../reviewer-restart" }
 ui-events = { path = "../ui-events" }
 # The frame signal of a vision session, shared with herdr-common's vision core: from git, so a
 # clone of this repository alone still builds (herdr-common's ADR 0003).

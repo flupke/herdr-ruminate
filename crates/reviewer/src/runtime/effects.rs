@@ -131,6 +131,7 @@ pub(super) struct Effects {
     commands: Sender<WorkerCommand>,
     documents: Sender<document::Command>,
     stopping: Arc<AtomicBool>,
+    explore_turn_in_flight: Arc<AtomicBool>,
     page_opener: Option<PageOpener>,
     page_threads: Arc<PageThreads>,
     page_sharing: Option<PageSharing>,
@@ -226,6 +227,7 @@ impl Effects {
         });
         let mark_writer = MarkWriter::new(&repository, &store);
         let stopping = Arc::new(AtomicBool::new(false));
+        let explore_turn_in_flight = Arc::new(AtomicBool::new(false));
         let mut worker = Worker {
             repository: repository.clone(),
             tracker,
@@ -241,6 +243,7 @@ impl Effects {
             documents: documents.clone(),
             revision_progress: HistoryProgress::default(),
             stopping: Arc::clone(&stopping),
+            explore_turn_in_flight: Arc::clone(&explore_turn_in_flight),
         };
         let worker_messages = messages.clone();
         let worker_thread = thread::spawn(move || {
@@ -256,6 +259,7 @@ impl Effects {
             commands,
             documents,
             stopping,
+            explore_turn_in_flight,
             page_opener: None,
             page_threads,
             page_sharing: None,
@@ -276,6 +280,10 @@ impl Effects {
             terminal,
         }
         .run_all(actions)
+    }
+
+    pub(super) fn explore_turn_in_flight(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.explore_turn_in_flight)
     }
 
     pub(super) fn begin_shutdown(&self) {

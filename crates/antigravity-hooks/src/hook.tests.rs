@@ -172,7 +172,8 @@ fn decision_of(answer: Option<String>) -> Value {
 fn pre_tool_use_allows_explicitly_outside_herdr_without_a_conversation_or_when_unreadable() {
     let (_runtime, root, _directory, _hooks) = setup();
     root.mark_antigravity_fork("fork-1").unwrap();
-    let bare = json!({"hookEventName": "PreToolUse", "toolCall": {"name": "write_file"}}).to_string();
+    let bare =
+        json!({"hookEventName": "PreToolUse", "toolCall": {"name": "write_file"}}).to_string();
     let mistyped = json!({"hookEventName": "PreToolUse", "conversationId": 7}).to_string();
     let run_command = json!({
         "hookEventName": "PreToolUse",

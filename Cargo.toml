@@ -17,6 +17,7 @@ members = [
     "crates/hc-test-support",
     "crates/reviewer-dirs",
     "crates/reviewer-config",
+    "crates/reviewer-restart",
     "crates/change-references",
     "crates/change-references-finder",
     "crates/linear-issues",

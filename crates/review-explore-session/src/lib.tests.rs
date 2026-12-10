@@ -643,6 +643,42 @@ fn a_question_and_its_answer_reach_the_agent_and_are_saved() {
     assert_eq!(harness.agents.prompts().len(), 2);
 }
 
+#[test]
+fn a_turn_is_in_flight_from_its_prompt_until_the_agent_submits() {
+    let mut harness = Harness::start();
+    harness.capture();
+    assert!(!harness.session.turn_in_flight());
+
+    let first = harness.request(None);
+    let access = harness.turn(&first);
+    assert!(harness.session.turn_in_flight());
+
+    assert!(applied(harness.submit(&access, question(&first, 1))));
+    assert!(!harness.session.turn_in_flight());
+}
+
+#[test]
+fn a_turn_whose_prompt_failed_is_not_in_flight() {
+    let mut harness = Harness::start();
+    harness.capture();
+    let first = harness.request(None);
+    let access = harness.turn(&first);
+    assert!(applied(harness.submit(&access, question(&first, 1))));
+    harness.agents.remove_agent(&PaneId(PANE.into()));
+    let answer = harness.request(Some(AnswerInput {
+        option: Some("keep".into()),
+        text: "Keep it.".into(),
+        ..AnswerInput::default()
+    }));
+
+    harness
+        .session
+        .handle(Input::Command(Command::Turn(Box::new(answer))));
+
+    assert!(harness.next::<ui_events::ExploreFinished>().result.is_err());
+    assert!(!harness.session.turn_in_flight());
+}
+
 fn shown_as(result: Result<Response, String>) -> Option<String> {
     match result {
         Ok(Response::Explore { shown_as, .. }) => shown_as.map(|number| number.to_string()),

@@ -83,6 +83,59 @@ fn antigravity_plugin(args: &[String]) -> eyre::Result<()> {
     }
 }
 
+fn restart_reviewers(args: &[String]) -> eyre::Result<()> {
+    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
+        print!("{}", help::RESTART_REVIEWERS);
+        return Ok(());
+    }
+    if !args.is_empty() {
+        eyre::bail!("usage: reviewer-control restart-reviewers");
+    }
+    report_restarts()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn report_restarts() -> eyre::Result<()> {
+    println!("Cannot list the open reviewers here: reopen their panes to run the new build.");
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn report_restarts() -> eyre::Result<()> {
+    let control = env::current_exe()?;
+    let restarts = reviewer_restart::restart_outdated(&control.with_file_name("reviewer"))?;
+    if !restarts.asked.is_empty() {
+        println!(
+            "Asked {} to restart onto the new build: each restarts at once, or once its \
+             Explore turn ends.",
+            reviewers(restarts.asked.len())
+        );
+    }
+    if !restarts.unrestartable.is_empty() {
+        println!(
+            "{} started before reviewers could restart, and still run the old build: reopen \
+             their panes (processes {}).",
+            reviewers(restarts.unrestartable.len()),
+            restarts
+                .unrestartable
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn reviewers(count: usize) -> String {
+    if count == 1 {
+        "1 open reviewer".to_owned()
+    } else {
+        format!("{count} open reviewers")
+    }
+}
+
 fn agents_guide(args: &[String]) -> eyre::Result<()> {
     if args.iter().any(|arg| arg == "-h" || arg == "--help") {
         print!("{}", help::AGENTS_HELP);
@@ -131,20 +184,30 @@ fn dispatch_admin(command: &str, rest: &[String]) -> eyre::Result<()> {
     if let Some(result) = dispatch_hook(command) {
         return result;
     }
+    if let Some(result) = dispatch_setup(command, rest) {
+        return result;
+    }
     match command {
-        "mcp-cleanup" => mcp_cleanup::run(rest),
         "stats" => stats::Stats::from_args(rest.iter().cloned())?.run(),
         "explore-page" => explore_page::OpenExplorePage::from_env()?.run(),
         "explore-page-address" | "open-url" => {
             explore_page::run_page_key_command(command, rest.iter().cloned())
         }
-        "codex-plugin" => codex_plugin(rest),
-        "antigravity-plugin" => antigravity_plugin(rest),
-        "herdr-app-mod" => herdr_app_mod::run(rest),
         other => Err(eyre::eyre!(
             "unknown command `{other}`; run `reviewer-control --help`"
         )),
     }
+}
+
+fn dispatch_setup(command: &str, rest: &[String]) -> Option<eyre::Result<()>> {
+    Some(match command {
+        "mcp-cleanup" => mcp_cleanup::run(rest),
+        "codex-plugin" => codex_plugin(rest),
+        "antigravity-plugin" => antigravity_plugin(rest),
+        "herdr-app-mod" => herdr_app_mod::run(rest),
+        "restart-reviewers" => restart_reviewers(rest),
+        _ => return None,
+    })
 }
 
 fn main() -> eyre::Result<()> {

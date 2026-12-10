@@ -35,6 +35,9 @@ make install MACHINES=none' _ "$S"
 
 It still writes the checkout's `bin/` (the binaries, and `bin/codex-plugin` with Codex).
 
+Run it from a jj workspace, never from the checkout the user installed: the install writes that
+checkout's `bin/`, and restarts the user's open review panes.
+
 ## Without Codex
 
 To stand for a machine without Codex, such as rayon-scout, drop from `PATH` each directory
@@ -72,6 +75,16 @@ A run after a partial install is safe: what is already registered says so.
   (`mcp(herdr_reviewer/...)`), one grant per agent command of `reviewer-control` in their place,
   such as `command(reviewer-control reply)`;
 - no `.codex`.
+
+The install ends with `reviewer-control restart-reviewers`, which asks each open reviewer of
+the user that runs the checkout's own `bin/reviewer` to restart: a scratch home does not keep it
+from the user's panes, only a checkout that the user's panes do not run, such as a jj workspace.
+An install from a workspace finds none, and prints nothing. To see a restart, start a vision
+session, whose reviewer runs `target/debug/reviewer`, replace that file as `make build` does
+(`cp` to `reviewer.new`, then `mv -f` over it), and run `target/debug/reviewer-control
+restart-reviewers`: the pane shows "Restarted onto the newly installed reviewer" with its
+drafts, under the same process ID. During an Explore turn, the pane first says it restarts once
+the turn ends.
 
 The install writes no `bin/codex-plugin`. One that an earlier install with Codex wrote stays
 until `make uninstall`.

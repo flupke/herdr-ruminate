@@ -77,6 +77,12 @@ o`, which opens its Explore page, in `~/.config/herdr-app/keys.json`;
 `make install REVIEW_KEY=<key> REVIEW_PAGE_KEY=<key>` binds others. herdr-app then takes that
 file as yours, and stops adding its new default shortcuts to it.
 
+The install then restarts each open review pane onto the new build, in the same pane: the
+reviewer stops as when its pane closes, and starts again with what it saved, drafts included.
+A pane in the middle of an Explore turn restarts once the agent has answered.
+A review pane opened before the install of this feature runs on until you reopen it, and the
+install names its process.
+
 The review pane of an agent runs on the agent's machine, beside its repository, and shows in
 your window. So `make install` also installs its build on every other machine that `hc machine ls`
 lists, each with what it needs:

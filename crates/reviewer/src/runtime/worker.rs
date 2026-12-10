@@ -79,6 +79,7 @@ pub(super) struct Worker {
     pub(super) documents: Sender<document::Command>,
     pub(super) revision_progress: HistoryProgress,
     pub(super) stopping: Arc<AtomicBool>,
+    pub(super) explore_turn_in_flight: Arc<AtomicBool>,
 }
 
 #[derive(Debug)]
@@ -154,6 +155,8 @@ impl Worker {
             WorkerCommand::RevisionProgress => self.next_revision_progress(messages),
             WorkerCommand::Explore(input) => self.handle_explore(input, messages),
         }
+        self.explore_turn_in_flight
+            .store(self.explore.turn_in_flight(), Ordering::Release);
         true
     }
 

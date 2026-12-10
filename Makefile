@@ -161,6 +161,9 @@ mutants:
 # any MCP server registration, and `mcp-cleanup` removes legacy `herdr_reviewer` MCP entries and
 # grants Antigravity reviewer-control's commands where it granted the old MCP tools; uninstall's
 # `mcp-cleanup --uninstall` removes both kinds of grants.
+# Last, `restart-reviewers` restarts the open reviewers of the installed path that run a binary
+# the install replaced, each in its pane (crates/reviewer-restart); a sandboxed reviewer, which
+# runs another path, stays.
 CLAUDE_MARKETPLACE = herdr-progressive-reviewer
 CLAUDE_PLUGIN = progressive-reviewer@$(CLAUDE_MARKETPLACE)
 REVIEWER_LINK = $${XDG_DATA_HOME:-$$HOME/.local/share}/herdr-progressive-reviewer/reviewer

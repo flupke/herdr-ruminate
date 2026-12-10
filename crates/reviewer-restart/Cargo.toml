@@ -1,0 +1,18 @@
+[package]
+name = "reviewer-restart"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Restarts the open reviewers that run a build an install replaced, onto the installed one, in the same pane."
+
+[dependencies]
+rustix = { workspace = true, features = ["process"] }
+signal-hook.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

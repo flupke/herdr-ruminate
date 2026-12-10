@@ -16,3 +16,4 @@ else
 fi
 "$control" codex-plugin install
 "$control" antigravity-plugin install
+"$control" restart-reviewers

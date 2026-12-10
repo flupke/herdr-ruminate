@@ -4805,6 +4805,7 @@ dependencies = [
  "reviewer-config",
  "reviewer-dirs",
  "reviewer-fake-agent",
+ "reviewer-restart",
  "rustix 1.1.4",
  "serde",
  "serde_json",
@@ -4848,6 +4849,15 @@ dependencies = [
  "claude-hooks",
  "fake-agent",
  "review-test-support",
+ "tempfile",
+]
+
+[[package]]
+name = "reviewer-restart"
+version = "0.2.0"
+dependencies = [
+ "rustix 1.1.4",
+ "signal-hook",
  "tempfile",
 ]
 

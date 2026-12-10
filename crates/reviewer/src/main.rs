@@ -1,5 +1,11 @@
-use reviewer::runtime::Runtime;
+use reviewer::runtime::{Ending, Runtime};
 
 fn main() -> eyre::Result<()> {
-    Runtime::from_env()?.run()
+    match Runtime::from_env()?.run()? {
+        Ending::Stopped => Ok(()),
+        Ending::Restart => Err(eyre::eyre!(
+            "Could not restart the reviewer: {}",
+            reviewer_restart::exec_again()
+        )),
+    }
 }

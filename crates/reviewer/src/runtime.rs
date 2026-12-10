@@ -10,6 +10,7 @@ mod host;
 mod jev;
 mod page_sharing;
 mod page_threads;
+mod restart;
 mod review_marks;
 mod revision_progress;
 mod route;
@@ -89,13 +90,19 @@ pub struct Runtime {
     startup_warning: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Ending {
+    Stopped,
+    Restart,
+}
+
 struct TerminalGuard {
     terminal: Terminal<TerminalBackend<io::Stdout>>,
 }
 
 struct OpenedUi {
     timings: timing::Recorder,
-    stopped: Arc<AtomicBool>,
+    stop: restart::StopFlags,
     settings: ReviewStore,
     terminal: TerminalGuard,
     app: ReviewApplication,
@@ -157,10 +164,10 @@ impl Runtime {
         })
     }
 
-    pub fn run(self) -> eyre::Result<()> {
+    pub fn run(self) -> eyre::Result<Ending> {
         let OpenedUi {
             timings,
-            stopped,
+            stop,
             settings,
             mut terminal,
             mut app,
@@ -221,7 +228,7 @@ impl Runtime {
         watcher.send_file_changes_to(effects.lsp_file_changes());
         event_producers.push(Self::start_periodic_events(
             event_sender.clone(),
-            Arc::clone(&stopped),
+            restart::StopWatch::new(stop.clone(), effects.explore_turn_in_flight()),
             event_producers.stopped(),
             watcher,
         ));
@@ -250,13 +257,15 @@ impl Runtime {
         drop(terminal);
         drop(page);
         drop(effects);
-        result
+        result?;
+        Ok(stop.ending())
     }
 
     fn open_ui(&self) -> eyre::Result<OpenedUi> {
         let timings = timing::Recorder::from_env()?;
-        let stopped = Arc::new(AtomicBool::new(false));
-        Self::register_stop_signals(&stopped)?;
+        let stop = restart::StopFlags::new();
+        Self::register_stop_signals(&stop.stopped)?;
+        reviewer_restart::listen(&stop.restart_requested)?;
 
         let settings = ReviewStore::open(&self.state_dir, self.repository.shared_store()?)?;
         let file_pane_width = settings.file_pane_width()?;
@@ -269,7 +278,7 @@ impl Runtime {
         self.draw_first_frame(&mut terminal, &mut app)?;
         Ok(OpenedUi {
             timings,
-            stopped,
+            stop,
             settings,
             terminal,
             app,
@@ -286,6 +295,12 @@ impl Runtime {
             let _ = app.publish(ui_events::ToastRequested {
                 text: warning.clone(),
                 kind: toasts::ToastKind::Error,
+            });
+        }
+        if reviewer_restart::restarted() {
+            let _ = app.publish(ui_events::ToastRequested {
+                text: "Restarted onto the newly installed reviewer".into(),
+                kind: toasts::ToastKind::Info,
             });
         }
         let area = terminal.terminal.size()?;
@@ -388,6 +403,28 @@ impl Runtime {
         });
     }
 
+    fn send_stop(
+        watch: &mut restart::StopWatch,
+        events: &EventSender<EventEnvelope>,
+    ) -> ControlFlow<()> {
+        match watch.step() {
+            restart::StopStep::Nothing => ControlFlow::Continue(()),
+            restart::StopStep::WaitToRestart => {
+                let _ = events.send(EventEnvelope::new(ui_events::ToastRequested {
+                    text:
+                        "A new reviewer is installed: this one restarts once the Explore turn ends"
+                            .into(),
+                    kind: toasts::ToastKind::Info,
+                }));
+                ControlFlow::Continue(())
+            }
+            restart::StopStep::Stop => {
+                let _ = events.send(EventEnvelope::new(StopRequested));
+                ControlFlow::Break(())
+            }
+        }
+    }
+
     fn register_stop_signals(stopped: &Arc<AtomicBool>) -> eyre::Result<()> {
         for signal in [SIGINT, SIGTERM, SIGHUP] {
             flag::register(signal, Arc::clone(stopped))?;
@@ -444,15 +481,14 @@ impl Runtime {
 
     fn start_periodic_events(
         events: EventSender<EventEnvelope>,
-        stopped: Arc<AtomicBool>,
+        mut stop: restart::StopWatch,
         producers_stopped: EventReceiver<()>,
         mut watcher: RepositoryWatcher,
     ) -> JoinHandle<()> {
         thread::spawn(move || {
             loop {
                 let now = Instant::now();
-                if stopped.load(Ordering::Relaxed) {
-                    let _ = events.send(EventEnvelope::new(StopRequested));
+                if Self::send_stop(&mut stop, &events).is_break() {
                     return;
                 }
                 if watcher.take_failure() {
