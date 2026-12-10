@@ -123,7 +123,7 @@ fn past_rounds() -> PastRounds {
     })
 }
 
-fn page_host(state: &std::path::Path) -> (Arc<RoundPublisher>, PageHost) {
+pub(crate) fn page_host(state: &std::path::Path) -> (Arc<RoundPublisher>, PageHost) {
     let round = Arc::new(RoundPublisher::default());
     let owner = Arc::downgrade(&round);
     let commands = CommandSender::new(move |command, reply| match command {
@@ -213,11 +213,11 @@ impl Shared {
 }
 
 pub(crate) fn share_on_loopback(host: &PageHost) -> (SocketAddr, mpsc::Receiver<String>) {
-    let listener = NetworkListener::bind_at(Ipv4Addr::LOCALHOST, 0).unwrap();
+    let listener = NetworkListener::bind_at(Ipv4Addr::LOCALHOST, 0, None).unwrap();
     let address = listener.address();
     let (announce, announced) = mpsc::channel();
-    host.network().share(listener, move |url| {
-        let _ = announce.send(url.to_owned());
+    host.network().share(listener, move |page| {
+        let _ = announce.send(page.url.to_owned());
     });
     (address, announced)
 }

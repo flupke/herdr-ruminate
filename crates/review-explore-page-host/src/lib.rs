@@ -1,17 +1,18 @@
 mod browser;
 mod network;
+mod tls;
 
 pub use browser::{Browser, PageOpener};
-pub use network::{NetworkAccess, NetworkListener, PageNetwork};
+pub use network::{NetworkAccess, NetworkListener, PageNetwork, SharedPage};
 
 use std::fmt::Write as _;
 use std::fs::{self, DirBuilder, OpenOptions};
-use std::io::{self, Read, Write};
-use std::net::{SocketAddr, TcpStream};
+use std::io::{self, Write};
+use std::net::SocketAddr;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use herdr_client::protocol::{TabId, WorkspaceId};
 use review_explore_page::PageRound;
@@ -21,6 +22,8 @@ use tokio::sync::oneshot;
 
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(2);
 
+const HAND_OVER_LIFETIME: Duration = Duration::from_secs(60);
+
 #[derive(Clone, Debug)]
 pub struct PageDirectory(PathBuf);
 
@@ -28,6 +31,13 @@ pub struct PageDirectory(PathBuf);
 struct PageAddress {
     address: SocketAddr,
     url: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+struct PageHandOver {
+    port: u16,
+    token: String,
+    round: Option<String>,
 }
 
 // herdr-app runs a review pane in each tab of a space, which is a Herdr workspace.
@@ -39,31 +49,21 @@ pub struct PanePlace {
 
 impl PageAddress {
     fn answers(&self) -> bool {
-        let Some(target) = self
-            .url
-            .split_once("://")
-            .and_then(|(_, rest)| rest.find('/').map(|slash| &rest[slash..]))
-        else {
+        let Ok(url) = reqwest::Url::parse(&self.url) else {
             return false;
         };
-        page_answers(self.address, target)
+        let mut client = reqwest::blocking::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
+            .timeout(ANSWER_TIMEOUT);
+        if let Some(host) = url.host_str() {
+            client = client.resolve(host, self.address);
+        }
+        client
+            .build()
+            .and_then(|client| client.get(url).send())
+            .is_ok_and(|response| response.status() == reqwest::StatusCode::SEE_OTHER)
     }
-}
-
-fn page_answers(address: SocketAddr, target: &str) -> bool {
-    let health = || -> io::Result<bool> {
-        let mut stream = TcpStream::connect_timeout(&address, ANSWER_TIMEOUT)?;
-        stream.set_read_timeout(Some(ANSWER_TIMEOUT))?;
-        stream.set_write_timeout(Some(ANSWER_TIMEOUT))?;
-        write!(
-            stream,
-            "GET {target} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"
-        )?;
-        let mut status = [0; 12];
-        stream.read_exact(&mut status)?;
-        Ok(status.ends_with(b" 303"))
-    };
-    health().unwrap_or(false)
 }
 
 impl PageDirectory {
@@ -96,6 +96,28 @@ impl PageDirectory {
         self.0.join(name)
     }
 
+    fn hand_over_file(&self, pid: u32) -> PathBuf {
+        self.0.join(format!("hand-over-{pid}"))
+    }
+
+    fn save_hand_over(&self, pid: u32, hand_over: &PageHandOver) -> io::Result<()> {
+        self.write_private(&self.hand_over_file(pid), &serde_json::to_vec(hand_over)?)
+    }
+
+    fn take_hand_over(&self, pid: u32) -> Option<PageHandOver> {
+        let file = self.hand_over_file(pid);
+        let fresh = fs::metadata(&file)
+            .and_then(|metadata| metadata.modified())
+            .ok()
+            .and_then(|modified| SystemTime::now().duration_since(modified).ok())
+            .is_some_and(|age| age < HAND_OVER_LIFETIME);
+        let hand_over = fs::read(&file).ok();
+        let _ = fs::remove_file(&file);
+        hand_over
+            .filter(|_| fresh)
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+    }
+
     pub(crate) fn publish(
         &self,
         place: &PanePlace,
@@ -116,20 +138,24 @@ impl PageDirectory {
             address,
             url: url.to_owned(),
         };
+        self.write_private(&record, &serde_json::to_vec(&page)?)
+    }
+
+    fn write_private(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
         DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(&self.0)?;
-        let partial = record.with_extension(format!("{}.partial", std::process::id()));
+        let partial = path.with_extension(format!("{}.partial", std::process::id()));
         let mut file = OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
             .mode(0o600)
             .open(&partial)?;
-        file.write_all(&serde_json::to_vec(&page)?)?;
+        file.write_all(bytes)?;
         file.sync_all()?;
-        fs::rename(&partial, &record)
+        fs::rename(&partial, path)
     }
 }
 
@@ -171,17 +197,33 @@ impl PageHost {
     pub fn network(&self) -> PageNetwork {
         self.network.clone()
     }
+
+    pub fn hand_over(&self) -> io::Result<()> {
+        match self.network.hand_over() {
+            Some(hand_over) => self
+                .network
+                .directory()
+                .save_hand_over(std::process::id(), &hand_over),
+            None => Ok(()),
+        }
+    }
+
+    pub fn take_over(&self) {
+        if let Some(hand_over) = self.network.directory().take_hand_over(std::process::id()) {
+            self.network.take_over(hand_over);
+        }
+    }
 }
 
 impl Drop for PageHost {
     fn drop(&mut self) {
-        self.network.unshare();
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
         }
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+        self.network.unshare();
     }
 }
 

@@ -23,7 +23,7 @@ fn place() -> PanePlace {
 fn host_at(state: &Path, place: PanePlace) -> (RoundPublisher, PageHost) {
     let round = RoundPublisher::default();
     let host = PageHost::start(page_round(&round), PageDirectory::new(state), place).unwrap();
-    let listener = NetworkListener::bind_at(Ipv4Addr::LOCALHOST, 0).unwrap();
+    let listener = NetworkListener::bind_at(Ipv4Addr::LOCALHOST, 0, None).unwrap();
     host.network().share(listener, |_| {});
     (round, host)
 }

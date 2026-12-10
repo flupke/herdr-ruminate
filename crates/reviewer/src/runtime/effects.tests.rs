@@ -337,7 +337,7 @@ mod explore_page {
 
     fn shared_host(state: &Path) -> PageHost {
         let host = host(state);
-        let listener = NetworkListener::bind_at(std::net::Ipv4Addr::LOCALHOST, 0).unwrap();
+        let listener = NetworkListener::bind_at(std::net::Ipv4Addr::LOCALHOST, 0, None).unwrap();
         host.network().share(listener, |_| {});
         host
     }
@@ -463,7 +463,7 @@ mod explore_page {
         let sharing = PageSharing::new(host.network(), fixture.background.clone())
             .at_address(std::net::Ipv4Addr::LOCALHOST);
         sharing.apply(&access);
-        let ExplorePageShared(url) = fixture.wait_for::<ExplorePageShared>();
+        let ExplorePageShared { url, .. } = fixture.wait_for::<ExplorePageShared>();
         fixture.effects.share_page(sharing);
         (fixture, url)
     }
@@ -483,13 +483,26 @@ mod explore_page {
 
         fixture.perform([save(ExplorePageSetting::FirstPort(port))]);
 
-        let ExplorePageShared(moved) = fixture.wait_for::<ExplorePageShared>();
+        let ExplorePageShared { url: moved, .. } = fixture.wait_for::<ExplorePageShared>();
         let ExplorePageSettingsLoaded(saved) = fixture.wait_for::<ExplorePageSettingsLoaded>();
         assert_eq!(saved.network.first_port, port);
         assert_eq!(saved, fixture.store.explore_page_settings().unwrap());
         assert_eq!(socket(&moved).port(), port);
         assert!(std::net::TcpStream::connect(socket(&moved)).is_ok());
         assert!(review_test_support::refuses_connections(socket(&url)));
+    }
+
+    #[test]
+    fn retry_shares_a_page_on_plain_http_again_at_its_address_and_token() {
+        let pages = tempfile::tempdir().unwrap();
+        let host = host(pages.path());
+        let (mut fixture, url) = sharing(&host);
+
+        fixture.perform([Action::ExplorePage(ExplorePageAction::RetryShare)]);
+
+        let ExplorePageShared { url: again, .. } = fixture.wait_for::<ExplorePageShared>();
+        assert_eq!(again, url, "an open tab keeps its token");
+        assert!(std::net::TcpStream::connect(socket(&again)).is_ok());
     }
 
     #[test]
@@ -541,7 +554,7 @@ mod explore_page {
         drop(held);
 
         fixture.perform([Action::ExplorePage(ExplorePageAction::RetryShare)]);
-        let ExplorePageShared(recovered) = fixture.wait_for::<ExplorePageShared>();
+        let ExplorePageShared { url: recovered, .. } = fixture.wait_for::<ExplorePageShared>();
         let address = socket(&recovered);
         assert!(
             (first_port..first_port + NetworkListener::PORTS_TRIED).contains(&address.port()),

@@ -257,6 +257,11 @@ impl Runtime {
         terminal_events.stop();
         event_producers.stop();
         drop(terminal);
+        if stop.ending() == Ending::Restart
+            && let Some(page) = &page
+        {
+            let _ = page.hand_over();
+        }
         drop(page);
         drop(effects);
         result?;
@@ -372,6 +377,9 @@ impl Runtime {
                 return None;
             }
         };
+        if reviewer_restart::restarted() {
+            host.take_over();
+        }
         let sharing = page_sharing::PageSharing::new(host.network(), events.clone());
         sharing.apply(&settings.network);
         effects.share_page(sharing);

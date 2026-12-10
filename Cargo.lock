@@ -4324,6 +4324,7 @@ dependencies = [
  "change-references",
  "herdr-client",
  "nix",
+ "reqwest",
  "review-explore",
  "review-explore-page",
  "review-explore-page-opening",
@@ -4331,11 +4332,14 @@ dependencies = [
  "review-repository",
  "review-test-support",
  "review-types",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tailscale-https",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite 0.28.0",
 ]
 
@@ -4972,6 +4976,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0d41d731c7d2f962d1ccc364cec258de3c0e93b38c2fb3ba97ac74513048d634"
 dependencies = [
  "aws-lc-rs",
+ "log",
  "once_cell",
  "rustls-pki-types",
  "rustls-webpki",
@@ -5561,6 +5566,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tailscale-https"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "tempfile"
 version = "3.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5849,6 +5863,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "windows-sys 0.61.2",

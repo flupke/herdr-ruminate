@@ -25,7 +25,7 @@ pub(crate) fn page_round(round: &RoundPublisher) -> PageRound {
 fn shared_host(directory: &PageDirectory, place: PanePlace) -> (RoundPublisher, PageHost) {
     let round = RoundPublisher::default();
     let host = PageHost::start(page_round(&round), directory.clone(), place).unwrap();
-    let listener = NetworkListener::bind_at(Ipv4Addr::LOCALHOST, 0).unwrap();
+    let listener = NetworkListener::bind_at(Ipv4Addr::LOCALHOST, 0, None).unwrap();
     host.network().share(listener, |_| {});
     (round, host)
 }
@@ -149,9 +149,9 @@ fn announcing_host(
     let round = RoundPublisher::default();
     let host = PageHost::start(page_round(&round), directory.clone(), place).unwrap();
     let (announce, announced) = std::sync::mpsc::channel();
-    let listener = NetworkListener::bind_at(Ipv4Addr::LOCALHOST, port).unwrap();
-    host.network().share(listener, move |url| {
-        let _ = announce.send(url.to_owned());
+    let listener = NetworkListener::bind_at(Ipv4Addr::LOCALHOST, port, None).unwrap();
+    host.network().share(listener, move |page| {
+        let _ = announce.send(page.url.to_owned());
     });
     (round, host, announced)
 }
@@ -217,4 +217,141 @@ fn a_record_whose_port_another_reviewer_took_over_is_not_found() {
     let (_r2, _other, _) = announcing_host(&directory, place("w1", "t2"), port);
 
     assert_eq!(directory.address(&place("w1", "t1")).unwrap(), None);
+}
+
+fn restarted_host(
+    directory: &PageDirectory,
+    place: PanePlace,
+) -> (RoundPublisher, PageHost, std::sync::mpsc::Receiver<String>) {
+    let round = RoundPublisher::default();
+    let host = PageHost::start(page_round(&round), directory.clone(), place).unwrap();
+    host.take_over();
+    let (announce, announced) = std::sync::mpsc::channel();
+    let preferred = host.network().preferred_port();
+    let listener = NetworkListener::bind_at(Ipv4Addr::LOCALHOST, 0, preferred).unwrap();
+    host.network().share(listener, move |page| {
+        let _ = announce.send(page.url.to_owned());
+    });
+    (round, host, announced)
+}
+
+fn hand_over_round(directory: &PageDirectory, round_id: &str) -> String {
+    let (round, old, announced) = announcing_host(directory, place("w1", "t1"), 0);
+    next_url(&announced);
+    round.publish(
+        Some(crate::test_page::published(round_id)),
+        crate::test_page::working(),
+    );
+    let url = next_url(&announced);
+    old.hand_over().unwrap();
+    url
+}
+
+#[test]
+fn a_restarted_reviewer_keeps_the_address_and_token_of_its_round() {
+    let state = tempfile::tempdir().unwrap();
+    let directory = PageDirectory::new(state.path());
+    let before = hand_over_round(&directory, "r1");
+
+    let (round, host, announced) = restarted_host(&directory, place("w1", "t1"));
+
+    assert_eq!(next_url(&announced), before);
+    round.publish(
+        Some(crate::test_page::published("r1")),
+        crate::test_page::working(),
+    );
+    assert_eq!(
+        next_url(&announced),
+        before,
+        "the round loads with its token"
+    );
+    assert_eq!(host.url().as_deref(), Some(before.as_str()));
+    assert_eq!(
+        directory.address(&place("w1", "t1")).unwrap().as_deref(),
+        Some(before.as_str())
+    );
+}
+
+#[test]
+fn a_restarted_reviewer_whose_round_changed_gives_its_page_a_new_token() {
+    let state = tempfile::tempdir().unwrap();
+    let directory = PageDirectory::new(state.path());
+    let before = hand_over_round(&directory, "r1");
+
+    let (round, _host, announced) = restarted_host(&directory, place("w1", "t1"));
+    next_url(&announced);
+    round.publish(
+        Some(crate::test_page::published("r2")),
+        crate::test_page::working(),
+    );
+
+    let after = next_url(&announced);
+    assert_ne!(token(&after), token(&before));
+}
+
+#[test]
+fn a_hand_over_older_than_a_minute_is_not_taken() {
+    let state = tempfile::tempdir().unwrap();
+    let directory = PageDirectory::new(state.path());
+    let before = hand_over_round(&directory, "r1");
+    let file = state
+        .path()
+        .join(format!("explore-page/hand-over-{}", std::process::id()));
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() - Duration::from_secs(120))
+        .unwrap();
+
+    let (_round, host, announced) = restarted_host(&directory, place("w1", "t1"));
+
+    assert_ne!(token(&next_url(&announced)), token(&before));
+    assert!(!file.exists(), "{} is left behind", file.display());
+    drop(host);
+}
+
+#[test]
+fn a_hand_over_written_by_the_previous_build_is_taken() {
+    let state = tempfile::tempdir().unwrap();
+    let directory = PageDirectory::new(state.path());
+    let port = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let dir = state.path().join("explore-page");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join(format!("hand-over-{}", std::process::id())),
+        format!(r#"{{"port":{port},"token":"handed-0ver_token","round":"r1"}}"#),
+    )
+    .unwrap();
+
+    let (_round, _host, announced) = restarted_host(&directory, place("w1", "t1"));
+
+    assert_eq!(
+        next_url(&announced),
+        format!("http://127.0.0.1:{port}/?token=handed-0ver_token")
+    );
+}
+
+#[test]
+fn a_reviewer_restarted_again_before_it_shared_its_page_passes_on_its_address_and_token() {
+    let state = tempfile::tempdir().unwrap();
+    let directory = PageDirectory::new(state.path());
+    let before = hand_over_round(&directory, "r1");
+    let unshared = PageHost::start(
+        page_round(&RoundPublisher::default()),
+        directory.clone(),
+        place("w1", "t1"),
+    )
+    .unwrap();
+    unshared.take_over();
+    unshared.hand_over().unwrap();
+    drop(unshared);
+
+    let (_round, _host, announced) = restarted_host(&directory, place("w1", "t1"));
+
+    assert_eq!(next_url(&announced), before);
 }

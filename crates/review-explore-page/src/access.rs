@@ -27,12 +27,15 @@ impl Token {
         }
     }
 
-    pub fn url(&self, address: SocketAddr) -> String {
-        format!("http://{address}/?token={}", self.0)
+    pub fn url(&self, origin: &PageOrigin) -> String {
+        format!("{origin}/?token={}", self.0)
     }
 
     pub fn loopback_url(&self, port: u16) -> String {
-        self.url(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
+        self.url(&PageOrigin::http(SocketAddr::from((
+            Ipv4Addr::LOCALHOST,
+            port,
+        ))))
     }
 
     pub fn matches(&self, candidate: &str) -> bool {
@@ -53,23 +56,61 @@ impl fmt::Display for Token {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PageOrigin {
+    secure: bool,
+    authority: String,
+}
+
+impl PageOrigin {
+    pub fn http(address: SocketAddr) -> Self {
+        Self::new(false, address.to_string())
+    }
+
+    pub fn https(domain: &str, port: u16) -> Self {
+        Self::new(true, format!("{domain}:{port}"))
+    }
+
+    fn new(secure: bool, authority: String) -> Self {
+        let default_port = if secure { ":443" } else { ":80" };
+        let authority = match authority.strip_suffix(default_port) {
+            Some(host) => host.to_owned(),
+            None => authority,
+        };
+        Self { secure, authority }
+    }
+}
+
+fn web_scheme(secure: bool) -> &'static str {
+    if secure { "https" } else { "http" }
+}
+
+impl fmt::Display for PageOrigin {
+    fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(output, "{}://{}", web_scheme(self.secure), self.authority)
+    }
+}
+
 // DNS rebinding: a foreign site can point its own name at this machine. Browsers name the
 // `Origin` of a script's request to another site and of every post; a navigation, and a
 // browser's report of a policy violation, may carry none.
 pub struct Hosts {
     names: Vec<String>,
+    secure: bool,
 }
 
 impl Hosts {
     pub fn loopback(port: u16) -> Self {
         Self {
             names: vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")],
+            secure: false,
         }
     }
 
-    pub fn network(address: SocketAddr) -> Self {
+    pub fn network(origin: &PageOrigin) -> Self {
         Self {
-            names: vec![address.to_string()],
+            names: vec![origin.authority.clone()],
+            secure: origin.secure,
         }
     }
 
@@ -80,15 +121,23 @@ impl Hosts {
             .filter(|host| self.names.iter().any(|allowed| allowed == host))
             .ok_or(PageEvent::UnknownHost)?;
         match headers.get(header::ORIGIN) {
-            Some(origin) if origin.as_bytes() != format!("http://{host}").as_bytes() => {
+            Some(origin)
+                if origin.as_bytes()
+                    != format!("{}://{host}", web_scheme(self.secure)).as_bytes() =>
+            {
                 Err(PageEvent::ForeignOrigin)
             }
-            _ => Ok(CookieScope::of(host)),
+            _ => Ok(CookieScope::of(host, self.secure)),
         }
     }
 
-    pub(crate) fn socket(host: &str) -> String {
-        format!("ws://{host}")
+    pub(crate) fn socket(&self, host: &str) -> String {
+        let scheme = if self.secure { "wss" } else { "ws" };
+        format!("{scheme}://{host}")
+    }
+
+    pub(crate) fn secure(&self) -> bool {
+        self.secure
     }
 }
 
@@ -98,8 +147,9 @@ pub(crate) struct CookieScope {
 }
 
 impl CookieScope {
-    fn of(host: &str) -> Self {
-        let port = host.rsplit_once(':').map_or("80", |(_, port)| port);
+    fn of(host: &str, secure: bool) -> Self {
+        let default_port = if secure { "443" } else { "80" };
+        let port = host.rsplit_once(':').map_or(default_port, |(_, port)| port);
         Self {
             suffix: format!("_{port}"),
         }
@@ -150,9 +200,10 @@ impl TokenCookie {
         cookie(headers, Self::NAME)
     }
 
-    pub(crate) fn set(token: &str) -> Option<HeaderValue> {
+    pub(crate) fn set(token: &str, secure: bool) -> Option<HeaderValue> {
+        let secure = if secure { "; Secure" } else { "" };
         HeaderValue::from_str(&format!(
-            "{}={token}; Path=/; HttpOnly; SameSite=Lax",
+            "{}={token}; Path=/; HttpOnly; SameSite=Lax{secure}",
             Self::NAME
         ))
         .ok()
@@ -167,3 +218,7 @@ pub(crate) fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> 
         .flat_map(|value| value.split(';'))
         .find_map(|pair| pair.trim().strip_prefix(name)?.strip_prefix('='))
 }
+
+#[cfg(test)]
+#[path = "access.tests.rs"]
+mod tests;

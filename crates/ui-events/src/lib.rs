@@ -4,12 +4,12 @@ pub use explore::{
     EvidenceView, ExploreAnswerCancelled, ExploreCommitted, ExploreComparisonAccepted,
     ExploreEvidence, ExploreEvidenceInput, ExploreFinished, ExploreHistoryChanged,
     ExploreImplementationFinished, ExploreImplementationSaved, ExploreImplementationStep,
-    ExplorePageNotOpened, ExplorePageNotShared, ExplorePageReset, ExplorePageSettingsLoaded,
-    ExplorePageShared, ExplorePageStart, ExplorePageStopped, ExplorePositionsChanged,
-    ExplorePositionsRestored, ExplorePosted, ExploreProgress, ExploreRestored,
-    ExploreRunAheadUnavailable, ExploreStartBlock, ExploreStartStep, ExploreStorageFailed,
-    ExploreSubmission, ExploreTurnFinishing, ExploreTurnPath, ExploreViewports,
-    ImplementationProgress,
+    ExplorePageAwaitingCertificate, ExplorePageNotOpened, ExplorePageNotShared, ExplorePageReset,
+    ExplorePageSettingsLoaded, ExplorePageShared, ExplorePageStart, ExplorePageStopped,
+    ExplorePositionsChanged, ExplorePositionsRestored, ExplorePosted, ExploreProgress,
+    ExploreRestored, ExploreRunAheadUnavailable, ExploreStartBlock, ExploreStartStep,
+    ExploreStorageFailed, ExploreSubmission, ExploreTurnFinishing, ExploreTurnPath,
+    ExploreViewports, ImplementationProgress,
 };
 pub use threads::{
     EventSettled, NewRepliesRequested, ReviewNavigation, ReviewNavigationChanged, ReviewPane,

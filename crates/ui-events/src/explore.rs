@@ -61,7 +61,13 @@ pub struct ExploreAnswerCancelled {
 pub struct ExploreStorageFailed(pub String);
 
 #[derive(Clone, Debug)]
-pub struct ExplorePageShared(pub String);
+pub struct ExplorePageShared {
+    pub url: String,
+    pub plain_http: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ExplorePageAwaitingCertificate;
 
 #[derive(Clone, Debug)]
 pub struct ExplorePageNotShared(pub String);

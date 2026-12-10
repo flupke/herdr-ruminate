@@ -17,7 +17,7 @@ mod status;
 mod typescript;
 mod view;
 
-pub use access::{Hosts, Token};
+pub use access::{Hosts, PageOrigin, Token};
 pub use command::{
     CommandRefusal, CommandReply, CommandSender, PageAnswer, PageCommand, PageImplement,
     PageQuizResponse, Recovery, Waiting,

@@ -540,6 +540,7 @@ impl Component<Action> for ExploreComponent {
         subscriptions.subscribe(Self::expiration_tick);
         subscriptions.subscribe(Self::page_shared);
         subscriptions.subscribe(Self::page_not_shared);
+        subscriptions.subscribe(Self::page_awaiting_certificate);
         subscriptions.subscribe(Self::page_start);
         subscriptions.subscribe(Self::page_not_opened);
         subscriptions.subscribe(Self::page_settings_loaded);

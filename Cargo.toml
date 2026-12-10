@@ -38,6 +38,7 @@ members = [
     "crates/review-explore-page-opening",
     "crates/review-explore-page-settings",
     "crates/review-explore-page-server",
+    "crates/tailscale-https",
     "crates/review-explore-session",
     "crates/review-explore-stats",
     "crates/review-significance",
@@ -139,6 +140,7 @@ ratatui = { version = "0.30", default-features = false, features = ["underline-c
 # ratatui-markdown has not migrated to 0.30; confine its types to markdown-rendering.
 ratatui-legacy = { package = "ratatui", version = "0.29", default-features = false }
 ratatui-markdown = { version = "=0.3.6", default-features = false, features = ["markdown"] }
+rustls = "0.23"
 reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json", "rustls"] }
 grep-matcher = "0.1"
 grep-regex = "0.1"
@@ -159,6 +161,7 @@ time = { version = "0.3", features = ["formatting"] }
 toml = "0.9"
 toml_edit = "0.25"
 tokio = { version = "1.52", features = ["rt", "net", "sync", "time"] }
+tokio-rustls = "0.26"
 tokio-tungstenite = "0.28"
 tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
 ts-rs = { version = "12.0", features = ["no-serde-warnings"] }

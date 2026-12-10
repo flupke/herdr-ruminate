@@ -43,6 +43,10 @@ impl PageSharing {
 
     pub(super) fn retry(&self) {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if !self.network.is_secure() {
+            self.network.keep_token_for_next_share();
+            state.applied = None;
+        }
         self.apply_locked(&mut state);
     }
 
@@ -54,9 +58,15 @@ impl PageSharing {
         state.applied = None;
         match self.bind(&state.desired) {
             Ok(listener) => {
+                if listener.fetches_certificate() {
+                    self.send(ui_events::ExplorePageAwaitingCertificate);
+                }
                 let events = self.events.clone();
-                self.network.share(listener, move |url| {
-                    let shared = ui_events::ExplorePageShared(url.to_owned());
+                self.network.share(listener, move |page| {
+                    let shared = ui_events::ExplorePageShared {
+                        url: page.url.to_owned(),
+                        plain_http: page.plain_http.map(str::to_owned),
+                    };
                     let _ = events.send(EventEnvelope::new(shared));
                 });
                 state.applied = Some(state.desired.clone());
@@ -69,9 +79,13 @@ impl PageSharing {
     fn bind(&self, access: &NetworkAccess) -> std::io::Result<NetworkListener> {
         #[cfg(test)]
         if let Some(address) = self.bind_address {
-            return NetworkListener::bind_at(address, access.first_port);
+            return NetworkListener::bind_at(
+                address,
+                access.first_port,
+                self.network.preferred_port(),
+            );
         }
-        NetworkListener::bind(access)
+        NetworkListener::bind(access, self.network.preferred_port())
     }
 
     fn send<E: component_core::ApplicationEvent>(&self, event: E) {

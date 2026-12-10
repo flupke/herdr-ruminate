@@ -118,6 +118,15 @@ machine's Tailscale IPv4 address (starting at First port, 8790 by default): pres
 in its tab to open that Tailscale URL directly in your browser, or use the URL or QR code in
 the Explore tab from any computer or phone on Tailscale.
 
+The page is served over HTTPS at the machine's Tailscale name, such as
+`https://<machine>.<tailnet>.ts.net:8790`, with a certificate from `tailscale cert`, so the
+browser can show its desktop notifications. This needs MagicDNS and HTTPS certificates turned on
+for the tailnet (the DNS page of the Tailscale admin console), and, on Linux, the reviewer's user
+as Tailscale's operator: run `sudo tailscale set --operator=$USER` once. Without them, the page
+is served over plain HTTP at the Tailscale address, and the Explore tab says why, with a Retry.
+A reviewer restarted in place, by `make install` or `reviewer-control restart-reviewers`, keeps
+its page's port and token, so an open Explore page reconnects by itself.
+
 ## Get started
 
 Focus your agent's terminal in the repository and press `ctrl-b d`: the review pane opens

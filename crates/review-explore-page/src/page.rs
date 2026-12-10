@@ -118,7 +118,7 @@ impl<R: Rounds> ExplorePage<R> {
         let Some(cookie) = self
             .rounds
             .find(token)
-            .and_then(|_| TokenCookie::set(token))
+            .and_then(|_| TokenCookie::set(token, self.hosts.secure()))
         else {
             return self.refuse(PageEvent::WrongToken).into_response();
         };
@@ -135,7 +135,7 @@ impl<R: Rounds> ExplorePage<R> {
             .get(header::HOST)
             .and_then(|host| host.to_str().ok())
             .unwrap_or_default();
-        let socket = Hosts::socket(host);
+        let socket = self.hosts.socket(host);
         let Ok(policy) = HeaderValue::from_str(&content_security_policy(&socket)) else {
             return StatusCode::BAD_REQUEST.into_response();
         };

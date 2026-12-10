@@ -13,10 +13,14 @@ nix = { version = "0.29", default-features = false, features = ["net"] }
 review-explore-page = { path = "../review-explore-page" }
 review-explore-page-opening = { path = "../review-explore-page-opening" }
 review-explore-page-settings = { path = "../review-explore-page-settings" }
+reqwest.workspace = true
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+tailscale-https = { path = "../tailscale-https" }
 tokio.workspace = true
+tokio-rustls.workspace = true
 
 [dev-dependencies]
 change-references = { path = "../change-references" }

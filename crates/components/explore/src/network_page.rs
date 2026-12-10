@@ -45,13 +45,27 @@ impl PageLink {
 }
 
 pub(super) enum NetworkPage {
-    Shared(PageLink),
+    AwaitingCertificate,
+    Shared {
+        link: PageLink,
+        plain_http: Option<String>,
+    },
     NotShared(String),
 }
 
 impl ExploreComponent {
     pub(super) fn page_shared(&mut self, event: &ui_events::ExplorePageShared) {
-        self.network_page = Some(NetworkPage::Shared(PageLink::new(event.0.clone())));
+        self.network_page = Some(NetworkPage::Shared {
+            link: PageLink::new(event.url.clone()),
+            plain_http: event.plain_http.clone(),
+        });
+    }
+
+    pub(super) fn page_awaiting_certificate(
+        &mut self,
+        _: &ui_events::ExplorePageAwaitingCertificate,
+    ) {
+        self.network_page = Some(NetworkPage::AwaitingCertificate);
     }
 
     pub(super) fn page_not_shared(&mut self, event: &ui_events::ExplorePageNotShared) {
@@ -63,8 +77,16 @@ impl ExploreComponent {
             return;
         };
         layout.gap();
-        let link = match page {
-            NetworkPage::Shared(link) => link,
+        let (link, plain_http) = match page {
+            NetworkPage::Shared { link, plain_http } => (link, plain_http),
+            NetworkPage::AwaitingCertificate => {
+                layout.text(
+                    "Getting the Explore page's HTTPS certificate from Tailscale…",
+                    palette.dim,
+                    None,
+                );
+                return;
+            }
             NetworkPage::NotShared(reason) => {
                 layout.text(
                     format!("The Explore page is not served on Tailscale: {reason}"),
@@ -82,6 +104,16 @@ impl ExploreComponent {
         };
         layout.text(invitation, palette.dim, None);
         link.lay_out(layout, palette, SharedLink::Network);
+        if let Some(reason) = plain_http {
+            layout.text(
+                format!(
+                    "The page is on plain HTTP, so it cannot show desktop notifications: {reason}"
+                ),
+                palette.dim,
+                None,
+            );
+            layout.controls([("Retry".into(), Control::Network(NetworkControl::Retry))]);
+        }
     }
 
     pub(super) fn network_control(&self, control: NetworkControl) -> Vec<Action> {
@@ -102,7 +134,7 @@ impl ExploreComponent {
                 None => return Vec::new(),
             },
             SharedLink::Network => match &self.network_page {
-                Some(NetworkPage::Shared(page_link)) => &page_link.url,
+                Some(NetworkPage::Shared { link, .. }) => &link.url,
                 _ => return Vec::new(),
             },
         };
