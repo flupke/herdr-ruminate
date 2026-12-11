@@ -5,4 +5,5 @@ components the change adds `new` and the ones it changes `changed`, as in
 `queue("Reply queue"):::new`: the page colours them. Number a sequence with `autonumber`, and give
 it at most five participants. To avoid parse errors, quote every label with punctuation, as in
 `A["Reply queue (old)"]`; put no `;` in a sequence message; and write no HTML, `click`, `style`,
-`classDef` or `%%{init}%%`. A diagram that does not parse shows as its source.
+`classDef` or `%%{init}%%`. `reviewer-control` refuses a submission or reply with a diagram
+that does not parse, and gives Mermaid's message: fix the diagram and run the command again.

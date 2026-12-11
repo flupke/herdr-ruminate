@@ -7,7 +7,7 @@ use review_api::{Endpoint, SchemaKind, WireOperation, WireRequest};
 use review_repository::repository::Repository;
 use review_threads::{MessageId, ThreadId};
 
-use super::help;
+use super::{diagrams, help};
 
 const CODEX_SESSION_ENV: &str = "CODEX_THREAD_ID";
 const ANTIGRAVITY_SESSION_ENV: &str = "ANTIGRAVITY_CONVERSATION_ID";
@@ -76,6 +76,7 @@ fn agent_session() -> Option<String> {
 }
 
 fn invoke(port: Option<u16>, access: String, operation: WireOperation) -> eyre::Result<()> {
+    diagrams::check(&operation)?;
     let endpoint = resolve_endpoint(port)?;
     let request = WireRequest {
         access,

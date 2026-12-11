@@ -59,6 +59,7 @@ members = [
     "crates/markdown-marks",
     "crates/markdown-rendering",
     "crates/mermaid-js",
+    "crates/mermaid-check",
     "crates/syntax-highlighting",
     "crates/ui-actions",
     "crates/ui-controls",
@@ -135,6 +136,7 @@ lsp-server = "0.10"
 lsp-types = "0.97"
 minijinja = { version = "2", features = ["loader"] }
 notify = "8.2"
+rquickjs = "0.15"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 ratatui = { version = "0.30", default-features = false, features = ["underline-color"] }
 # ratatui-markdown has not migrated to 0.30; confine its types to markdown-rendering.

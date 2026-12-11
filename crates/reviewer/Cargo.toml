@@ -11,6 +11,8 @@ jev-evals = ["dep:serde"]
 [dependencies]
 change-references-finder = { path = "../change-references-finder" }
 linear-issues = { path = "../linear-issues" }
+mermaid-check = { path = "../mermaid-check" }
+mermaid-js = { path = "../mermaid-js" }
 vision-turns = { path = "../vision-turns" }
 agent-fork = { path = "../agent-fork" }
 agent-forks = { path = "../agent-forks" }

@@ -1,0 +1,15 @@
+[package]
+name = "mermaid-check"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+mermaid-js = { path = "../mermaid-js" }
+pulldown-cmark.workspace = true
+rquickjs.workspace = true
+
+[lints]
+workspace = true

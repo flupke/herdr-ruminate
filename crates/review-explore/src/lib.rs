@@ -48,7 +48,7 @@ pub use conclusion::{Conclusion, ConclusionSubmission, ImplementationRequest};
 pub use consequence::{Assessments, Consequence, Door};
 pub use conversation::{ConversationTurn, Reply};
 pub use design::{Design, DesignPart, DesignSection};
-pub use diagram::DiagramError;
+pub use diagram::{DiagramError, PageMarkdown};
 pub use interview::{
     ASK_AUTHOR, Alternative, AnswerInput, ChangeAuthor, Exploration, Interpretation,
     InterviewUpdate, Question, ReviewerAnswer, Topic, TopicStatus, TurnRequest,

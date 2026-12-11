@@ -230,17 +230,7 @@ fn cli_subcommands_round_trip_through_the_api_server_and_forward_codex_session()
     );
     assert_eq!(reply["message_id"], json!(msg_id));
 
-    let conclusion = json!({
-        "instance": "round-1",
-        "request": "req-1",
-        "checkpoint": {"review_unit": "unit-1", "checkpoint": "cp-1"},
-        "interpretation": null,
-        "summary": "Done.",
-        "to_be_implemented": "",
-        "future_work": "",
-        "quiz_empty_reason": "Nothing to quiz."
-    })
-    .to_string();
+    let conclusion = conclusion("Done.");
     assert_eq!(
         run_control_json(
             &["submit-conclusion", "--review", "tok", "--port", &port_str],
@@ -377,4 +367,87 @@ fn the_reply_command_line_that_get_new_messages_gives_posts_the_reply() {
             "Renamed".to_owned()
         )]
     );
+}
+
+#[test]
+fn a_submission_whose_diagram_mermaid_cannot_parse_is_refused_before_it_reaches_the_reviewer() {
+    let dir = tempfile::tempdir().unwrap();
+    let port = TestPort::new();
+    let endpoint = Endpoint::for_repository(dir.path(), Some(port.number())).unwrap();
+    let recorded = Arc::new(Mutex::new(Vec::new()));
+    let log = Arc::clone(&recorded);
+    let _server = Server::start(endpoint, move |request| {
+        let (kind, response) = describe_operation(&request.operation);
+        log.lock().unwrap().push(kind);
+        request.respond(Ok(response));
+        Ok(())
+    })
+    .unwrap();
+    let port = port.number().to_string();
+    let submit = ["submit-conclusion", "--review", "tok", "--port", &port];
+
+    let broken = conclusion(
+        "Fine:\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\nBroken:\n\n\
+         ```mermaid\nsequenceDiagram\n  participant Loop\n  A->>Loop: wait\n```\n",
+    );
+    let refused = run_control(&submit, Some(&broken), &[]);
+    assert!(!refused.status.success());
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        stderr.contains(&format!("Mermaid {}", mermaid_js::VERSION)),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("Diagram 2 of `summary`, which opens with `sequenceDiagram`"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("got 'loop'"), "{stderr}");
+    assert!(!stderr.contains("Diagram 1 of"), "{stderr}");
+
+    let reply = run_control(
+        &[
+            "reply",
+            "--review",
+            "tok",
+            "--thread-id",
+            "thread-1",
+            "--in-reply-to",
+            &uuid::Uuid::new_v4().to_string(),
+            "--message-id",
+            &uuid::Uuid::new_v4().to_string(),
+            "--text",
+            "```mermaid\nflowchart LR\n  A --> B[label (x)]\n```",
+            "--port",
+            &port,
+        ],
+        None,
+        &[],
+    );
+    assert!(!reply.status.success());
+    let stderr = String::from_utf8_lossy(&reply.stderr);
+    assert!(stderr.contains("Diagram 1 of `--text`"), "{stderr}");
+    assert!(recorded.lock().unwrap().is_empty());
+
+    let fixed = conclusion(
+        "```mermaid\nsequenceDiagram\n  participant Wait as \"Loop\"\n  A->>Wait: wait\n```\n",
+    );
+    assert_eq!(
+        run_control_json(&submit, Some(&fixed), &[]),
+        json!({"accepted": true, "applied": true})
+    );
+    assert_eq!(*recorded.lock().unwrap(), ["submit-conclusion"]);
+}
+
+fn conclusion(summary: &str) -> String {
+    json!({
+        "instance": "round-1",
+        "request": "req-1",
+        "checkpoint": {"review_unit": "unit-1", "checkpoint": "cp-1"},
+        "interpretation": null,
+        "summary": summary,
+        "to_be_implemented": "",
+        "future_work": "",
+        "quiz_empty_reason": "Nothing to quiz."
+    })
+    .to_string()
 }

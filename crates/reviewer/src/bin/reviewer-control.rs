@@ -8,6 +8,8 @@ use herdr_client::client::HerdrClient;
 use herdr_client::protocol::PluginContext;
 use reviewer::control::{PaneAction, PaneActions};
 
+#[path = "reviewer-control/diagrams.rs"]
+mod diagrams;
 #[path = "reviewer-control/explore_page.rs"]
 mod explore_page;
 #[path = "reviewer-control/help.rs"]
