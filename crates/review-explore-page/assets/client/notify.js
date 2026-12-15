@@ -40,7 +40,7 @@ export class Notifier {
   notify(what, view) {
     if (this.state() !== 'on' || document.hasFocus()) return;
     const review = view.review ? view.review.title || revisionText(view.review.revision) : 'Explore';
-    const notification = new Notification(what, { body: review, tag: 'explore' });
+    const notification = new Notification(what, { body: review, tag: 'explore', requireInteraction: true });
     notification.onclick = () => {
       window.focus();
       notification.close();

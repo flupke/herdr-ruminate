@@ -5,7 +5,10 @@ test('the reviewer turns on notifications and hears when the next question is re
   await explore.open();
   await explore.askQuestion();
   await browser.evaluate(() => {
-    const page = window as unknown as { shown: string[]; Notification: unknown };
+    const page = window as unknown as {
+      shown: Array<{ title: string; requireInteraction?: boolean }>;
+      Notification: unknown;
+    };
     page.shown = [];
     page.Notification = class {
       static permission = 'default';
@@ -14,14 +17,17 @@ test('the reviewer turns on notifications and hears when the next question is re
         return 'granted';
       }
       onclick: unknown = null;
-      constructor(title: string) {
-        page.shown.push(title);
+      constructor(title: string, options?: NotificationOptions) {
+        page.shown.push({ title, requireInteraction: options?.requireInteraction });
       }
       close() {}
     };
     document.hasFocus = () => false;
   });
-  const shown = () => browser.evaluate(() => (window as unknown as { shown: string[] }).shown);
+  const shown = () =>
+    browser.evaluate(
+      () => (window as unknown as { shown: Array<{ title: string; requireInteraction?: boolean }> }).shown,
+    );
 
   await screen.getByRole('button', 'Round menu').tap();
   const notify = screen.getByRole('button', /^Notify me when the agent finishes/);
@@ -34,7 +40,7 @@ test('the reviewer turns on notifications and hears when the next question is re
   expect(await shown()).toEqual([]);
   await explore.askQuestion();
   await expect(browser).toHaveTitle(/^Q2 · your turn/);
-  expect(await shown()).toEqual(['Question 2 is ready']);
+  expect(await shown()).toEqual([{ title: 'Question 2 is ready', requireInteraction: true }]);
 
   await screen.getByRole('button', 'Talk to the agent').tap();
   const chat = screen.getByRole('complementary', 'Conversation with the agent');
@@ -43,5 +49,8 @@ test('the reviewer turns on notifications and hears when the next question is re
   await expect(chat.getByRole('status')).toContainText('The agent is answering');
   await explore.agentReplies();
   await expect(chat.getByRole('article', 'Reply from the agent')).toBeVisible();
-  expect(await shown()).toEqual(['Question 2 is ready', 'The agent replied in the chat']);
+  expect(await shown()).toEqual([
+    { title: 'Question 2 is ready', requireInteraction: true },
+    { title: 'The agent replied in the chat', requireInteraction: true },
+  ]);
 });
