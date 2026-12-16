@@ -114,6 +114,16 @@ impl Service {
         thread
     }
 
+    fn grant_sessionless(&mut self, process_group: Option<u32>) -> (ThreadId, String) {
+        self.agents.upsert_agent(sessionless_agent());
+        if let Some(group) = process_group {
+            self.agents.set_process_group(&pane("first"), group);
+        }
+        let thread = self.start_thread("Rename this");
+        let (_, access) = only_wakeup(&self.poll());
+        (thread, access)
+    }
+
     fn comment(&mut self, thread: &ThreadId, text: &str) {
         self.thread(ThreadCommand::Post {
             review_unit: UNIT.into(),
@@ -315,16 +325,36 @@ fn the_same_agent_session_reuses_its_access_grant() {
 #[test]
 fn process_identity_grants_access_to_an_agent_without_a_native_session() {
     let mut service = Service::start();
-    let mut sessionless = agent("first", "unused");
-    sessionless.agent_session = None;
-    service.agents.upsert_agent(sessionless.clone());
-    service.agents.set_process_group(&pane("first"), 42);
-    service.start_thread("Rename this");
-    let (_, access) = only_wakeup(&service.poll());
+    let (_, access) = service.grant_sessionless(Some(42));
     assert_eq!(service.fetch(&access).unwrap().len(), 1);
 
     service.agents.set_process_group(&pane("first"), 43);
     assert!(service.fetch(&access).is_err());
+}
+
+#[test]
+fn pane_identity_grants_access_to_an_agent_herdr_names_no_process_for() {
+    let mut service = Service::start();
+    let (_, access) = service.grant_sessionless(None);
+    assert_eq!(service.fetch(&access).unwrap().len(), 1);
+
+    let mut other = sessionless_agent();
+    other.agent = Some("claude".into());
+    service.agents.upsert_agent(other);
+    assert!(service.fetch(&access).is_err());
+}
+
+#[test]
+fn a_process_herdr_stops_naming_gets_a_fresh_pane_identity_grant() {
+    let mut service = Service::start();
+    let (thread, access) = service.grant_sessionless(Some(42));
+
+    service.agents.set_process_group(&pane("first"), 0);
+    service.comment(&thread, "And document it");
+    let (_, fresh) = only_wakeup(&service.poll());
+    assert_ne!(fresh, access);
+    assert!(service.fetch(&access).is_err());
+    assert_eq!(service.fetch(&fresh).unwrap().len(), 1);
 }
 
 #[test]
@@ -412,6 +442,12 @@ fn agent(pane_id: &str, session: &str) -> Agent {
         }),
         cwd: None,
     }
+}
+
+fn sessionless_agent() -> Agent {
+    let mut sessionless = agent("first", "unused");
+    sessionless.agent_session = None;
+    sessionless
 }
 
 fn anchor() -> DiffRangeAnchor {

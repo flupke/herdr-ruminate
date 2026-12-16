@@ -26,19 +26,28 @@ enum ProcessBinding {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum UnidentifiedProcess {
+    Refused,
+    PaneIdentityKept,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct IdentityRules {
     session: SessionComparison,
     process: ProcessBinding,
+    unidentified_process: UnidentifiedProcess,
 }
 
 impl IdentityRules {
     pub(crate) const REVIEW_ACCESS: Self = Self {
         session: SessionComparison::Exact,
         process: ProcessBinding::KeptAfterSession,
+        unidentified_process: UnidentifiedProcess::PaneIdentityKept,
     };
     pub(crate) const PINNED_AGENT: Self = Self {
         session: SessionComparison::IgnoringSource,
         process: ProcessBinding::ReleasedBySession,
+        unidentified_process: UnidentifiedProcess::Refused,
     };
 }
 
@@ -121,7 +130,7 @@ impl AgentIdentity {
             self.session,
             SessionBinding::Unbound | SessionBinding::Following(None)
         ) {
-            self.process_group = Some(process_group(port, &self.pane_id)?);
+            self.process_group = self.identified_process_group(port, &self.pane_id)?;
         }
         Ok(self)
     }
@@ -146,7 +155,7 @@ impl AgentIdentity {
             return Ok(Verdict::Changed(Change::Tab));
         }
         if let Some(group) = self.process_group
-            && process_group(port, &current.pane_id)? != group
+            && self.identified_process_group(port, &current.pane_id)? != Some(group)
         {
             return Ok(Verdict::Changed(Change::ProcessGroup));
         }
@@ -155,6 +164,21 @@ impl AgentIdentity {
             self.adopt(current.agent_session.as_ref());
         }
         Ok(verdict)
+    }
+
+    fn identified_process_group(
+        &self,
+        port: &dyn AgentPort,
+        pane: &PaneId,
+    ) -> Result<Option<u32>, IdentityError> {
+        match process_group(port, pane) {
+            Err(IdentityError::ProcessUnidentified)
+                if self.rules.unidentified_process == UnidentifiedProcess::PaneIdentityKept =>
+            {
+                Ok(None)
+            }
+            group => group.map(Some),
+        }
     }
 
     fn compare_session(&self, current: Option<&AgentSession>) -> Verdict {

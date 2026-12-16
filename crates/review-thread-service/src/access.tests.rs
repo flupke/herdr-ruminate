@@ -38,17 +38,22 @@ fn clones_share_the_session_adopted_by_a_process_grant() {
 }
 
 #[test]
-fn an_unidentified_process_is_reported_by_review_access() {
+fn an_unidentified_process_falls_back_to_the_pane_agent_and_tab() {
     let port = InMemoryAgents::default();
-    let error = "Herdr did not identify the selected agent process";
-    assert_eq!(
-        Access::new("review".into(), agent(None), &port).err(),
-        Some(error.to_owned())
-    );
+    let access = Access::new("review".into(), agent(None), &port).unwrap();
+    assert!(access.matches_agent(&port, &agent(None)).unwrap());
+    let mut moved = agent(None);
+    moved.tab_id.0 = "another-tab".into();
+    assert!(!access.matches_agent(&port, &moved).unwrap());
+}
+
+#[test]
+fn a_bound_process_that_herdr_no_longer_identifies_no_longer_matches() {
+    let port = InMemoryAgents::default();
     port.set_process_group(&pane(), 42);
     let access = Access::new("review".into(), agent(None), &port).unwrap();
     port.set_process_group(&pane(), 0);
-    assert_eq!(access.matches_agent(&port, &agent(None)), Err(error.into()));
+    assert_eq!(access.matches_agent(&port, &agent(None)), Ok(false));
 }
 
 #[test]

@@ -117,16 +117,16 @@ fn a_changed_foreground_process_is_a_changed_process_group() {
 }
 
 #[test]
-fn an_unidentified_foreground_process_is_an_error() {
+fn an_unidentified_foreground_process_is_an_error_for_a_pinned_agent() {
     let port = InMemoryAgents::default();
     assert_eq!(
-        AgentIdentity::new(&agent(None), IdentityRules::REVIEW_ACCESS)
+        AgentIdentity::new(&agent(None), IdentityRules::PINNED_AGENT)
             .bind_process_without_session(&port)
             .err(),
         Some(IdentityError::ProcessUnidentified)
     );
     let bound = self::port();
-    let mut identity = process_identity(IdentityRules::REVIEW_ACCESS, &bound);
+    let mut identity = process_identity(IdentityRules::PINNED_AGENT, &bound);
     bound.set_process_group(&PaneId("pane".into()), 0);
     assert_eq!(
         identity.check(&bound, &agent(None)),
