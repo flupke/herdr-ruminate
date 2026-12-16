@@ -175,6 +175,8 @@ export interface Session {
   messagesNotDelivered(): Promise<void>;
   /** The messages the reviewer sent from the chat, in order. */
   messages(): Promise<SentMessage[]>;
+  /** The change under review takes this title, as its commit subject could read. */
+  retitle(title: string): Promise<void>;
 }
 
 export const CHAT_REPLY = 'The draft lives in the round';
@@ -261,6 +263,7 @@ export async function openSession(baseUrl: string | undefined, page: SessionPage
     agentRepliesWithDiagram: () => step('agent-replies-with-diagram'),
     messagesNotDelivered: () => step('messages-not-delivered'),
     messages: () => read<SentMessage[]>('messages'),
+    retitle: (title: string) => step('retitle', { title }),
   };
 }
 

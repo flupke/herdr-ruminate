@@ -1127,6 +1127,18 @@ impl Sessions {
         true
     }
 
+    pub(crate) fn retitle(&self, token: &str, title: String) -> bool {
+        let mut sessions = self.lock();
+        let Some(session) = find(&mut sessions, token) else {
+            return false;
+        };
+        session.round.name(ReviewName {
+            title,
+            ..session.data.review()
+        });
+        true
+    }
+
     pub(crate) fn set_start_author(
         &self,
         token: &str,

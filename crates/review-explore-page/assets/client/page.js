@@ -135,10 +135,8 @@ export class Page {
     this.meter.update(view);
     this.favicon.update(view);
     const finished = this.turns.update(view);
-    if (finished) {
-      this.sound.play();
-      this.notifier.notify(finished, view);
-    }
+    if (finished) this.sound.play();
+    this.notifier.update(finished, view);
     drawDiagrams(this.main);
   }
 

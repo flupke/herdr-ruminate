@@ -29,6 +29,7 @@ pub(crate) fn router(sessions: Sessions) -> Router {
             }),
         )
         .route("/test/sessions/{token}/start-author", post(start_author))
+        .route("/test/sessions/{token}/retitle", post(retitle))
         .route("/test/sessions/{token}/mark-by-hand", post(mark_by_hand))
         .route("/test/sessions/{token}/actions", get(actions))
         .route("/test/sessions/{token}/messages", get(messages))
@@ -203,6 +204,20 @@ async fn start_author(
         review_explore::ChangeAuthor::Reviewer
     };
     found(sessions.set_start_author(&token, author))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RetitleRequest {
+    title: String,
+}
+
+async fn retitle(
+    State(sessions): State<Sessions>,
+    Path(token): Path<String>,
+    Json(body): Json<RetitleRequest>,
+) -> StatusCode {
+    found(sessions.retitle(&token, body.title))
 }
 
 fn found(changed: bool) -> StatusCode {

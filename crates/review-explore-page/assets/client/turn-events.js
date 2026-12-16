@@ -1,5 +1,11 @@
 /** @import { LiveRoundView, LiveTurnState, PageView } from "./types.ts" */
 
+/**
+ * What the page tells the reviewer about: the end of the agent's turn, which the reviewer's
+ * answer settles, or a reply in the chat, which the answer does not.
+ * @typedef {{ text: string, about: 'turn' | 'reply' }} TurnEvent
+ */
+
 export class TurnEvents {
   constructor() {
     /** @type {LiveRoundView | null} */
@@ -10,7 +16,7 @@ export class TurnEvents {
 
   /**
    * @param {PageView} view
-   * @returns {string | null}
+   * @returns {TurnEvent | null}
    */
   update(view) {
     const live = view.live;
@@ -36,7 +42,8 @@ export class TurnEvents {
 
     if (!last || !sameRound) return null;
     const finished = turnEnd(last.state, live.state);
-    return finished ?? (added > 0 ? replied(added) : null);
+    if (finished) return { text: finished, about: 'turn' };
+    return added > 0 ? { text: replied(added), about: 'reply' } : null;
   }
 }
 
