@@ -14,58 +14,52 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use clap::Parser;
 use review_explore_page::{ExplorePage, Hosts, PageEvent, PageFiles, Token, page_listener};
 
-use crate::round_data::RoundData;
+use crate::round_data::Data;
 use crate::sessions::{Clock, Sessions};
 
-const USAGE: &str = "usage: explore-page-server [--port N] [--token T] [--data short|rich] [--dev DIR] [--fixed-clock]";
-
+#[derive(Parser)]
+#[command(
+    about = "Serve a sample Explore round on localhost",
+    args_override_self = true
+)]
 struct Options {
+    #[arg(
+        long,
+        default_value_t = 8790,
+        help = "Listen on this port (0 selects a free port)"
+    )]
     port: u16,
+    #[arg(
+        long,
+        help = "Use this page token instead of a random token",
+        allow_hyphen_values = true
+    )]
     token: Option<String>,
-    data: &'static dyn RoundData,
+    #[arg(long, value_enum, default_value_t = Data::Short, help = "Choose the sample round")]
+    data: Data,
+    #[cfg_attr(
+        debug_assertions,
+        arg(
+            long,
+            allow_hyphen_values = true,
+            value_name = "DIR",
+            help = "Watch page files in this directory"
+        )
+    )]
+    #[cfg_attr(not(debug_assertions), arg(skip))]
     dev: Option<PathBuf>,
-    clock: Clock,
-}
-
-impl Options {
-    fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
-        let mut options = Self {
-            port: 8790,
-            token: None,
-            data: &short::Short,
-            dev: None,
-            clock: Clock::Real,
-        };
-        while let Some(arg) = args.next() {
-            let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
-            match arg.as_str() {
-                "--port" => {
-                    let port = value()?;
-                    options.port = port.parse().map_err(|_| format!("invalid port {port}"))?;
-                }
-                "--token" => options.token = Some(value()?),
-                "--data" => {
-                    let name = value()?;
-                    options.data = round_data::by_name(&name)
-                        .ok_or_else(|| format!("unknown data set {name}"))?;
-                }
-                "--dev" if cfg!(debug_assertions) => options.dev = Some(value()?.into()),
-                "--dev" => return Err("--dev is only in debug builds".into()),
-                "--fixed-clock" => options.clock = Clock::Fixed,
-                _ => return Err(format!("unknown argument {arg}")),
-            }
-        }
-        Ok(options)
-    }
+    #[arg(long, help = "Keep the clock fixed for reproducible screenshots")]
+    fixed_clock: bool,
 }
 
 fn main() -> ExitCode {
-    match Options::parse(std::env::args().skip(1)).and_then(serve) {
+    match serve(Options::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("explore-page-server: {error}\n{USAGE}");
+            eprintln!("explore-page-server: {error}");
             ExitCode::FAILURE
         }
     }
@@ -86,7 +80,14 @@ fn serve(options: Options) -> Result<(), String> {
         None => PageFiles::embedded(),
     };
 
-    let sessions = Sessions::new(options.data, options.clock);
+    let sessions = Sessions::new(
+        options.data.rounds(),
+        if options.fixed_clock {
+            Clock::Fixed
+        } else {
+            Clock::Real
+        },
+    );
     let token = match options.token {
         Some(token) => Token::chosen(token)?,
         None => Token::random(),

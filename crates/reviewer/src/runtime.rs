@@ -144,9 +144,10 @@ struct MouseClicks {
 
 impl Runtime {
     pub fn from_env() -> eyre::Result<Self> {
-        let startup_warning = agent_environment::adopt();
+        let arguments = <host::Arguments as clap::Parser>::parse();
+        let startup_warning = agent_environment::adopt(arguments.focused_terminal.as_ref());
         with_startup_warning(startup_warning.as_deref(), || {
-            let host = host::Host::from_env(env::args().skip(1))?;
+            let host = host::Host::from_env(arguments)?;
             let config = ReviewerConfig::from_env()?;
             let repository = Repository::discover(env::current_dir()?)?;
             let state_dir = reviewer_dirs::create_state_root()?;

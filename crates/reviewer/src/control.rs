@@ -6,10 +6,13 @@ use review_repository::repository::Repository;
 
 const REVIEW_ENTRYPOINT: &str = "review";
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, clap::Subcommand)]
 pub enum PaneAction {
+    #[command(about = "Open or focus the review pane")]
     Open,
+    #[command(about = "Close the review pane")]
     Close,
+    #[command(about = "Open or close the review pane")]
     Toggle,
 }
 

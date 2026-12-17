@@ -12,47 +12,212 @@ use super::{diagrams, help};
 const CODEX_SESSION_ENV: &str = "CODEX_THREAD_ID";
 const ANTIGRAVITY_SESSION_ENV: &str = "ANTIGRAVITY_CONVERSATION_ID";
 
-pub(super) fn dispatch(command: &str, args: &[String]) -> Option<eyre::Result<()>> {
-    match command {
-        "list-threads" => Some(list_threads(args.to_vec())),
-        "get-thread" => Some(get_thread(args.to_vec())),
-        "get-new-messages" => Some(get_new_messages(args.to_vec())),
-        "reply" => Some(reply(args.to_vec())),
-        "submit-question" => Some(submit_json(
-            args.to_vec(),
-            command,
-            help::SUBMIT_QUESTION,
-            SchemaKind::SubmitQuestion,
-        )),
-        "revise-question" => Some(submit_json(
-            args.to_vec(),
-            command,
-            help::REVISE_QUESTION,
-            SchemaKind::ReviseQuestion,
-        )),
-        "submit-conclusion" => Some(submit_json(
-            args.to_vec(),
-            command,
-            help::SUBMIT_CONCLUSION,
-            SchemaKind::SubmitConclusion,
-        )),
-        _ => None,
+#[derive(clap::Subcommand)]
+pub(super) enum ThreadCommand {
+    #[command(about = "List posted review threads", long_about = help::LIST_THREADS, after_long_help = help::LIST_THREADS_EXAMPLE)]
+    ListThreads(ReviewArgs),
+    #[command(about = "Read a thread and its code context", long_about = help::GET_THREAD, after_long_help = help::GET_THREAD_EXAMPLE)]
+    #[command(group = clap::ArgGroup::new("thread").required(true).args(["id", "thread_id"]))]
+    GetThread {
+        #[command(flatten)]
+        review: ReviewArgs,
+        #[arg(value_name = "THREAD_ID", help = "Thread to read")]
+        id: Option<String>,
+        #[arg(long, help = "Thread to read instead of the positional ID")]
+        thread_id: Option<String>,
+    },
+    #[command(about = "Fetch pending reviewer comments and instructions", long_about = help::GET_NEW_MESSAGES, after_long_help = help::GET_NEW_MESSAGES_EXAMPLE)]
+    GetNewMessages(ReviewArgs),
+    #[command(about = "Post an agent reply and acknowledge comments", long_about = help::REPLY, after_long_help = help::REPLY_EXAMPLE)]
+    Reply {
+        #[command(flatten)]
+        review: ReviewArgs,
+        #[arg(long, help = "Thread to reply to")]
+        thread_id: String,
+        #[arg(long, value_name = "UUID", value_parser = |id: &str| MessageId::parse(id).map_err(|_| "expected a UUID"), help = "Copy in_reply_to from the fetched thread")]
+        in_reply_to: MessageId,
+        #[arg(
+            long,
+            value_name = "UUID",
+            help = "Fresh ID for this reply, reused unchanged on retry"
+        )]
+        message_id: String,
+        #[command(flatten)]
+        source: ReplySource,
+    },
+}
+
+#[derive(clap::Args)]
+pub(super) struct ReviewArgs {
+    #[arg(
+        long = "review",
+        value_name = "ACCESS",
+        help = "Review access value supplied by the reviewer"
+    )]
+    access: String,
+    #[command(flatten)]
+    endpoint: EndpointOptions,
+}
+
+#[derive(clap::Args)]
+struct EndpointOptions {
+    #[arg(long, value_parser = clap::value_parser!(u16).range(1..), help = "Override the localhost port (or set HERDR_REVIEWER_PORT)")]
+    port: Option<u16>,
+}
+
+#[derive(clap::Args)]
+#[group(required = true, multiple = false)]
+pub(super) struct ReplySource {
+    #[arg(long, allow_hyphen_values = true, help = "Reply text")]
+    text: Option<String>,
+    #[arg(
+        long,
+        allow_hyphen_values = true,
+        value_name = "PATH",
+        help = "Read the reply from a file (- for stdin)"
+    )]
+    text_file: Option<PathBuf>,
+    #[arg(long, help = "Read the reply from standard input")]
+    stdin: bool,
+}
+
+#[derive(clap::Subcommand)]
+pub(super) enum Explore {
+    #[command(about = "Submit the next Explore question", long_about = help::SUBMIT_QUESTION, after_long_help = help::SUBMIT_QUESTION_EXAMPLE)]
+    SubmitQuestion(Submission),
+    #[command(about = "Replace the open Explore question", long_about = help::REVISE_QUESTION, after_long_help = help::REVISE_QUESTION_EXAMPLE)]
+    ReviseQuestion(Submission),
+    #[command(about = "Conclude the Explore round", long_about = help::SUBMIT_CONCLUSION, after_long_help = help::SUBMIT_CONCLUSION_EXAMPLE)]
+    SubmitConclusion(Submission),
+}
+
+#[derive(clap::Args)]
+#[command(group = clap::ArgGroup::new("action").required(true).multiple(true).args(["review", "schema"]))]
+pub(super) struct Submission {
+    #[arg(
+        long,
+        value_name = "ACCESS",
+        help = "Explore review access value from the latest turn.md"
+    )]
+    review: Option<String>,
+    #[arg(
+        long,
+        conflicts_with = "json",
+        allow_hyphen_values = true,
+        value_name = "PATH",
+        help = "Read JSON from a file (- for stdin, the default)"
+    )]
+    file: Option<PathBuf>,
+    #[arg(long, help = "Pass the JSON payload inline")]
+    json: Option<String>,
+    #[arg(long, help = "Print the full JSON Schema for the payload and exit")]
+    schema: bool,
+    #[command(flatten)]
+    endpoint: EndpointOptions,
+}
+
+impl ThreadCommand {
+    pub(super) fn run(self) -> eyre::Result<()> {
+        let (review, operation) = match self {
+            Self::ListThreads(review) => (review, WireOperation::ListThreads),
+            Self::GetNewMessages(review) => (review, WireOperation::GetNewMessages),
+            Self::GetThread {
+                review,
+                id,
+                thread_id,
+            } => (
+                review,
+                WireOperation::GetThread {
+                    thread_id: ThreadId::from(id.or(thread_id).expect("required thread ID")),
+                },
+            ),
+            Self::Reply {
+                review,
+                thread_id,
+                in_reply_to,
+                message_id,
+                source,
+            } => (
+                review,
+                WireOperation::Reply {
+                    thread_id: ThreadId::from(thread_id),
+                    in_reply_to,
+                    message_id,
+                    text: read_input(source.text, source.text_file)?,
+                },
+            ),
+        };
+        invoke(review.endpoint.port, review.access, operation)
     }
 }
 
-fn next_value(args: &mut impl Iterator<Item = String>, flag: &str) -> eyre::Result<String> {
-    args.next()
-        .ok_or_else(|| eyre::eyre!("{flag} requires a value"))
+fn read_input(inline: Option<String>, file: Option<PathBuf>) -> eyre::Result<String> {
+    if let Some(text) = inline {
+        return Ok(text);
+    }
+    if let Some(path) = file.filter(|path| path.as_os_str() != "-") {
+        return Ok(fs::read_to_string(path)?);
+    }
+    let mut buffer = String::new();
+    std::io::stdin().read_to_string(&mut buffer)?;
+    Ok(buffer)
 }
 
-fn parse_port(value: &str) -> eyre::Result<u16> {
-    let port: u16 = value
-        .parse()
-        .map_err(|_| eyre::eyre!("--port must be a port number, got `{value}`"))?;
-    if port == 0 {
-        eyre::bail!("--port must be nonzero");
+impl Explore {
+    pub(super) fn run(self, command: &str) -> eyre::Result<()> {
+        match self {
+            Self::SubmitQuestion(args) => {
+                args.run(command, SchemaKind::SubmitQuestion, |raw, _| {
+                    Ok(WireOperation::SubmitQuestion {
+                        update: serde_json::from_str(raw)?,
+                    })
+                })
+            }
+            Self::ReviseQuestion(args) => {
+                args.run(command, SchemaKind::ReviseQuestion, |raw, _| {
+                    Ok(WireOperation::ReviseQuestion {
+                        revision: serde_json::from_str(raw)?,
+                    })
+                })
+            }
+            Self::SubmitConclusion(args) => {
+                args.run(command, SchemaKind::SubmitConclusion, |raw, review| {
+                    let mut conclusion: Box<review_explore::ConclusionSubmission> =
+                        serde_json::from_str(raw)?;
+                    review.clone_into(&mut conclusion.review);
+                    Ok(WireOperation::SubmitConclusion { conclusion })
+                })
+            }
+        }
     }
-    Ok(port)
+}
+
+impl Submission {
+    fn run(
+        self,
+        command: &str,
+        kind: SchemaKind,
+        parse: impl FnOnce(&str, &str) -> serde_json::Result<WireOperation>,
+    ) -> eyre::Result<()> {
+        if self.schema {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&review_api::schema_for(kind))?
+            );
+            return Ok(());
+        }
+        let review = self.review.expect("review required for submission");
+        let raw = read_input(self.json, self.file)?;
+        let operation = parse(&raw, &review).map_err(|error| invalid_json(command, &error))?;
+        invoke(self.endpoint.port, review, operation)
+    }
+}
+
+fn invalid_json(command: &str, error: &serde_json::Error) -> eyre::Report {
+    eyre::eyre!(
+        "Invalid JSON payload for {command}: {error}\n\
+         Run `reviewer-control {command} --schema` to inspect the expected JSON schema."
+    )
 }
 
 fn resolve_endpoint(port: Option<u16>) -> eyre::Result<Endpoint> {
@@ -86,289 +251,4 @@ fn invoke(port: Option<u16>, access: String, operation: WireOperation) -> eyre::
     let result = review_api::call(endpoint, &request).map_err(eyre::Report::msg)?;
     println!("{result}");
     Ok(())
-}
-
-fn require_review(review: Option<String>, command: &str) -> eyre::Result<String> {
-    review.ok_or_else(|| {
-        eyre::eyre!("--review <access> is required; run `reviewer-control {command} --help`")
-    })
-}
-
-fn parse_review_only(
-    args: Vec<String>,
-    command: &str,
-) -> eyre::Result<Option<(String, Option<u16>)>> {
-    let (mut review, mut port) = (None, None);
-    let mut iter = args.into_iter();
-    while let Some(arg) = iter.next() {
-        match arg.as_str() {
-            "-h" | "--help" => return Ok(None),
-            "--review" => review = Some(next_value(&mut iter, "--review")?),
-            "--port" => port = Some(parse_port(&next_value(&mut iter, "--port")?)?),
-            other => {
-                eyre::bail!(
-                    "unexpected argument `{other}`; run `reviewer-control {command} --help`"
-                );
-            }
-        }
-    }
-    Ok(Some((require_review(review, command)?, port)))
-}
-
-fn list_threads(args: Vec<String>) -> eyre::Result<()> {
-    let Some((review, port)) = parse_review_only(args, "list-threads")? else {
-        print!("{}", help::LIST_THREADS);
-        return Ok(());
-    };
-    invoke(port, review, WireOperation::ListThreads)
-}
-
-fn get_new_messages(args: Vec<String>) -> eyre::Result<()> {
-    let Some((review, port)) = parse_review_only(args, "get-new-messages")? else {
-        print!("{}", help::GET_NEW_MESSAGES);
-        return Ok(());
-    };
-    invoke(port, review, WireOperation::GetNewMessages)
-}
-
-fn parse_get_thread(args: Vec<String>) -> eyre::Result<Option<(String, String, Option<u16>)>> {
-    let (mut review, mut thread_id, mut port) = (None, None, None);
-    let mut iter = args.into_iter();
-    while let Some(arg) = iter.next() {
-        match arg.as_str() {
-            "-h" | "--help" => return Ok(None),
-            "--review" => review = Some(next_value(&mut iter, "--review")?),
-            "--thread-id" => thread_id = Some(next_value(&mut iter, "--thread-id")?),
-            "--port" => port = Some(parse_port(&next_value(&mut iter, "--port")?)?),
-            other if !other.starts_with('-') && thread_id.is_none() => {
-                thread_id = Some(other.to_owned());
-            }
-            other => {
-                eyre::bail!(
-                    "unexpected argument `{other}`; run `reviewer-control get-thread --help`"
-                );
-            }
-        }
-    }
-    let review = require_review(review, "get-thread")?;
-    let thread_id = thread_id.ok_or_else(|| {
-        eyre::eyre!("<thread-id> is required; run `reviewer-control get-thread --help`")
-    })?;
-    Ok(Some((review, thread_id, port)))
-}
-
-fn get_thread(args: Vec<String>) -> eyre::Result<()> {
-    let Some((review, thread_id, port)) = parse_get_thread(args)? else {
-        print!("{}", help::GET_THREAD);
-        return Ok(());
-    };
-    invoke(
-        port,
-        review,
-        WireOperation::GetThread {
-            thread_id: ThreadId::from(thread_id),
-        },
-    )
-}
-
-#[derive(Default)]
-struct ReplyArgs {
-    review: Option<String>,
-    thread_id: Option<String>,
-    in_reply_to: Option<String>,
-    message_id: Option<String>,
-    text: Option<TextSource>,
-    port: Option<u16>,
-}
-
-enum TextSource {
-    Inline(String),
-    File(PathBuf),
-    Stdin,
-}
-
-impl TextSource {
-    fn read(self) -> eyre::Result<String> {
-        match self {
-            Self::Inline(text) => Ok(text),
-            Self::File(path) if path.as_os_str() == "-" => read_stdin(),
-            Self::File(path) => Ok(fs::read_to_string(path)?),
-            Self::Stdin => read_stdin(),
-        }
-    }
-}
-
-fn set_source(
-    slot: &mut Option<TextSource>,
-    source: TextSource,
-    conflict_hint: &str,
-) -> eyre::Result<()> {
-    if slot.is_some() {
-        eyre::bail!("specify only one of {conflict_hint}");
-    }
-    *slot = Some(source);
-    Ok(())
-}
-
-fn parse_reply_text_flag(
-    arg: &str,
-    iter: &mut impl Iterator<Item = String>,
-    slot: &mut Option<TextSource>,
-) -> eyre::Result<bool> {
-    let hint = "--text, --text-file, or --stdin";
-    match arg {
-        "--text" => set_source(slot, TextSource::Inline(next_value(iter, "--text")?), hint)?,
-        "--text-file" => set_source(
-            slot,
-            TextSource::File(next_value(iter, "--text-file")?.into()),
-            hint,
-        )?,
-        "--stdin" => set_source(slot, TextSource::Stdin, hint)?,
-        _ => return Ok(false),
-    }
-    Ok(true)
-}
-
-fn parse_reply(args: Vec<String>) -> eyre::Result<Option<ReplyArgs>> {
-    let mut parsed = ReplyArgs::default();
-    let mut iter = args.into_iter();
-    while let Some(arg) = iter.next() {
-        if parse_reply_text_flag(&arg, &mut iter, &mut parsed.text)? {
-            continue;
-        }
-        match arg.as_str() {
-            "-h" | "--help" => return Ok(None),
-            "--review" => parsed.review = Some(next_value(&mut iter, "--review")?),
-            "--thread-id" => parsed.thread_id = Some(next_value(&mut iter, "--thread-id")?),
-            "--in-reply-to" => parsed.in_reply_to = Some(next_value(&mut iter, "--in-reply-to")?),
-            "--message-id" => parsed.message_id = Some(next_value(&mut iter, "--message-id")?),
-            "--port" => parsed.port = Some(parse_port(&next_value(&mut iter, "--port")?)?),
-            other => {
-                eyre::bail!("unexpected argument `{other}`; run `reviewer-control reply --help`");
-            }
-        }
-    }
-    Ok(Some(parsed))
-}
-
-fn reply(args: Vec<String>) -> eyre::Result<()> {
-    let Some(parsed) = parse_reply(args)? else {
-        print!("{}", help::REPLY);
-        return Ok(());
-    };
-    let review = require_review(parsed.review, "reply")?;
-    let missing =
-        |flag: &str| eyre::eyre!("{flag} is required; run `reviewer-control reply --help`");
-    let thread_id = parsed.thread_id.ok_or_else(|| missing("--thread-id"))?;
-    let in_reply_to = parsed.in_reply_to.ok_or_else(|| missing("--in-reply-to"))?;
-    let message_id = parsed.message_id.ok_or_else(|| missing("--message-id"))?;
-    let text = parsed
-        .text
-        .ok_or_else(|| missing("--text, --text-file, or --stdin"))?
-        .read()?;
-    let in_reply_to =
-        MessageId::parse(&in_reply_to).map_err(|_| eyre::eyre!("--in-reply-to must be a UUID"))?;
-    invoke(
-        parsed.port,
-        review,
-        WireOperation::Reply {
-            thread_id: ThreadId::from(thread_id),
-            message_id,
-            text,
-            in_reply_to,
-        },
-    )
-}
-
-#[derive(Default)]
-struct JsonSubmitArgs {
-    review: Option<String>,
-    payload: Option<TextSource>,
-    port: Option<u16>,
-    schema: bool,
-}
-
-fn parse_json_submit(args: Vec<String>, command: &str) -> eyre::Result<Option<JsonSubmitArgs>> {
-    let mut parsed = JsonSubmitArgs::default();
-    let mut iter = args.into_iter();
-    let hint = "--file or --json";
-    while let Some(arg) = iter.next() {
-        match arg.as_str() {
-            "-h" | "--help" => return Ok(None),
-            "--review" => parsed.review = Some(next_value(&mut iter, "--review")?),
-            "--file" => set_source(
-                &mut parsed.payload,
-                TextSource::File(next_value(&mut iter, "--file")?.into()),
-                hint,
-            )?,
-            "--json" => set_source(
-                &mut parsed.payload,
-                TextSource::Inline(next_value(&mut iter, "--json")?),
-                hint,
-            )?,
-            "--port" => parsed.port = Some(parse_port(&next_value(&mut iter, "--port")?)?),
-            "--schema" => parsed.schema = true,
-            other => {
-                eyre::bail!(
-                    "unexpected argument `{other}`; run `reviewer-control {command} --help`"
-                );
-            }
-        }
-    }
-    Ok(Some(parsed))
-}
-
-fn submit_json(
-    args: Vec<String>,
-    command: &str,
-    help_text: &str,
-    kind: SchemaKind,
-) -> eyre::Result<()> {
-    let Some(parsed) = parse_json_submit(args, command)? else {
-        print!("{help_text}");
-        return Ok(());
-    };
-    if parsed.schema {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&review_api::schema_for(kind))?
-        );
-        return Ok(());
-    }
-    let review = require_review(parsed.review, command)?;
-    let raw = parsed.payload.unwrap_or(TextSource::Stdin).read()?;
-    let operation = match kind {
-        SchemaKind::SubmitQuestion => WireOperation::SubmitQuestion {
-            update: Box::new(
-                serde_json::from_str(&raw).map_err(|error| invalid_json(command, &error))?,
-            ),
-        },
-        SchemaKind::ReviseQuestion => WireOperation::ReviseQuestion {
-            revision: Box::new(
-                serde_json::from_str(&raw).map_err(|error| invalid_json(command, &error))?,
-            ),
-        },
-        SchemaKind::SubmitConclusion => {
-            let mut conclusion: review_explore::ConclusionSubmission =
-                serde_json::from_str(&raw).map_err(|error| invalid_json(command, &error))?;
-            conclusion.review.clone_from(&review);
-            WireOperation::SubmitConclusion {
-                conclusion: Box::new(conclusion),
-            }
-        }
-    };
-    invoke(parsed.port, review, operation)
-}
-
-fn invalid_json(command: &str, error: &serde_json::Error) -> eyre::Report {
-    eyre::eyre!(
-        "Invalid JSON payload for {command}: {error}\n\
-         Run `reviewer-control {command} --schema` to inspect the expected JSON schema."
-    )
-}
-
-fn read_stdin() -> eyre::Result<String> {
-    let mut buffer = String::new();
-    std::io::stdin().read_to_string(&mut buffer)?;
-    Ok(buffer)
 }

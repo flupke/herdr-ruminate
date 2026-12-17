@@ -2,8 +2,6 @@ use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::path::Path;
 
-use super::help;
-
 const DELIMITER: &str = "__HERDR_PROGRESSIVE_REVIEWER_EOF__";
 
 struct EmbeddedFile {
@@ -50,15 +48,8 @@ const FILES: &[EmbeddedFile] = &[
     },
 ];
 
-pub(super) fn run(args: &[String]) -> eyre::Result<()> {
-    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
-        print!("{}", help::HERDR_APP_MOD);
-        return Ok(());
-    }
-    match args {
-        [subcommand] if subcommand == "script" => write_script(&mut io::stdout().lock()),
-        _ => Err(eyre::eyre!("usage: reviewer-control herdr-app-mod script")),
-    }
+pub(super) fn print_script() -> eyre::Result<()> {
+    write_script(&mut io::stdout().lock())
 }
 
 fn write_script(out: &mut impl Write) -> eyre::Result<()> {

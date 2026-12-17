@@ -2,21 +2,23 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use clap::builder::TypedValueParser as _;
 use eyre::WrapErr;
 use hc_client::HcClient;
 use herdr_app_focus::AppHome;
 use herdr_client::client::HerdrClient;
 use herdr_client::protocol::{AgentHost, PaneId, PluginContext, TabId, WorkspaceId};
 
-// herdr-core keeps no focus: herdr-app's mod passes the terminal focused when the pane opened.
-const FOCUSED_TERMINAL: &str = "--focused-terminal";
-// A terminal's `HERDR_APP_HOME` is the one herdr-core started with, not its window's: herdr-app's
-// mod passes the window's.
-const HERDR_APP_HOME: &str = "--herdr-app-home";
-
-#[derive(Debug, Default, Eq, PartialEq)]
+#[derive(clap::Parser, Debug, Default, Eq, PartialEq)]
+#[command(name = "reviewer", about = "Run the review pane in Herdr or herdr-app")]
 pub(super) struct Arguments {
+    #[arg(long, value_name = "TERMINAL", value_parser = clap::builder::StringValueParser::new().map(PaneId), help = "Terminal focused when the pane opened")]
     pub(super) focused_terminal: Option<PaneId>,
+    #[arg(
+        long,
+        value_name = "FOLDER",
+        help = "Home folder of the herdr-app window that opened the pane"
+    )]
     herdr_app_home: Option<PathBuf>,
 }
 
@@ -47,10 +49,10 @@ pub(super) fn host_kind(var: impl Fn(&str) -> Option<OsString>) -> Option<HostKi
 }
 
 impl Host {
-    pub(super) fn from_env(arguments: impl Iterator<Item = String>) -> eyre::Result<Self> {
+    pub(super) fn from_env(arguments: Arguments) -> eyre::Result<Self> {
         match host_kind(|name| std::env::var_os(name)) {
             Some(HostKind::Herdr) => Self::herdr(),
-            Some(HostKind::HerdrCore) => Self::herdr_core(Arguments::parse(arguments)?),
+            Some(HostKind::HerdrCore) => Self::herdr_core(arguments),
             None => Err(eyre::eyre!(
                 "neither HERDR_SOCKET_PATH nor HC_TERMINAL_SOCKET is set: the reviewer runs in a \
                  pane of Herdr or a terminal of herdr-app"
@@ -98,26 +100,6 @@ fn focus_home(named: Option<PathBuf>, var: impl Fn(&str) -> Option<OsString>) ->
             .filter(|home| !home.is_empty())
             .map(|home| AppHome::default_in(home.as_ref()))
     })
-}
-
-impl Arguments {
-    pub(super) fn parse(mut arguments: impl Iterator<Item = String>) -> eyre::Result<Self> {
-        let usage = || {
-            eyre::eyre!(
-                "usage: reviewer [{FOCUSED_TERMINAL} <terminal>] [{HERDR_APP_HOME} <folder>]"
-            )
-        };
-        let mut parsed = Self::default();
-        while let Some(option) = arguments.next() {
-            let mut value = || arguments.next().ok_or_else(usage);
-            match option.as_str() {
-                FOCUSED_TERMINAL => parsed.focused_terminal = Some(PaneId(value()?)),
-                HERDR_APP_HOME => parsed.herdr_app_home = Some(value()?.into()),
-                _ => return Err(usage()),
-            }
-        }
-        Ok(parsed)
-    }
 }
 
 #[cfg(test)]

@@ -9,6 +9,7 @@ license.workspace = true
 jev-evals = ["dep:serde"]
 
 [dependencies]
+clap.workspace = true
 change-references-finder = { path = "../change-references-finder" }
 linear-issues = { path = "../linear-issues" }
 mermaid-check = { path = "../mermaid-check" }

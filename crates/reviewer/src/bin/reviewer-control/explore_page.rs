@@ -37,49 +37,23 @@ impl OpenExplorePage {
     }
 }
 
-pub(super) fn run_page_key_command(
-    command: &str,
-    args: impl Iterator<Item = String>,
-) -> eyre::Result<()> {
-    match command {
-        "explore-page-address" => PrintPageAddress::from_args(args)?.run(),
-        _ => open_url(args),
-    }
-}
-
-struct PrintPageAddress {
-    place: PanePlace,
-}
-
 const NO_PAGE: i32 = 3;
 
-impl PrintPageAddress {
-    fn from_args(args: impl Iterator<Item = String>) -> eyre::Result<Self> {
-        let [workspace, tab] = <[String; 2]>::try_from(args.collect::<Vec<_>>()).map_err(|_| {
-            eyre::eyre!("usage: reviewer-control explore-page-address <space> <tab>")
-        })?;
-        Ok(Self {
-            place: PanePlace {
-                workspace: WorkspaceId(workspace),
-                tab: TabId(tab),
-            },
-        })
-    }
-
-    fn run(&self) -> eyre::Result<()> {
-        let directory = PageDirectory::new(&reviewer_dirs::state_root()?);
-        let Some(url) = directory.address(&self.place)? else {
-            std::process::exit(NO_PAGE);
-        };
-        println!("{url}");
-        Ok(())
-    }
+pub(super) fn print_address(space: String, tab: String) -> eyre::Result<()> {
+    let place = PanePlace {
+        workspace: WorkspaceId(space),
+        tab: TabId(tab),
+    };
+    let directory = PageDirectory::new(&reviewer_dirs::state_root()?);
+    let Some(url) = directory.address(&place)? else {
+        std::process::exit(NO_PAGE);
+    };
+    println!("{url}");
+    Ok(())
 }
 
-fn open_url(args: impl Iterator<Item = String>) -> eyre::Result<()> {
-    let [url] = <[String; 1]>::try_from(args.collect::<Vec<_>>())
-        .map_err(|_| eyre::eyre!("usage: reviewer-control open-url <url>"))?;
+pub(super) fn open_url(url: &str) -> eyre::Result<()> {
     Browser::from_env()
-        .open(&url)
+        .open(url)
         .map_err(|error| eyre::eyre!(error))
 }

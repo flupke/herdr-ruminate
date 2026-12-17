@@ -13,6 +13,7 @@ resolver = "3"
 
 [dependencies]
 anyhow = "1.0"
+clap = { version = "=4.6.7", features = ["derive"] }
 app-sandbox = { path = "../../../herdr-common/crates/app-sandbox" }
 eyre = "0.6"
 fake-agent = { path = "../../../herdr-common/crates/fake-agent" }

@@ -1,13 +1,10 @@
 use std::fs::{self, Permissions};
 use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
-use std::str::FromStr;
 
 use fs2::FileExt as _;
 use serde_json::Value;
 use toml_edit::{DocumentMut, Item};
-
-use super::help;
 
 const LEGACY_SERVER: &str = "herdr_reviewer";
 
@@ -23,7 +20,7 @@ const GRANTED_COMMANDS: [&str; 8] = [
     "agents",
 ];
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, clap::ValueEnum)]
 enum Client {
     Codex,
     Claude,
@@ -94,25 +91,27 @@ impl Client {
     }
 }
 
-impl FromStr for Client {
-    type Err = String;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value {
-            "codex" => Ok(Self::Codex),
-            "claude" => Ok(Self::Claude),
-            "antigravity" => Ok(Self::Antigravity),
-            _ => Err("Expected codex, claude or antigravity".into()),
-        }
-    }
+#[derive(clap::Args)]
+pub(super) struct Options {
+    #[arg(long, help = "Remove tool grants without adding replacements")]
+    uninstall: bool,
+    #[arg(
+        value_enum,
+        help = "Limit cleanup to one client (default is all clients)"
+    )]
+    client: Option<Client>,
 }
 
-pub(super) fn run(args: &[String]) -> eyre::Result<()> {
-    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
-        print!("{}", help::MCP_CLEANUP);
-        return Ok(());
-    }
-    let (grants, clients) = parse(args)?;
+pub(super) fn run(options: &Options) -> eyre::Result<()> {
+    let grants = if options.uninstall {
+        Grants::Uninstall
+    } else {
+        Grants::Install
+    };
+    let clients = options
+        .client
+        .as_ref()
+        .map_or(Client::ALL.as_slice(), std::slice::from_ref);
     let mut failed = false;
     for client in clients {
         for (path, cleanup) in client.cleanups(grants).map_err(eyre::Report::msg)? {
@@ -123,23 +122,6 @@ pub(super) fn run(args: &[String]) -> eyre::Result<()> {
         eyre::bail!("Some legacy MCP registrations could not be removed; see the errors above");
     }
     Ok(())
-}
-
-fn parse(args: &[String]) -> eyre::Result<(Grants, Vec<Client>)> {
-    let (grants, args) = match args {
-        [first, rest @ ..] if first == "--uninstall" => (Grants::Uninstall, rest),
-        _ => (Grants::Install, args),
-    };
-    let clients = match args {
-        [] => Client::ALL.to_vec(),
-        [client] => vec![client.parse::<Client>().map_err(eyre::Report::msg)?],
-        _ => {
-            return Err(eyre::eyre!(
-                "usage: reviewer-control mcp-cleanup [--uninstall] [codex|claude|antigravity]"
-            ));
-        }
-    };
-    Ok((grants, clients))
 }
 
 fn clean_and_report(cleanup: Cleanup, path: &Path) -> bool {

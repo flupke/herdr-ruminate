@@ -11,9 +11,9 @@ use std::os::unix::process::CommandExt;
 use std::process::Command;
 
 use hc_client::HcClient;
-use herdr_client::protocol::AgentPort;
+use herdr_client::protocol::{AgentPort, PaneId};
 
-use super::host::{Arguments, HostKind, host_kind};
+use super::host::{HostKind, host_kind};
 
 const KEPT: [&str; 14] = [
     "PWD",
@@ -35,7 +35,7 @@ const KEPT: [&str; 14] = [
 const ADOPTED: &str = "HERDR_REVIEWER_ADOPTED_AGENT_ENVIRONMENT";
 const SHELL_ENV_WARNING: &str = "HERDR_REVIEWER_SHELL_ENV_WARNING";
 
-pub(super) fn adopt() -> Option<String> {
+pub(super) fn adopt(focused_terminal: Option<&PaneId>) -> Option<String> {
     shell::maybe_handle_probe();
     if host_kind(|name| env::var_os(name)) != Some(HostKind::HerdrCore) {
         return None;
@@ -49,7 +49,7 @@ pub(super) fn adopt() -> Option<String> {
         Ok(program) => program,
         Err(error) => return Some(format!("Could not load shell environment: {error}")),
     };
-    let agent = agent_variables();
+    let agent = focused_terminal.map(agent_variables).unwrap_or_default();
     let (shell, warning) = if super::in_vision_session() {
         (Vec::new(), None)
     } else {
@@ -76,15 +76,9 @@ pub(super) fn adopt() -> Option<String> {
     warning.or_else(|| Some(format!("Could not apply shell environment: {error}")))
 }
 
-fn agent_variables() -> Vec<(OsString, OsString)> {
-    let Some(agent) = Arguments::parse(env::args().skip(1))
-        .ok()
-        .and_then(|arguments| arguments.focused_terminal)
-    else {
-        return Vec::new();
-    };
+fn agent_variables(agent: &PaneId) -> Vec<(OsString, OsString)> {
     let Some(pid) = HcClient::from_env()
-        .and_then(|client| client.pane_process_info(&agent))
+        .and_then(|client| client.pane_process_info(agent))
         .ok()
         .and_then(|info| info.foreground_process_group_id)
     else {

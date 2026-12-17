@@ -8,6 +8,7 @@ publish = false
 description = "Runs the checks that the files a change modified reach, from the workspace's dependency graph."
 
 [dependencies]
+clap.workspace = true
 eyre.workspace = true
 serde_json.workspace = true
 

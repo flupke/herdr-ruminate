@@ -36,7 +36,7 @@ fn run_control(args: &[&str], stdin: Option<&str>, envs: &[(&str, &str)]) -> Out
 }
 
 #[test]
-fn top_level_help_agents_manual_subcommand_help_and_schemas_work() {
+fn the_overview_groups_public_commands_and_hides_internal_callbacks() {
     let help = run_control(&["--help"], None, &[]);
     assert!(help.status.success());
     let help_text = String::from_utf8(help.stdout).unwrap();
@@ -49,6 +49,17 @@ fn top_level_help_agents_manual_subcommand_help_and_schemas_work() {
         "revise-question",
         "submit-conclusion",
         "reviewer-control agents",
+        "Review threads",
+        "Explore rounds",
+        "Pane and page",
+        "explore-page-address",
+        "open-url",
+        "stats",
+        "Setup",
+        "codex-plugin",
+        "antigravity-plugin",
+        "herdr-app-mod",
+        "restart-reviewers",
     ] {
         assert!(
             help_text.contains(expected),
@@ -56,14 +67,49 @@ fn top_level_help_agents_manual_subcommand_help_and_schemas_work() {
         );
     }
 
+    for callback in [
+        "agent-hook",
+        "codex-hook",
+        "antigravity-hook",
+        "fork-guard",
+        "fork-exec",
+    ] {
+        assert!(!help_text.contains(callback), "{help_text}");
+    }
+    for plugin in ["codex-plugin", "antigravity-plugin"] {
+        let mut lines = help_text.lines();
+        let parent = lines
+            .find(|line| line.split_whitespace().next() == Some(plugin))
+            .unwrap();
+        let indent = |line: &str| line.len() - line.trim_start().len();
+        let children: Vec<_> = lines
+            .take_while(|line| indent(line) > indent(parent))
+            .filter_map(|line| line.split_whitespace().next())
+            .collect();
+        assert!(
+            children.contains(&"install") && children.contains(&"uninstall"),
+            "{help_text}"
+        );
+    }
+    assert_eq!(run_control(&[], None, &[]).stdout, help_text.as_bytes());
+}
+
+#[test]
+fn the_agent_manual_shows_invocations_for_threads_and_explore() {
     let agents = run_control(&["agents"], None, &[]);
     assert!(agents.status.success());
     let guide = String::from_utf8(agents.stdout).unwrap();
     assert!(guide.contains("get-new-messages"), "{guide}");
-    assert!(guide.contains("reply"), "{guide}");
+    assert!(
+        guide.contains("reviewer-control reply") && guide.contains("--in-reply-to"),
+        "{guide}"
+    );
     assert!(guide.contains("submit-question"), "{guide}");
     assert!(guide.contains("submit-conclusion"), "{guide}");
+}
 
+#[test]
+fn command_help_works_at_each_depth_without_running_the_action() {
     for subcommand in [
         "list-threads",
         "get-thread",
@@ -73,6 +119,14 @@ fn top_level_help_agents_manual_subcommand_help_and_schemas_work() {
         "revise-question",
         "submit-conclusion",
         "mcp-cleanup",
+        "open",
+        "close",
+        "toggle",
+        "explore-page",
+        "codex-plugin",
+        "antigravity-plugin",
+        "herdr-app-mod",
+        "stats",
     ] {
         let out = run_control(&[subcommand, "--help"], None, &[]);
         assert!(out.status.success(), "{subcommand} --help failed");
@@ -83,29 +137,72 @@ fn top_level_help_agents_manual_subcommand_help_and_schemas_work() {
         assert_eq!(String::from_utf8(via_help.stdout).unwrap(), text);
     }
 
+    let nested = run_control(&["help", "herdr-app-mod", "script"], None, &[]);
+    assert!(nested.status.success());
+    assert_eq!(
+        nested.stdout,
+        run_control(&["herdr-app-mod", "script", "--help"], None, &[]).stdout
+    );
+    assert!(
+        String::from_utf8_lossy(&nested.stdout)
+            .contains("Usage: reviewer-control herdr-app-mod script")
+    );
+}
+
+#[test]
+fn submissions_accept_schema_without_access_and_reject_conflicting_sources() {
     let conflict = run_control(
-        &["submit-question", "--file", "a", "--json", "{}"],
+        &[
+            "submit-question",
+            "--review",
+            "tok",
+            "--file",
+            "a",
+            "--json",
+            "{}",
+        ],
         None,
         &[],
     );
     assert!(!conflict.status.success());
     let stderr = String::from_utf8_lossy(&conflict.stderr);
-    assert!(stderr.contains("--file or --json"), "{stderr}");
-
-    let side_effect = run_control(&["help", "open"], None, &[]);
-    assert!(!side_effect.status.success());
     assert!(
-        String::from_utf8_lossy(&side_effect.stderr).contains("no help page"),
-        "{}",
-        String::from_utf8_lossy(&side_effect.stderr)
+        stderr.contains("--file") && stderr.contains("--json"),
+        "{stderr}"
     );
 
-    for subcommand in ["submit-question", "revise-question", "submit-conclusion"] {
+    for (subcommand, field) in [
+        ("submit-question", "next"),
+        ("revise-question", "message"),
+        ("submit-conclusion", "summary"),
+    ] {
         let out = run_control(&[subcommand, "--schema"], None, &[]);
         assert!(out.status.success(), "{subcommand} --schema failed");
         let schema: Value = serde_json::from_slice(&out.stdout).unwrap();
-        assert_eq!(schema["type"], "object", "{subcommand}: {schema}");
+        assert!(
+            schema["properties"].get(field).is_some(),
+            "{subcommand}: {schema}"
+        );
     }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_forked_program_receives_its_own_flags_and_separator() {
+    let output = run_control(
+        &[
+            "fork-exec",
+            &std::process::id().to_string(),
+            "echo",
+            "--help",
+            "--",
+            "-h",
+        ],
+        None,
+        &[],
+    );
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"--help -- -h\n");
 }
 
 fn describe_operation(operation: &Operation) -> (String, Response) {
@@ -186,18 +283,11 @@ fn cli_subcommands_round_trip_through_the_api_server_and_forward_codex_session()
         ),
         json!({"threads": []})
     );
-    run_control_json(
-        &[
-            "get-thread",
-            "--review",
-            "tok",
-            "thread-1",
-            "--port",
-            &port_str,
-        ],
-        None,
-        &env,
-    );
+    for thread in [&["thread-1"][..], &["--thread-id", "thread-2"]] {
+        let mut arguments = vec!["get-thread", "--review", "tok", "--port", &port_str];
+        arguments.extend_from_slice(thread);
+        run_control_json(&arguments, None, &env);
+    }
     assert!(
         run_control_json(
             &["get-new-messages", "--review", "tok", "--port", &port_str],
@@ -244,6 +334,7 @@ fn cli_subcommands_round_trip_through_the_api_server_and_forward_codex_session()
     let expected: Vec<_> = [
         "list-threads",
         "get-thread:thread-1",
+        "get-thread:thread-2",
         "get-new-messages",
         "reply:thread-1:--help",
         "submit-conclusion",

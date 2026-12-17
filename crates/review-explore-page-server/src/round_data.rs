@@ -182,10 +182,23 @@ const SAVED_ROUNDS: &[SavedRound] = &[
     },
 ];
 
-pub(crate) fn by_name(name: &str) -> Option<&'static dyn RoundData> {
-    match name {
-        "short" => Some(&Short),
-        "rich" => Some(&Rich),
-        _ => None,
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub(crate) enum Data {
+    Short,
+    Rich,
+}
+
+impl Data {
+    pub(crate) fn rounds(self) -> &'static dyn RoundData {
+        match self {
+            Self::Short => &Short,
+            Self::Rich => &Rich,
+        }
     }
+}
+
+pub(crate) fn by_name(name: &str) -> Option<&'static dyn RoundData> {
+    <Data as clap::ValueEnum>::from_str(name, false)
+        .ok()
+        .map(Data::rounds)
 }

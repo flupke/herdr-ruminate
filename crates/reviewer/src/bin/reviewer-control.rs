@@ -1,8 +1,10 @@
 use std::env;
+use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use fs2::FileExt;
 use herdr_client::client::HerdrClient;
 use herdr_client::protocol::PluginContext;
@@ -63,39 +65,6 @@ impl Control {
     }
 }
 
-fn codex_plugin(args: &[String]) -> eyre::Result<()> {
-    let control = env::current_exe()?;
-    match args.first().map(String::as_str) {
-        Some("install") if args.len() == 1 => codex_hooks::install(&control),
-        Some("uninstall") if args.len() == 1 => codex_hooks::uninstall(&control),
-        _ => Err(eyre::eyre!(
-            "usage: reviewer-control codex-plugin <install|uninstall>"
-        )),
-    }
-}
-
-fn antigravity_plugin(args: &[String]) -> eyre::Result<()> {
-    let control = env::current_exe()?;
-    match args.first().map(String::as_str) {
-        Some("install") if args.len() == 1 => antigravity_hooks::install(&control),
-        Some("uninstall") if args.len() == 1 => antigravity_hooks::uninstall(),
-        _ => Err(eyre::eyre!(
-            "usage: reviewer-control antigravity-plugin <install|uninstall>"
-        )),
-    }
-}
-
-fn restart_reviewers(args: &[String]) -> eyre::Result<()> {
-    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
-        print!("{}", help::RESTART_REVIEWERS);
-        return Ok(());
-    }
-    if !args.is_empty() {
-        eyre::bail!("usage: reviewer-control restart-reviewers");
-    }
-    report_restarts()
-}
-
 #[cfg(not(target_os = "linux"))]
 fn report_restarts() -> eyre::Result<()> {
     println!("Cannot list the open reviewers here: reopen their panes to run the new build.");
@@ -138,121 +107,159 @@ fn reviewers(count: usize) -> String {
     }
 }
 
-fn agents_guide(args: &[String]) -> eyre::Result<()> {
-    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
-        print!("{}", help::AGENTS_HELP);
-        return Ok(());
-    }
-    if !args.is_empty() {
-        eyre::bail!("usage: reviewer-control agents");
-    }
-    print!("{}", help::AGENTS);
-    Ok(())
+#[derive(Parser)]
+#[command(
+    name = "reviewer-control",
+    about = "Talk to the running progressive reviewer",
+    help_template = "{about}\n\n{usage-heading} {usage}\n\n{before-help}Options:\n{options}{after-help}",
+    after_help = "Run reviewer-control agents for the agent manual. Use help <command> for details."
+)]
+enum Cli {
+    #[command(flatten)]
+    Threads(tools::ThreadCommand),
+    #[command(flatten)]
+    Explore(tools::Explore),
+    #[command(flatten)]
+    PaneAndPage(PaneAndPage),
+    #[command(flatten)]
+    Setup(Setup),
+    #[command(about = "Print the agent manual")]
+    Agents,
+    #[command(flatten)]
+    Callback(Callback),
 }
 
-fn pane_action(command: &str) -> Option<PaneAction> {
-    match command {
-        "open" => Some(PaneAction::Open),
-        "close" => Some(PaneAction::Close),
-        "toggle" => Some(PaneAction::Toggle),
-        _ => None,
-    }
+#[derive(Subcommand)]
+enum Callback {
+    #[command(hide = true, name = claude_hooks::SUBCOMMAND)]
+    AgentHook,
+    #[command(hide = true, name = codex_hooks::SUBCOMMAND)]
+    CodexHook,
+    #[command(hide = true, name = antigravity_hooks::SUBCOMMAND)]
+    AntigravityHook,
+    #[command(hide = true)]
+    ForkGuard,
+    #[command(hide = true)]
+    ForkExec {
+        parent: u32,
+        #[arg(trailing_var_arg = true, required = true, num_args = 1.., value_name = "PROGRAM")]
+        command: Vec<OsString>,
+    },
 }
 
-fn dispatch_hook(command: &str) -> Option<eyre::Result<()>> {
-    match command {
-        "fork-exec" => Some(Err(agent_fork::run_wrapper(env::args_os().skip(2)).into())),
-        "fork-guard" => std::process::exit(claude_fork::run_guard()),
-        claude_hooks::SUBCOMMAND => {
-            claude_hooks::run_hook();
-            Some(Ok(()))
-        }
-        codex_hooks::SUBCOMMAND => {
-            codex_hooks::run_hook();
-            Some(Ok(()))
-        }
-        antigravity_hooks::SUBCOMMAND => {
-            antigravity_hooks::run_hook();
-            Some(Ok(()))
-        }
-        _ => None,
-    }
+#[derive(Subcommand)]
+enum Setup {
+    #[command(subcommand, about = "Manage the Codex hooks plugin")]
+    CodexPlugin(Plugin),
+    #[command(subcommand, about = "Manage the Antigravity hooks plugin")]
+    AntigravityPlugin(Plugin),
+    #[command(subcommand, about = "Install the reviewer on a herdr-app client")]
+    HerdrAppMod(Mod),
+    #[command(about = "Remove legacy MCP registrations and update tool grants", long_about = help::MCP_CLEANUP)]
+    McpCleanup(mcp_cleanup::Options),
+    #[command(about = "Restart open reviewers onto the installed build", long_about = help::RESTART_REVIEWERS)]
+    RestartReviewers,
 }
 
-fn dispatch_admin(command: &str, rest: &[String]) -> eyre::Result<()> {
-    if let Some(action) = pane_action(command) {
-        return Control::from_env(action)?.run();
-    }
-    if let Some(result) = dispatch_hook(command) {
-        return result;
-    }
-    if let Some(result) = dispatch_setup(command, rest) {
-        return result;
-    }
-    match command {
-        "stats" => stats::Stats::from_args(rest.iter().cloned())?.run(),
-        "explore-page" => explore_page::OpenExplorePage::from_env()?.run(),
-        "explore-page-address" | "open-url" => {
-            explore_page::run_page_key_command(command, rest.iter().cloned())
-        }
-        other => Err(eyre::eyre!(
-            "unknown command `{other}`; run `reviewer-control --help`"
-        )),
-    }
+#[derive(Subcommand)]
+enum Plugin {
+    #[command(about = "Install the plugin")]
+    Install,
+    #[command(about = "Remove the plugin")]
+    Uninstall,
 }
 
-fn dispatch_setup(command: &str, rest: &[String]) -> Option<eyre::Result<()>> {
-    Some(match command {
-        "mcp-cleanup" => mcp_cleanup::run(rest),
-        "codex-plugin" => codex_plugin(rest),
-        "antigravity-plugin" => antigravity_plugin(rest),
-        "herdr-app-mod" => herdr_app_mod::run(rest),
-        "restart-reviewers" => restart_reviewers(rest),
-        _ => return None,
-    })
+#[derive(Subcommand)]
+enum Mod {
+    #[command(about = "Print a self-contained mod installer", long_about = help::HERDR_APP_MOD)]
+    Script,
+}
+
+impl Setup {
+    fn run(self) -> eyre::Result<()> {
+        match self {
+            Self::CodexPlugin(Plugin::Install) => codex_hooks::install(&env::current_exe()?),
+            Self::CodexPlugin(Plugin::Uninstall) => codex_hooks::uninstall(&env::current_exe()?),
+            Self::AntigravityPlugin(Plugin::Install) => {
+                antigravity_hooks::install(&env::current_exe()?)
+            }
+            Self::AntigravityPlugin(Plugin::Uninstall) => antigravity_hooks::uninstall(),
+            Self::HerdrAppMod(Mod::Script) => herdr_app_mod::print_script(),
+            Self::McpCleanup(options) => mcp_cleanup::run(&options),
+            Self::RestartReviewers => report_restarts(),
+        }
+    }
 }
 
 fn main() -> eyre::Result<()> {
-    let args: Vec<String> = env::args().skip(1).collect();
-    let Some((command, rest)) = args.split_first() else {
-        print!("{}", help::MAIN);
-        return Ok(());
-    };
-    if matches!(command.as_str(), "-h" | "--help") {
-        print!("{}", help::MAIN);
-        return Ok(());
+    let mut command = Cli::command();
+    command.build();
+    let overview = help::overview(&command);
+    command = command.before_help(overview);
+    if env::args_os().len() == 1 {
+        return Ok(command.print_help()?);
     }
-    if command == "help" {
-        return run_help(rest);
-    }
-    dispatch_command(command, rest)
-}
-
-fn run_help(rest: &[String]) -> eyre::Result<()> {
-    match rest {
-        [] => {
-            print!("{}", help::MAIN);
+    let matches = command.get_matches_mut();
+    let cli = Cli::from_arg_matches(&matches)?;
+    match cli {
+        Cli::Threads(threads) => threads.run(),
+        Cli::Explore(explore) => explore.run(matches.subcommand_name().expect("required command")),
+        Cli::PaneAndPage(action) => action.run(),
+        Cli::Setup(setup) => setup.run(),
+        Cli::Callback(callback) => callback.run(),
+        Cli::Agents => {
+            help::print_agent_manual(&mut command);
             Ok(())
         }
-        [target] => match help::for_command(target) {
-            Some(text) => {
-                print!("{text}");
-                Ok(())
-            }
-            None => Err(eyre::eyre!(
-                "no help page for `{target}`; run `reviewer-control --help`"
-            )),
-        },
-        _ => Err(eyre::eyre!("usage: reviewer-control help [command]")),
     }
 }
 
-fn dispatch_command(command: &str, rest: &[String]) -> eyre::Result<()> {
-    if command == "agents" {
-        return agents_guide(rest);
+impl Callback {
+    fn run(self) -> eyre::Result<()> {
+        match self {
+            Self::ForkExec { parent, command } => {
+                let (program, arguments) = command.split_first().expect("required program");
+                return Err(agent_fork::run_wrapper(parent, program, arguments).into());
+            }
+            Self::ForkGuard => std::process::exit(claude_fork::run_guard()),
+            Self::AgentHook => claude_hooks::run_hook(),
+            Self::CodexHook => codex_hooks::run_hook(),
+            Self::AntigravityHook => antigravity_hooks::run_hook(),
+        }
+        Ok(())
     }
-    if let Some(result) = tools::dispatch(command, rest) {
-        return result;
+}
+
+#[derive(Subcommand)]
+enum PaneAndPage {
+    #[command(flatten)]
+    Pane(PaneAction),
+    #[command(about = "Open the Explore page in a browser")]
+    ExplorePage,
+    #[command(about = "Print the Explore page address for a space and tab")]
+    ExplorePageAddress {
+        #[arg(help = "Space ID of the review pane")]
+        space: String,
+        #[arg(help = "Tab ID of the review pane")]
+        tab: String,
+    },
+    #[command(about = "Open a URL in the configured browser")]
+    OpenUrl {
+        #[arg(help = "Address to open")]
+        url: String,
+    },
+    #[command(about = "Show Explore round and run-ahead statistics")]
+    Stats(stats::Stats),
+}
+
+impl PaneAndPage {
+    fn run(self) -> eyre::Result<()> {
+        match self {
+            Self::Pane(action) => Control::from_env(action)?.run(),
+            Self::ExplorePage => explore_page::OpenExplorePage::from_env()?.run(),
+            Self::ExplorePageAddress { space, tab } => explore_page::print_address(space, tab),
+            Self::OpenUrl { url } => explore_page::open_url(&url),
+            Self::Stats(stats) => stats.run(),
+        }
     }
-    dispatch_admin(command, rest)
 }

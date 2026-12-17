@@ -7,6 +7,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use clap::Parser;
 use eyre::{Context, Result};
 
 use plan::Changes;
@@ -15,49 +16,24 @@ use workspace::Workspace;
 const DEFAULT_BASE: &str = "@-";
 const DEFAULT_TO: &str = "@";
 
+#[derive(Parser)]
+#[command(about, args_override_self = true)]
 struct Options {
+    #[arg(long, default_value = DEFAULT_BASE, value_name = "REVISION", help = "Compare against this jj revision")]
     base: String,
+    #[arg(long, default_value = DEFAULT_TO, value_name = "REVISION", help = "Plan checks up to this jj revision (requires --dry-run for revisions other than @)")]
     to: String,
+    #[arg(long, help = "List checks without running them")]
     dry_run: bool,
+    #[arg(long, help = "Check that every tracked file maps to a check")]
     check_map: bool,
 }
 
-impl Options {
-    fn parse() -> Result<Self> {
-        let mut options = Self {
-            base: DEFAULT_BASE.to_owned(),
-            to: DEFAULT_TO.to_owned(),
-            dry_run: false,
-            check_map: false,
-        };
-        let mut arguments = env::args().skip(1);
-        while let Some(argument) = arguments.next() {
-            match argument.as_str() {
-                "--base" => options.base = revision(&argument, arguments.next())?,
-                "--to" => options.to = revision(&argument, arguments.next())?,
-                "--dry-run" => options.dry_run = true,
-                "--check-map" => options.check_map = true,
-                other => {
-                    eyre::bail!(
-                        "unknown argument {other:?}; use --base <revision>, --to <revision>, \
-                         --dry-run or --check-map"
-                    );
-                }
-            }
-        }
-        if options.to != DEFAULT_TO && !options.dry_run {
-            eyre::bail!("--to plans for another revision than the working copy: add --dry-run");
-        }
-        Ok(options)
-    }
-}
-
-fn revision(argument: &str, value: Option<String>) -> Result<String> {
-    value.ok_or_else(|| eyre::eyre!("{argument} needs a jj revision"))
-}
-
 fn main() -> Result<ExitCode> {
-    let options = Options::parse()?;
+    let options = Options::parse();
+    if options.to != DEFAULT_TO && !options.dry_run {
+        eyre::bail!("--to plans for another revision than the working copy: add --dry-run");
+    }
     let root = repository_root()?;
     let workspace = Workspace::read(&root)?;
     if options.check_map {
