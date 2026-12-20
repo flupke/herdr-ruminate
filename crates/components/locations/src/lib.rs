@@ -9,8 +9,8 @@ use review_lsp::{Event as LspEvent, Operation, SourceLocation};
 use ui_actions::Action;
 use ui_events::{
     FilesViewportChanged, LocationListVisibilityChanged, LocationSelection, PointerInput,
-    PointerInputKind, RepositoryMetadataChanged, SourceLocationAccepted,
-    SourceLocationPreviewRequested, ToastRequested,
+    PointerInputKind, RepositoryChanged, SourceLocationAccepted, SourceLocationPreviewRequested,
+    ToastRequested,
 };
 use ui_frame::Frame;
 use ui_panes::SelectionPane;
@@ -84,10 +84,14 @@ impl LocationsComponent {
         self.keep_selected_visible();
     }
 
-    fn repository_changed(&mut self, event: &RepositoryMetadataChanged) {
-        self.snapshot_id
-            .clone_from(&event.review_checkpoint.checkpoint);
-        self.close();
+    fn repository_changed(&mut self, event: &RepositoryChanged) {
+        if self.snapshot_id != event.review_checkpoint.checkpoint {
+            self.snapshot_id
+                .clone_from(&event.review_checkpoint.checkpoint);
+            if self.source_session.is_none() {
+                self.close();
+            }
+        }
     }
 
     fn source_session_changed(&mut self, event: &ui_events::SourceSessionChanged) {

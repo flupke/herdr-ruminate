@@ -324,11 +324,12 @@ fn the_page_tells_each_round_from_the_next() {
 }
 
 #[test]
-fn the_page_shows_the_lines_each_citation_of_the_question_names() {
+fn the_page_shows_the_cited_lines_even_when_the_file_vanishes_during_the_turn() {
     let mut harness = Harness::start();
     harness.capture();
     let first = harness.request(None);
     let access = harness.turn(&first);
+    harness.files.remove("reviewed.rs");
 
     assert!(applied(harness.submit(&access, question(&first, 1))));
 

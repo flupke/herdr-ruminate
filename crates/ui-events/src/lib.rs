@@ -30,9 +30,8 @@ use review_state::{ReviewProgress, ReviewState, ReviewStatus};
 use review_types::ReviewUnit;
 use toasts::ToastKind;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RepositoryMetadataChanged {
-    pub review_checkpoint: ReviewCheckpoint,
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RepositoryMetadata {
     pub description: String,
     pub display_id: String,
     pub issues: Vec<linear_issues::LinearIssue>,
@@ -343,6 +342,9 @@ pub struct ReviewLocationRestoreRequested {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RepositoryRefreshDue;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RepositoryRefreshStarted;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -476,7 +478,8 @@ impl ReviewableFiles {
 pub struct ReviewableFilesChanged;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RepositoryFilesChanged {
+pub struct RepositoryChanged {
+    pub metadata: RepositoryMetadata,
     pub review_checkpoint: ReviewCheckpoint,
     pub files: Vec<FileSummary>,
 }
@@ -488,7 +491,7 @@ pub struct TemporaryFilesChanged {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ReviewStateSaved {
-    pub review_unit: ReviewUnit,
+    pub review_checkpoint: ReviewCheckpoint,
     pub path: String,
     pub result: Result<ReviewState, ()>,
 }

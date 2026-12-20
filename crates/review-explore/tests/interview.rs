@@ -9,26 +9,24 @@ fn exploration() -> Exploration {
 
 fn exploration_at(repository_root: std::path::PathBuf) -> Exploration {
     let path = ChangedFile::modified("policy.rs").review_path().clone();
-    Exploration::new(Arc::new(Comparison {
-        checkpoint: ReviewCheckpoint::new("review", "checkpoint"),
-        files: vec![ChangedFile::modified("policy.rs")],
+    let mut comparison = Comparison::empty(
         repository_root,
-        context: vec![],
-        diffs: vec![],
-        manifest: vec![ManifestEntry {
-            file: 0,
-            hunk: None,
-        }],
+        ReviewCheckpoint::new("review", "checkpoint"),
+    );
+    comparison.files = vec![ChangedFile::modified("policy.rs")];
+    comparison.manifest = vec![ManifestEntry {
+        file: 0,
+        hunk: None,
+    }];
+    comparison.sources = vec![Source {
+        display_path: path.display(),
+        path,
+        side: SourceSide::Old,
+        content: Some(b"first\nsecond\nthird\n".to_vec()),
+        limitation: None,
         base: None,
-        sources: vec![Source {
-            display_path: path.display(),
-            path,
-            side: SourceSide::Old,
-            content: Some(b"first\nsecond\nthird\n".to_vec()),
-            limitation: None,
-            base: None,
-        }],
-    }))
+    }];
+    Exploration::new(Arc::new(comparison))
 }
 
 fn question(version: u32) -> Question {

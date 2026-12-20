@@ -12,7 +12,7 @@ use ui_actions::{Action, DocumentAction};
 use ui_events::{
     DiffViewportChanged, EvidenceView, ExploreComparisonAccepted, ExploreEvidence,
     ExplorePositionsChanged, ExplorePositionsRestored, PointerInput, PointerInputKind,
-    RepositoryFilesChanged, ReviewNavigation, ReviewNavigationChanged, ReviewThreadsLoaded,
+    RepositoryChanged, ReviewNavigation, ReviewNavigationChanged, ReviewThreadsLoaded,
     ReviewableFiles, SourceContentLoadFailed, SourceContentLoaded, TextPasted, ThreadPostFinished,
     ThreadWakeupReported, ToastRequested,
 };
@@ -203,6 +203,16 @@ impl DiffComponent {
         deliver(self.input_viewer_mut())
     }
 
+    fn for_files<R>(&mut self, deliver: impl FnOnce(&mut SourceViewer) -> R) -> R {
+        let result = deliver(&mut self.files);
+        if let Some(viewer) = self.shown_explore_viewer() {
+            viewer.publish_search_status();
+        } else if let Some(peek) = self.visible_peek() {
+            peek.viewer().publish_search_status();
+        }
+        result
+    }
+
     fn for_document<R>(&mut self, deliver: impl FnOnce(&mut SourceViewer) -> R) -> R {
         let result = deliver(self.document_viewer_mut());
         if let Some(peek) = self.visible_peek_mut() {
@@ -254,9 +264,7 @@ impl DiffComponent {
         let switched = self.explore.is_shown() != explore;
         let mut actions = Vec::new();
         if switched {
-            if let Some(latest) = self.explore.show(explore, &self.services) {
-                actions.extend(self.repository_changed(&latest));
-            }
+            self.explore.show(explore, &self.services);
             self.announce_document_session();
         }
         if !explore {
@@ -270,9 +278,7 @@ impl DiffComponent {
                 checkpoint.review_unit.clone(),
             )));
         }
-        if explore {
-            actions.extend(self.document_viewer_mut().resume_evidence_search());
-        }
+        actions.extend(self.document_viewer_mut().resume_search());
         actions
     }
 
@@ -284,16 +290,12 @@ impl DiffComponent {
             });
     }
 
-    fn repository_changed(&mut self, event: &RepositoryFilesChanged) -> Vec<Action> {
-        if self.explore.is_shown() {
-            self.explore.defer(event);
-            return Vec::new();
-        }
+    fn repository_changed(&mut self, event: &RepositoryChanged) -> Vec<Action> {
         if !self.files.shows_review_of(event) {
             self.close_peek();
             self.conversation.reset_review();
         }
-        let actions = self.for_document(|viewer| viewer.repository_changed(event));
+        let actions = self.for_files(|viewer| viewer.repository_changed(event));
         self.refresh_peek_checkpoint();
         actions
     }
@@ -531,27 +533,21 @@ impl Component<Action> for DiffComponent {
         subscriptions.subscribe(|pane, event| pane.handle(event, Self::wakeup_reported));
         subscriptions.subscribe(|pane, event| pane.handle(event, Self::highlighting_finished));
         subscriptions.subscribe(|pane, event| pane.handle(event, Self::search_completed));
-        subscribe_viewer!(subscriptions, for_document, SourceViewer::file_selected);
-        subscribe_viewer!(subscriptions, for_document, SourceViewer::animation_tick);
-        subscribe_viewer!(subscriptions, for_document, SourceViewer::content_loaded);
+        subscribe_viewer!(subscriptions, for_files, SourceViewer::file_selected);
+        subscriptions.subscribe(|pane, event| {
+            pane.handle(event, |pane, event| pane.files.animation_tick(event))
+        });
+        subscribe_viewer!(subscriptions, for_files, SourceViewer::content_loaded);
+        subscribe_viewer!(subscriptions, for_files, SourceViewer::content_load_failed);
         subscribe_viewer!(
             subscriptions,
-            for_document,
-            SourceViewer::content_load_failed
-        );
-        subscribe_viewer!(
-            subscriptions,
-            for_document,
+            for_files,
             SourceViewer::reviewable_files_changed
         );
+        subscribe_viewer!(subscriptions, for_files, SourceViewer::review_state_saved);
         subscribe_viewer!(
             subscriptions,
-            for_document,
-            SourceViewer::review_state_saved
-        );
-        subscribe_viewer!(
-            subscriptions,
-            for_document,
+            for_files,
             SourceViewer::target_jump_requested
         );
         subscribe_viewer!(

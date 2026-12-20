@@ -43,7 +43,7 @@ struct ExploreUi {
     app: ReviewApplication,
     comparison: Arc<Comparison>,
     files: Box<dyn ReviewRepositoryFixture>,
-    _state: tempfile::TempDir,
+    state: tempfile::TempDir,
 }
 
 impl ExploreUi {
@@ -127,7 +127,7 @@ impl ExploreUi {
             app,
             comparison,
             files,
-            _state: state,
+            state,
         }
     }
 
@@ -766,4 +766,30 @@ fn conclusion(summary: &str) -> review_explore::Conclusion {
         quiz_empty_reason: Some("Nothing at whiteboard level.".into()),
         ..Default::default()
     }
+}
+
+#[test]
+fn replacing_the_selected_file_in_explore_loads_its_successor_and_keeps_the_citation() {
+    let (mut fixture, request) = ExploreUi::new();
+    fixture.respond(&request, 1);
+    let mut next = fixture.comparison.checkpoint.clone();
+    next.checkpoint = "replacement".into();
+    let mut actions = publish_repository(
+        &mut fixture.app,
+        next.clone(),
+        String::new(),
+        vec![FileSummary::new("replacement.rs", ReviewStatus::Unreviewed)],
+    );
+    actions.extend(fixture.app.publish(ui_events::AnimationTick));
+    assert!(fixture.text().contains("resolved()"));
+    assert!(actions.iter().any(|action| matches!(action,
+        Action::Document(DocumentAction::Load(DocumentLoad::Diff { review_checkpoint, path }))
+            if review_checkpoint == &next && path == "replacement.rs"
+    )));
+    fixture
+        .app
+        .publish(ReviewNavigationChanged(ReviewNavigation::Files));
+    let text = fixture.text();
+    assert!(text.contains("Diff · replacement.rs"), "{text}");
+    assert!(!text.contains("resolved()"), "{text}");
 }

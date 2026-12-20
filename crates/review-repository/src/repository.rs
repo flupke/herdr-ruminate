@@ -374,6 +374,10 @@ pub enum SnapshotIdentity {
 }
 
 impl SnapshotIdentity {
+    pub fn review_checkpoint(&self) -> review_source::ReviewCheckpoint {
+        review_source::ReviewCheckpoint::new(self.review_unit().clone(), self.snapshot_id())
+    }
+
     pub fn review_unit(&self) -> &ReviewUnit {
         match self {
             Self::Jj { change_id, .. } => &change_id.0,
@@ -652,28 +656,32 @@ impl Repository {
     }
 
     pub fn poll(&self) -> Result<PollResult> {
-        let identity = self.current_identity()?;
-        let mut files = self.backend.read_files(self, &identity)?;
-        self.backend.read_stats(self, &identity, &mut files)?;
+        let mut snapshot = self.snapshot()?;
         let verified = self.current_identity()?;
 
-        if !identity.same_snapshot(&verified) {
+        if !snapshot.identity.same_snapshot(&verified) {
             return Ok(PollResult::ChangedDuringPoll);
         }
 
-        Ok(PollResult::Complete(Snapshot {
-            identity: verified,
-            files,
-        }))
+        snapshot.identity = verified;
+        Ok(PollResult::Complete(snapshot))
+    }
+
+    pub fn snapshot(&self) -> Result<Snapshot> {
+        self.read_snapshot(self.current_identity()?)
+    }
+
+    fn read_snapshot(&self, identity: SnapshotIdentity) -> Result<Snapshot> {
+        let mut files = self.backend.read_files(self, &identity)?;
+        self.backend.read_stats(self, &identity, &mut files)?;
+        Ok(Snapshot { identity, files })
     }
 
     pub fn snapshot_of(&self, change_id: &ChangeId) -> Result<Option<Snapshot>> {
         let Some(identity) = self.backend.identity_of(self, change_id)? else {
             return Ok(None);
         };
-        let mut files = self.backend.read_files(self, &identity)?;
-        self.backend.read_stats(self, &identity, &mut files)?;
-        Ok(Some(Snapshot { identity, files }))
+        self.read_snapshot(identity).map(Some)
     }
 
     pub fn current_identity(&self) -> Result<SnapshotIdentity> {

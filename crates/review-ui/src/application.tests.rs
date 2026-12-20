@@ -1,9 +1,8 @@
 use std::path::PathBuf;
 use std::time::Instant;
 use ui_events::{
-    AnimationTick, FileSummary, RepositoryFilesChanged, RepositoryMetadataChanged,
-    RevisionCandidatesLoaded, RevisionEditFailed, RevisionHistoryLoadId, RevisionHistoryLoaded,
-    SourceContentLoaded, ToastExpirationTick,
+    AnimationTick, FileSummary, RepositoryChanged, RevisionCandidatesLoaded, RevisionEditFailed,
+    RevisionHistoryLoadId, RevisionHistoryLoaded, SourceContentLoaded, ToastExpirationTick,
 };
 
 use ratatui::Terminal;
@@ -104,24 +103,9 @@ fn application() -> ReviewApplication {
     ReviewApplication::new(Theme::default(), Some(24), PathBuf::new())
 }
 
-fn publish_repository(
-    application: &mut ReviewApplication,
-    review_checkpoint: ReviewCheckpoint,
-    description: String,
-    files: Vec<FileSummary>,
-) -> Vec<Action> {
-    let mut actions = application.publish(RepositoryMetadataChanged {
-        display_id: "abcd1234".to_owned(),
-        review_checkpoint: review_checkpoint.clone(),
-        description,
-        issues: Vec::new(),
-    });
-    actions.extend(application.publish(RepositoryFilesChanged {
-        review_checkpoint,
-        files,
-    }));
-    actions
-}
+#[path = "../tests/support/mod.rs"]
+mod support;
+use support::publish_repository;
 
 fn publish_tick(application: &mut ReviewApplication, now: Instant) -> Vec<Action> {
     let mut actions = application.publish(AnimationTick);
@@ -150,6 +134,7 @@ fn making_the_selected_reviewed_file_unreviewed_loads_its_diff() {
         actions,
         vec![
             Action::Repository(RepositoryAction::SetReviewed {
+                review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
                 path: "src/lib.rs".to_owned(),
                 reviewed: false,
             }),
@@ -178,6 +163,7 @@ fn space_marks_the_selected_file_reviewed_from_either_pane() {
         assert_eq!(
             application.update(UserInput::Key(Key::Char(' '))),
             vec![Action::Repository(RepositoryAction::SetReviewed {
+                review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
                 path: "src/lib.rs".to_owned(),
                 reviewed: true,
             })],
@@ -213,6 +199,7 @@ fn rf_requests_jev_review_from_files_and_diff_without_optimistic_marks() {
             application
                 .update(UserInput::Key(Key::Char(' ')))
                 .contains(&Action::Repository(RepositoryAction::SetReviewed {
+                    review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
                     path: "src/lib.rs".into(),
                     reviewed: true,
                 }))
@@ -427,14 +414,18 @@ fn clicking_the_change_id_opens_the_revision_selector_and_the_title_the_commit_m
 fn clicking_a_linear_issue_in_the_header_opens_its_page() {
     let mut application = application();
     let url = "https://linear.app/acme/issue/ENG-12";
-    application.publish(RepositoryMetadataChanged {
-        display_id: "abcd1234".to_owned(),
+    application.publish(RepositoryChanged {
         review_checkpoint: ReviewCheckpoint::new(ReviewUnit::from("change"), "commit".to_owned()),
-        description: "Commit title (ENG-12)\n".to_owned(),
-        issues: vec![linear_issues::LinearIssue {
-            id: "ENG-12".to_owned(),
-            url: url.to_owned(),
-        }],
+        files: Vec::new(),
+        metadata: ui_events::RepositoryMetadata {
+            display_id: "abcd1234".to_owned(),
+
+            description: "Commit title (ENG-12)\n".to_owned(),
+            issues: vec![linear_issues::LinearIssue {
+                id: "ENG-12".to_owned(),
+                url: url.to_owned(),
+            }],
+        },
     });
     let header = rendered_application(&application)
         .chars()

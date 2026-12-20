@@ -74,6 +74,7 @@ pub enum RepositoryAction {
         change_id: ChangeId,
     },
     SetReviewed {
+        review_checkpoint: ReviewCheckpoint,
         path: String,
         reviewed: bool,
     },

@@ -21,6 +21,8 @@ pub struct ManifestEntry {
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Comparison {
     pub repository_root: PathBuf,
+    #[serde(skip)]
+    git_state_root: Option<PathBuf>,
     pub checkpoint: ReviewCheckpoint,
     pub files: Vec<ChangedFile>,
     #[serde(skip)]
@@ -40,19 +42,35 @@ impl Comparison {
             .and_then(SnapshotIdentity::change_description)
     }
 
-    pub fn prepare(repository: &Repository, snapshot: &Snapshot) -> eyre::Result<Self> {
-        let mut result = Self {
-            repository_root: repository.root().to_owned(),
-            checkpoint: ReviewCheckpoint::new(
-                snapshot.identity.review_unit().clone(),
-                snapshot.identity.snapshot_id(),
-            ),
-            files: snapshot.files.clone(),
+    pub fn empty(repository_root: PathBuf, checkpoint: ReviewCheckpoint) -> Self {
+        Self {
+            repository_root,
+            git_state_root: None,
+            checkpoint,
+            files: Vec::new(),
             context: Vec::new(),
             diffs: Vec::new(),
             manifest: Vec::new(),
             sources: Vec::new(),
+            base: None,
+        }
+    }
+
+    pub fn snapshot(&self) -> Option<Snapshot> {
+        Some(Snapshot {
+            identity: self.base.clone()?,
+            files: self.files.clone(),
+        })
+    }
+
+    pub fn prepare(repository: &Repository, snapshot: &Snapshot) -> eyre::Result<Self> {
+        let mut result = Self {
+            files: snapshot.files.clone(),
             base: Some(snapshot.identity.clone()),
+            ..Self::empty(
+                repository.root().to_owned(),
+                snapshot.identity.review_checkpoint(),
+            )
         };
         for (index, file) in snapshot.files.iter().enumerate() {
             result.prepare_file(repository, snapshot, index, file)?;
@@ -74,8 +92,8 @@ impl Comparison {
             .and_then(|path| self.base_source(path, repository.base_file_at(snapshot, path)));
         let new_content = file.new_path.as_ref().and_then(|path| {
             let mut source = Self::working_source(path);
-            let content = match source.read(&self.repository_root) {
-                Ok(content) => Some(content),
+            let content = match repository.file_at(snapshot.identity.snapshot_id(), path) {
+                Ok(content) => content,
                 Err(error) => {
                     source.limitation = Some(error.to_string());
                     None
@@ -185,35 +203,86 @@ impl Comparison {
         .map(Cow::into_owned)
     }
 
+    pub fn restore_sources(&mut self, state_root: &Path) {
+        if matches!(self.base, Some(SnapshotIdentity::Git { .. })) {
+            self.git_state_root = Some(state_root.to_owned());
+        }
+    }
+
+    pub fn checkpoint_repository(&self, root: &Path) -> eyre::Result<Repository> {
+        let repository = Repository::discover(root)?;
+        Ok(match &self.git_state_root {
+            Some(state) => repository.with_state_root(state),
+            None => repository,
+        })
+    }
+
+    pub(crate) fn evidence_content(&self, source: &Source, root: &Path) -> eyre::Result<Vec<u8>> {
+        if self.base.is_none() {
+            return source.read(root);
+        }
+        let index = self
+            .files
+            .iter()
+            .position(|file| source.side.path_in(file) == Some(&source.path));
+        if let Some(context) = index.and_then(|index| self.context.get(index)) {
+            return source
+                .side
+                .pick(&context.old_content, &context.new_content)
+                .clone()
+                .ok_or_else(|| eyre::eyre!("Source unavailable at the review checkpoint"));
+        }
+        let repository = self.checkpoint_repository(root)?;
+        if let Some(content) = self.saved_file(&repository, source.side, &source.path) {
+            return Ok(content);
+        }
+        if index.is_none()
+            && source.side == SourceSide::New
+            && !self
+                .files
+                .iter()
+                .any(|file| file.old_path.as_ref() == Some(&source.path))
+        {
+            if let Some(content) = self.saved_file(&repository, SourceSide::Old, &source.path) {
+                return Ok(content);
+            }
+            return source.read(root);
+        }
+        eyre::bail!("Source unavailable at the review checkpoint")
+    }
+
     pub(crate) fn validate_mark(&self, location: &CodeLocation) -> bool {
-        self.files.iter().any(|file| location.names(file)) && self.validate_location(location)
+        if !self.files.iter().any(|file| location.names(file)) {
+            return false;
+        }
+        if self.validate_location(location) {
+            return true;
+        }
+        location.side == SourceSide::New
+            && location.lines.as_ref().is_some_and(|range| {
+                self.source(location).is_some_and(|source| {
+                    source
+                        .read_text(&self.repository_root)
+                        .is_ok_and(|text| crate::citation::check_range(range, &text).is_ok())
+                })
+            })
     }
 
     pub(crate) fn validate_location(&self, location: &CodeLocation) -> bool {
         let Some(source) = self.source(location) else {
             return false;
         };
-        let changed_side = self.files.iter().any(|file| {
-            match location.side {
-                SourceSide::Old => &file.old_path,
-                SourceSide::New => &file.new_path,
-            }
-            .as_ref()
-                == Some(&location.path)
-        });
-        if source.side == SourceSide::New && source.disk_path(&self.repository_root).is_err() {
-            return location.lines.is_none() && changed_side;
-        }
-        if source.read(&self.repository_root).is_err() {
-            return location.lines.is_none() && (source.limitation.is_some() || changed_side);
-        }
-        location.lines.as_ref().is_none_or(|range| {
-            source.read_text(&self.repository_root).is_ok_and(|text| {
-                range.first_line > 0
-                    && range.last_line >= range.first_line
-                    && range.last_line as usize <= text.lines().count()
-            })
-        })
+        let content = self.evidence_content(&source, &self.repository_root);
+        let Some(range) = &location.lines else {
+            return content.is_ok()
+                || self
+                    .files
+                    .iter()
+                    .any(|file| location.side.path_in(file) == Some(&location.path));
+        };
+        content
+            .and_then(crate::source::text)
+            .is_ok_and(|text| crate::citation::check_range(range, &text).is_ok())
     }
 
     pub(crate) fn validate_evidence(&self, evidence: &EvidenceRef) -> bool {

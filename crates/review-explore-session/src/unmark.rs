@@ -156,7 +156,7 @@ impl ExploreSession {
                 }
             }
             let _ = self.events.send(ui_events::ReviewStateSaved {
-                review_unit: snapshot.identity.review_unit().clone(),
+                review_checkpoint: snapshot.identity.review_checkpoint(),
                 path,
                 result: self.tracker.status(&snapshot, file.file).map_err(|_| ()),
             });

@@ -12,7 +12,7 @@ use review_repository::repository::{
 };
 use ui_actions::{Action, RepositoryAction};
 use ui_events::{
-    CurrentReviewLocationChanged, RepositoryFilesChanged, RepositoryRefreshFinished,
+    CurrentReviewLocationChanged, RepositoryChanged, RepositoryRefreshFinished,
     RepositoryRefreshStarted, ReviewLocation, ReviewLocationJumped, ReviewLocationRestoreRequested,
     RevisionCandidatesLoaded, RevisionEditFailed, RevisionHistoryLoadId, RevisionHistoryLoaded,
     RevisionProgressLoaded, RevisionSelectorRequested, ToastRequested, ViewportChanged,
@@ -126,7 +126,7 @@ impl RevisionComponent {
         self.pending_repository_refreshes = self.pending_repository_refreshes.saturating_sub(1);
     }
 
-    fn repository_changed(&mut self, event: &RepositoryFilesChanged) {
+    fn repository_changed(&mut self, event: &RepositoryChanged) {
         let Some(state) = self.state.take() else {
             return;
         };

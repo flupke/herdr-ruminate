@@ -7,8 +7,8 @@ use toasts::ToastId;
 use ui_actions::{Action, RepositoryAction};
 use ui_events::{
     FilesViewportChanged, LocationListVisibilityChanged, PointerInput, PointerInputKind,
-    PointerPosition, RepositoryMetadataChanged, SourceLocationAccepted,
-    SourceLocationPreviewRequested, ToastRequested,
+    PointerPosition, RepositoryChanged, SourceLocationAccepted, SourceLocationPreviewRequested,
+    ToastRequested,
 };
 use ui_shortcuts::Key;
 
@@ -175,11 +175,15 @@ fn mounted_locations() -> (ComponentEventBus<Action>, component_core::ComponentT
     });
     event_bus.mount(|_| LocationOutput::default());
     event_bus
-        .publish(RepositoryMetadataChanged {
-            display_id: "abcd1234".to_owned(),
+        .publish(RepositoryChanged {
             review_checkpoint: ReviewCheckpoint::new("change", "snapshot"),
-            description: String::new(),
-            issues: Vec::new(),
+            files: Vec::new(),
+            metadata: ui_events::RepositoryMetadata {
+                display_id: "abcd1234".to_owned(),
+
+                description: String::new(),
+                issues: Vec::new(),
+            },
         })
         .expect("repository metadata must dispatch");
     event_bus

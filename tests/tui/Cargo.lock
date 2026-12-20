@@ -2398,6 +2398,7 @@ dependencies = [
  "ignore",
  "jj-lib",
  "nix",
+ "review-source",
  "review-types",
  "serde",
  "sha2 0.10.9",
@@ -2405,6 +2406,16 @@ dependencies = [
  "strum",
  "thiserror",
  "ts-rs",
+]
+
+[[package]]
+name = "review-source"
+version = "0.2.0"
+dependencies = [
+ "gix-imara-diff",
+ "review-types",
+ "schemars",
+ "serde",
 ]
 
 [[package]]

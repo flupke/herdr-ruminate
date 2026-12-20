@@ -413,9 +413,11 @@ impl ReviewStore {
     }
 
     pub fn load_explore(&self, unit: &ReviewUnit, instance: &str) -> Result<Option<ExploreRound>> {
-        let round: Option<ExploreRound> =
+        let mut round: Option<ExploreRound> =
             Self::read_explore(&self.explore_path(unit, instance)?, MAX_DOMAIN)?;
-        if let Some(round) = &round {
+        if let Some(round) = &mut round {
+            std::sync::Arc::make_mut(&mut round.exploration.comparison)
+                .restore_sources(&self.state_root);
             if round.exploration.instance != instance
                 || &round.exploration.comparison.checkpoint.review_unit != unit
             {

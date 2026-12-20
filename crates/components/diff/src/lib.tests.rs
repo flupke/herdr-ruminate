@@ -124,7 +124,8 @@ fn rapid_file_selection_loads_only_the_last_selected_diff_on_the_next_tick() {
         .into(),
     );
     registry
-        .publish_envelope(EventEnvelope::new(RepositoryFilesChanged {
+        .publish_envelope(EventEnvelope::new(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
             files: ["first.rs", "second.rs", "third.rs"]
                 .into_iter()
@@ -207,7 +208,7 @@ fn unreviewing_a_checkpointed_file_reloads_its_full_diff() {
 
     let actions = registry
         .publish(ReviewStateSaved {
-            review_unit: "change".into(),
+            review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
             path: "src/lib.rs".to_owned(),
             result: Ok(ReviewState::unreviewed(DiffStatistics::default(), None)),
         })
@@ -238,7 +239,7 @@ fn unreviewing_while_checkpoint_diff_loads_defers_the_full_diff_load() {
 
     let actions = registry
         .publish(ReviewStateSaved {
-            review_unit: "change".into(),
+            review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
             path: "src/lib.rs".to_owned(),
             result: Ok(ReviewState::unreviewed(DiffStatistics::default(), None)),
         })
@@ -289,7 +290,7 @@ fn stale_load_failure_starts_full_load_then_full_load_failure_waits_for_refresh(
         .expect("file selection must dispatch");
     registry
         .publish(ReviewStateSaved {
-            review_unit: "change".into(),
+            review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
             path: "src/lib.rs".to_owned(),
             result: Ok(ReviewState::unreviewed(DiffStatistics::default(), None)),
         })
@@ -455,7 +456,8 @@ fn accepted_location_is_centered_after_its_preview_started_the_diff_load() {
         })
         .unwrap();
     registry
-        .publish(RepositoryFilesChanged {
+        .publish(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
             files: ["src/origin.rs", "src/definition.rs"]
                 .into_iter()
@@ -544,7 +546,8 @@ fn completed_background_load_clears_its_pending_center() {
         })
         .unwrap();
     registry
-        .publish(RepositoryFilesChanged {
+        .publish(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
             files: ["src/origin.rs", "src/definition.rs"]
                 .into_iter()
@@ -714,7 +717,8 @@ fn refreshed_checkpoint_restarts_an_in_flight_definition_load() {
         )
     });
     registry.mount(|_| FullLocationObserver);
-    let repository_event = |checkpoint| RepositoryFilesChanged {
+    let repository_event = |checkpoint| RepositoryChanged {
+        metadata: ui_events::RepositoryMetadata::default(),
         review_checkpoint: ReviewCheckpoint::new("change", checkpoint),
         files: ["src/origin.rs", "src/definition.rs"]
             .into_iter()
@@ -768,7 +772,7 @@ fn refreshed_checkpoint_restarts_an_in_flight_definition_load() {
 }
 
 #[test]
-fn repository_refresh_preserves_loaded_content_and_cursor_output() {
+fn a_new_checkpoint_keeps_the_cursor_without_publishing_old_rows() {
     let (mut registry, reviewable_files, diff_target) = registry_with_observer();
     reviewable_files.replace(["src/lib.rs".to_owned()].into());
     publish_repository(&mut registry, "first");
@@ -805,7 +809,7 @@ fn repository_refresh_preserves_loaded_content_and_cursor_output() {
         .publish_envelope(EventEnvelope::new(repository_event("second")))
         .expect("repository refresh must dispatch");
 
-    assert_eq!(output_texts(refreshed), vec!["src/lib.rs:1:2"]);
+    assert_eq!(output_texts(refreshed), vec!["src/lib.rs:1:0"]);
 }
 
 #[test]
@@ -994,7 +998,8 @@ fn search_input_publishes_matching_file_decorations() {
     );
     registry.mount(|_| DecorationObserver);
     registry
-        .publish_envelope(EventEnvelope::new(RepositoryFilesChanged {
+        .publish_envelope(EventEnvelope::new(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
             files: ["src/first.rs", "src/second.rs", "src/unloaded.rs"]
                 .into_iter()
@@ -1055,7 +1060,8 @@ fn beginning_a_search_requests_every_unloaded_diff() {
     let (mut registry, reviewable_files, diff_target) = registry_with_observer();
     reviewable_files.replace(["src/first.rs".to_owned(), "src/second.rs".to_owned()].into());
     registry
-        .publish(RepositoryFilesChanged {
+        .publish(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
             files: ["src/first.rs", "src/second.rs"]
                 .into_iter()
@@ -1101,7 +1107,8 @@ fn completed_search_moves_to_a_match_that_finishes_loading_later() {
     reviewable_files.replace(["src/first.rs".to_owned(), "src/second.rs".to_owned()].into());
     registry.mount(|_| FullLocationObserver);
     registry
-        .publish(RepositoryFilesChanged {
+        .publish(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
             files: ["src/first.rs", "src/second.rs"]
                 .into_iter()
@@ -1159,7 +1166,8 @@ fn repository_refresh_reloads_every_file_for_an_active_search() {
     let (mut registry, reviewable_files, diff_target) = registry_with_observer();
     reviewable_files.replace(["src/first.rs".to_owned(), "src/second.rs".to_owned()].into());
     registry
-        .publish(RepositoryFilesChanged {
+        .publish(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "first-checkpoint"),
             files: ["src/first.rs", "src/second.rs"]
                 .into_iter()
@@ -1194,7 +1202,8 @@ fn repository_refresh_reloads_every_file_for_an_active_search() {
     dispatch_key(&mut registry, diff_target, Key::Enter);
 
     let actions = registry
-        .publish(RepositoryFilesChanged {
+        .publish(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "second-checkpoint"),
             files: ["src/first.rs", "src/second.rs"]
                 .into_iter()
@@ -1228,7 +1237,8 @@ fn search_moves_between_every_occurrence_in_repository_order() {
     registry.mount(|_| FullLocationObserver);
     registry.mount(|_| SearchStatusObserver);
     registry
-        .publish(RepositoryFilesChanged {
+        .publish(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
             files: ["src/first.rs", "src/second.rs", "src/third.rs"]
                 .into_iter()
@@ -1632,7 +1642,8 @@ fn location_shortcuts_restore_semantic_file_jumps() {
     });
     registry.mount(|_| ReviewPathObserver);
     registry
-        .publish(RepositoryFilesChanged {
+        .publish(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
             files: ["first.rs", "second.rs"]
                 .into_iter()
@@ -1772,8 +1783,9 @@ fn publish_repository(registry: &mut ComponentEventBus<Action>, checkpoint: &str
         .expect("repository must dispatch");
 }
 
-fn repository_event(checkpoint: &str) -> RepositoryFilesChanged {
-    RepositoryFilesChanged {
+fn repository_event(checkpoint: &str) -> RepositoryChanged {
+    RepositoryChanged {
+        metadata: ui_events::RepositoryMetadata::default(),
         review_checkpoint: ReviewCheckpoint::new("change", checkpoint),
         files: vec![FileSummary::new("src/lib.rs", ReviewStatus::Unreviewed)],
     }
@@ -1908,7 +1920,8 @@ fn history_registry() -> (ComponentEventBus<Action>, ReviewableFiles, ComponentT
     });
     registry.mount(|_| ReviewPathObserver);
     registry
-        .publish(RepositoryFilesChanged {
+        .publish(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
             files: ["a.rs", "b.rs", "c.rs"]
                 .into_iter()
@@ -2119,7 +2132,8 @@ impl LargeSearchFixture {
         registry.mount(|_| SearchStatusObserver);
         registry.mount(|_| FullLocationObserver);
         registry
-            .publish(RepositoryFilesChanged {
+            .publish(RepositoryChanged {
+                metadata: ui_events::RepositoryMetadata::default(),
                 review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
                 files: vec![FileSummary::new("src/large.rs", ReviewStatus::Unreviewed)],
             })
@@ -2230,7 +2244,8 @@ fn unchanged_repository_refresh_preserves_large_search_progress() {
     dispatch_key(&mut fixture.registry, fixture.target, Key::Char('n'));
     let refreshed = fixture
         .registry
-        .publish(RepositoryFilesChanged {
+        .publish(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
             files: vec![FileSummary::new("src/large.rs", ReviewStatus::Unreviewed)],
         })

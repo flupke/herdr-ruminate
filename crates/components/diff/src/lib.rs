@@ -16,7 +16,7 @@ use ui_events::{
     DiffInputClearRequested, DiffTargetJumpRequested, DiffViewportChanged,
     DisplayedDiffViewportsChanged, FileDecorationsChanged, FileSelected, FileSelectionRequested,
     FileSummary, HighlightRequest, HighlightingFinished, LocationListVisibilityChanged,
-    PointerInput, PointerInputKind, RepositoryFilesChanged, ReviewLocation, ReviewLocationJumped,
+    PointerInput, PointerInputKind, RepositoryChanged, ReviewLocation, ReviewLocationJumped,
     ReviewLocationRestoreRequested, ReviewStateSaved, ReviewableFiles, ReviewableFilesChanged,
     RevisionEditFailed, SourceContentLoadFailed, SourceContentLoaded, SourceLocationAccepted,
     SourceLocationPreviewRequested, TemporaryFilesChanged, ToastRequested,
@@ -1023,7 +1023,7 @@ impl SourceViewer {
         .with_evidence(&self.evidence)
     }
 
-    fn shows_review_of(&self, event: &RepositoryFilesChanged) -> bool {
+    fn shows_review_of(&self, event: &RepositoryChanged) -> bool {
         self.shows_review_unit(&event.review_checkpoint.review_unit)
     }
 
@@ -1033,10 +1033,8 @@ impl SourceViewer {
             .is_some_and(|checkpoint| &checkpoint.review_unit == unit)
     }
 
-    fn repository_changed(&mut self, event: &RepositoryFilesChanged) -> Vec<Action> {
+    fn repository_changed(&mut self, event: &RepositoryChanged) -> Vec<Action> {
         self.comments.forget_unavailable();
-        self.preview = None;
-        self.pending_preview_location = None;
         let same_review_unit = self.shows_review_of(event);
         let same_checkpoint = self
             .review_checkpoint
@@ -1047,6 +1045,10 @@ impl SourceViewer {
             self.pending_center_path = None;
         }
         if !same_checkpoint {
+            self.preview = None;
+            self.pending_preview_location = None;
+            self.pending_hunk_marks.clear();
+            self.selection = None;
             self.pending_target_jump = None;
         }
         let mut previous_documents = std::mem::take(&mut self.documents);
@@ -1061,13 +1063,7 @@ impl SourceViewer {
                     .map(|index| previous_documents.swap_remove(index));
                 let mut document = LoadedDocument::from_summary(summary);
                 if same_review_unit && let Some(previous_document) = previous_document {
-                    let preserve_content =
-                        same_checkpoint || self.selected_path.as_deref() == Some(path.as_str());
-                    document.preserve_state_from(
-                        &previous_document,
-                        preserve_content,
-                        same_checkpoint,
-                    );
+                    document.preserve_state_from(previous_document, same_checkpoint);
                 }
                 document
             })
@@ -1281,6 +1277,9 @@ impl SourceViewer {
     }
 
     fn content_load_failed(&mut self, event: &DiffContentLoadFailed) -> Vec<Action> {
+        if self.review_checkpoint.as_ref() != Some(&event.review_checkpoint) {
+            return Vec::new();
+        }
         self.hunk_marks_reloaded(&event.path);
         if self.pending_center_path.as_deref() == Some(&event.path) {
             self.pending_center_path = None;
@@ -1750,16 +1749,14 @@ impl SourceViewer {
     }
 
     fn review_state_saved(&mut self, event: &ReviewStateSaved) -> Vec<Action> {
-        let is_current_review_unit = self
-            .review_checkpoint
-            .as_ref()
-            .is_some_and(|checkpoint| checkpoint.review_unit == event.review_unit);
+        if self.review_checkpoint.as_ref() != Some(&event.review_checkpoint) {
+            return Vec::new();
+        }
         let needs_review = event
             .result
             .as_ref()
             .is_ok_and(|state| state.status.needs_review());
-        let reloading = is_current_review_unit
-            && needs_review
+        let reloading = needs_review
             && self
                 .documents
                 .iter()

@@ -1048,7 +1048,7 @@ fn a_renamed_threads_file_review_notice_follows_the_current_path() {
     ui.key(Key::Char('t'));
     assert!(ui.text().contains("File reviewed"), "{}", ui.text());
     ui.app.publish(ui_events::ReviewStateSaved {
-        review_unit: ui.book.review_unit.clone(),
+        review_checkpoint: ReviewCheckpoint::new("change", "now"),
         path: "src/renamed.rs".into(),
         result: Ok(FileSummary::new("src/renamed.rs", ReviewStatus::Unreviewed).review_state),
     });
@@ -1382,7 +1382,7 @@ fn reply_actions_share_one_row_with_only_post_highlighted() {
 fn reviewed_files_with_only_resolved_threads_hide_cached_code() {
     let mut ui = ThreadUi::new(110);
     ui.app.publish(ui_events::ReviewStateSaved {
-        review_unit: ui.book.review_unit.clone(),
+        review_checkpoint: ReviewCheckpoint::new("change", "now"),
         path: "src/lib.rs".into(),
         result: Ok(FileSummary::new("src/lib.rs", ReviewStatus::Unreviewed).review_state),
     });
@@ -1402,7 +1402,7 @@ fn reviewed_files_with_only_resolved_threads_hide_cached_code() {
     ui.key(Key::Tab);
     ui.key(Key::Last);
     ui.app.publish(ui_events::ReviewStateSaved {
-        review_unit: ui.book.review_unit.clone(),
+        review_checkpoint: ReviewCheckpoint::new("change", "now"),
         path: "src/lib.rs".into(),
         result: Ok(FileSummary::new("src/lib.rs", ReviewStatus::Reviewed).review_state),
     });

@@ -4,17 +4,10 @@ use review_explore::{Exploration, ReviewerAnswer};
 use std::sync::Arc;
 
 pub(super) fn comparison() -> Comparison {
-    Comparison {
-        checkpoint: serde_json::from_value(serde_json::json!({"review_unit":"r","checkpoint":"c"}))
-            .unwrap(),
-        files: vec![],
-        repository_root: std::env::temp_dir(),
-        context: vec![],
-        diffs: vec![],
-        manifest: vec![],
-        sources: vec![],
-        base: None,
-    }
+    Comparison::empty(
+        std::env::temp_dir(),
+        serde_json::from_value(serde_json::json!({"review_unit":"r","checkpoint":"c"})).unwrap(),
+    )
 }
 
 fn prepare(request: &TurnRequest, comparison: &Comparison) -> String {

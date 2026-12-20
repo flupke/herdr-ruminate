@@ -124,6 +124,7 @@ pub(super) struct Outputs {
 }
 
 pub(super) struct Effects {
+    refresh_queued: Arc<AtomicBool>,
     repository: Repository,
     target: AgentTarget,
     store: ReviewStore,
@@ -191,7 +192,7 @@ impl Effects {
         let messages = ApplicationEventSender::new(outputs.background.clone());
         let tracker = Arc::new(ReviewTracker::new(repository.clone(), store.clone()));
         let (commands, command_receiver) = mpsc::channel();
-        let (documents, document_thread) =
+        let (documents, snapshots, document_thread) =
             start_documents(repository.clone(), Arc::clone(&tracker), messages.clone());
         let hooks = listen_to_hooks(hook_directory.as_ref());
         let comments = start_comments(
@@ -240,7 +241,7 @@ impl Effects {
             linear,
             auto_review: None,
             held_kickoff: None,
-            documents: documents.clone(),
+            snapshots,
             revision_progress: HistoryProgress::default(),
             stopping: Arc::clone(&stopping),
             explore_turn_in_flight: Arc::clone(&explore_turn_in_flight),
@@ -260,6 +261,7 @@ impl Effects {
             documents,
             stopping,
             explore_turn_in_flight,
+            refresh_queued: Arc::default(),
             page_opener: None,
             page_threads,
             page_sharing: None,
@@ -291,9 +293,13 @@ impl Effects {
         self.repository.cancel();
     }
 
-    pub(super) fn refresh(&self) -> eyre::Result<()> {
-        self.commands.send(WorkerCommand::Poll)?;
-        Ok(())
+    pub(super) fn refresh(&self) -> eyre::Result<bool> {
+        if self.refresh_queued.swap(true, Ordering::AcqRel) {
+            return Ok(false);
+        }
+        self.commands
+            .send(WorkerCommand::Poll(Arc::clone(&self.refresh_queued)))?;
+        Ok(true)
     }
 
     pub(super) fn agent_focused(&mut self, pane_id: &PaneId) {
@@ -461,18 +467,23 @@ fn start_documents(
     repository: Repository,
     tracker: Arc<ReviewTracker>,
     messages: ApplicationEventSender,
-) -> (Sender<document::Command>, JoinHandle<()>) {
+) -> (
+    Sender<document::Command>,
+    document::Snapshots,
+    JoinHandle<()>,
+) {
+    let (snapshots, snapshot) = tokio::sync::watch::channel(None);
     let (documents, receiver) = mpsc::channel();
     let mut worker = document::DocumentWorker {
         repository,
         tracker,
-        snapshot: None,
+        snapshot,
     };
     let thread = thread::spawn(move || {
         worker.run(&receiver, &messages);
         let _ = messages.send(WorkerStopped);
     });
-    (documents, thread)
+    (documents, snapshots, thread)
 }
 
 fn start_comments(

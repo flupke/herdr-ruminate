@@ -223,7 +223,7 @@ fn notification_debounces_before_poll() {
 }
 
 #[test]
-fn notification_during_watcher_start_keeps_its_debounce_deadline() {
+fn continuous_edits_do_not_postpone_the_refresh_indefinitely() {
     let now = Instant::now();
     let state = Arc::new(WatchState::default());
     let (commands, _command_receiver) = mpsc::channel();
@@ -237,8 +237,13 @@ fn notification_during_watcher_start_keeps_its_debounce_deadline() {
     state.watching.store(true, Ordering::Relaxed);
 
     assert!(!watcher.refresh_due(now));
+    state.notify(&[]);
     assert!(!watcher.refresh_due(now + DEBOUNCE / 2));
+    state.notify(&[]);
     assert!(watcher.refresh_due(now + DEBOUNCE));
+    state.notify(&[]);
+    assert!(!watcher.refresh_due(now + DEBOUNCE));
+    assert!(watcher.refresh_due(now + DEBOUNCE * 2));
 }
 
 #[test]

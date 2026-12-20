@@ -10,7 +10,7 @@ use review_source::ReviewCheckpoint;
 use review_store::ReviewStore;
 use review_test_support::{ReviewRepositoryFixture, repository_fixture};
 use review_ui::{Action, Theme};
-use ui_events::{RepositoryMetadataChanged, RepositoryRefreshFinished};
+use ui_events::{RepositoryChanged, RepositoryRefreshFinished};
 
 use super::{Effects, FreshAgentSetup, Outputs, RunAheadSetup, Setup};
 use crate::runtime::events;
@@ -119,7 +119,7 @@ impl EffectsFixture {
     pub(in crate::runtime) fn refreshed_checkpoint(&mut self) -> ReviewCheckpoint {
         self.refresh()
             .iter()
-            .find_map(|event| event.downcast_ref::<RepositoryMetadataChanged>())
+            .find_map(|event| event.downcast_ref::<RepositoryChanged>())
             .expect("the refresh publishes the checkpoint")
             .review_checkpoint
             .clone()

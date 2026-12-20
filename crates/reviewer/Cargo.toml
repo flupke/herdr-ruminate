@@ -75,6 +75,7 @@ sha2.workspace = true
 signal-hook.workspace = true
 syntax-highlighting = { path = "../syntax-highlighting" }
 tempfile.workspace = true
+tokio.workspace = true
 toml_edit.workspace = true
 serde = { workspace = true, optional = true }
 tiktoken-rs = "0.12"
@@ -88,7 +89,6 @@ hc-test-support = { path = "../hc-test-support" }
 review-thread-service = { path = "../review-thread-service", features = ["flush"] }
 review-round-conversation = { path = "../review-round-conversation" }
 uuid.workspace = true
-tokio.workspace = true
 review-test-support = { path = "../review-test-support" }
 # The tests run its program in the agent's pane, which `make test` builds, and drive it through
 # herdr-common's fake agent's event socket.

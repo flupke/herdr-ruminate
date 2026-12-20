@@ -1,6 +1,6 @@
 use eyre::WrapErr;
 use review_explore_runner::Unreviewed;
-use review_repository::repository::{PollResult, Snapshot};
+use review_repository::repository::Snapshot;
 use review_state::{ReviewStatus, ReviewTracker};
 
 use crate::ExploreSession;
@@ -10,7 +10,8 @@ impl ExploreSession {
     pub(crate) fn unreviewed(&mut self) -> eyre::Result<Unreviewed> {
         self.diffs = None;
         let snapshot = self
-            .complete_snapshot()
+            .repository
+            .snapshot()
             .wrap_err("Explore could not write the unreviewed diffs")?;
         let (unreviewed, diffs) = self
             .write_unreviewed(&self.tracker, &snapshot)
@@ -20,25 +21,20 @@ impl ExploreSession {
         Ok(unreviewed)
     }
 
-    pub(crate) fn complete_snapshot(&self) -> eyre::Result<Snapshot> {
-        let PollResult::Complete(snapshot) = self.repository.poll()? else {
-            eyre::bail!("the repository is still loading");
-        };
-        Ok(snapshot)
-    }
-
     pub(crate) fn write_unreviewed(
         &self,
         tracker: &ReviewTracker,
         snapshot: &Snapshot,
     ) -> eyre::Result<(Unreviewed, UnreviewedDiffs)> {
-        let states = tracker.statuses(snapshot)?;
-        let moved = self.state.comparison.as_ref().is_some_and(|comparison| {
+        let comparison = self.state.comparison.as_ref().filter(|comparison| {
             !comparison.checkpoint.matches(
                 snapshot.identity.review_unit(),
                 snapshot.identity.snapshot_id(),
             )
         });
+        let captured = comparison.and_then(|comparison| comparison.snapshot());
+        let snapshot = captured.as_ref().unwrap_or(snapshot);
+        let states = tracker.statuses(snapshot)?;
         let open: Vec<_> = snapshot
             .files
             .iter()
@@ -51,10 +47,10 @@ impl ExploreSession {
             directory: diffs.directory().to_owned(),
             files: open.len(),
             index: diffs.index(),
-            notice: moved.then(|| {
-                "the code changed since this round started: these lines are numbered like the \
-                 current code, and this turn's review marks apply only on the files whose diff \
-                 has not changed since the round started"
+            notice: captured.map(|_| {
+                "The working copy changed since this round started. Use the numbered diffs at \
+                 the review checkpoint for citations and marks. Marks apply only to files whose \
+                 diff has stayed the same."
                     .into()
             }),
         };

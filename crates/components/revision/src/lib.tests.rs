@@ -11,7 +11,7 @@ use review_source::ReviewCheckpoint;
 use review_state::ReviewState;
 use review_types::ReviewUnit;
 use ui_events::{
-    CurrentReviewLocationChanged, RepositoryFilesChanged, RepositoryRefreshFinished,
+    CurrentReviewLocationChanged, RepositoryChanged, RepositoryRefreshFinished,
     RepositoryRefreshStarted, ReviewLocation, RevisionCandidatesLoaded, RevisionEditFailed,
     RevisionHistoryLoadId, RevisionHistoryLoaded, RevisionProgressLoaded,
 };
@@ -902,8 +902,9 @@ fn overlapping_refreshes_block_navigation_until_all_finish() {
     );
 }
 
-fn repository_files_changed(review_unit: &str) -> RepositoryFilesChanged {
-    RepositoryFilesChanged {
+fn repository_files_changed(review_unit: &str) -> RepositoryChanged {
+    RepositoryChanged {
+        metadata: ui_events::RepositoryMetadata::default(),
         review_checkpoint: ReviewCheckpoint::new(review_unit, "checkpoint"),
         files: Vec::new(),
     }

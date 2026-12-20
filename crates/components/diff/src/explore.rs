@@ -122,17 +122,24 @@ impl SourceViewer {
         index: usize,
     ) -> eyre::Result<()> {
         let path = comparison.files[index].review_path().display();
-        if comparison.context.get(index).is_none() {
-            let document = self.restored_comparison_document(comparison, index)?;
-            if let Some(existing) = self.documents.iter_mut().find(|entry| entry.path == path) {
-                *existing = document;
+        let cached = self
+            .documents
+            .iter()
+            .position(|document| document.path == path);
+        if !cached.is_some_and(|slot| {
+            let document = &self.documents[slot];
+            !document.temporary && document.content.is_some()
+        }) {
+            let document = if comparison.context.get(index).is_some() {
+                self.comparison_document(comparison, index)
+            } else {
+                self.restored_comparison_document(comparison, index)?
+            };
+            if let Some(slot) = cached {
+                self.documents[slot] = document;
             } else {
                 self.documents.push(document);
             }
-        }
-        if !self.documents.iter().any(|document| document.path == path) {
-            self.documents
-                .push(self.comparison_document(comparison, index));
         }
         self.comments.park_editor_outside(&path);
         self.selected_path = Some(path);
@@ -214,12 +221,12 @@ impl SourceViewer {
     fn retained_evidence_actions(&mut self, switched: bool) -> Vec<Action> {
         let mut actions = self.request_visible_highlights();
         if switched {
-            actions.extend(self.resume_evidence_search());
+            actions.extend(self.resume_search());
         }
         actions
     }
 
-    pub(super) fn resume_evidence_search(&mut self) -> Vec<Action> {
+    pub(super) fn resume_search(&mut self) -> Vec<Action> {
         self.publish_search_status();
         let intents = self.search.resume(&self.documents);
         self.apply_search(intents)
@@ -264,11 +271,26 @@ impl SourceViewer {
                 return Vec::new();
             }
         };
+        self.open_source_content(location, mode, &source, content)
+    }
+
+    pub(super) fn open_source_content(
+        &mut self,
+        location: review_lsp::SourceLocation,
+        mode: ui_events::SourceLoadMode,
+        source: &review_explore::Source,
+        content: Vec<u8>,
+    ) -> Vec<Action> {
         let path = source.display_path.clone();
         self.documents
             .retain(|document| !document.comments_only || document.path != path);
         if let Some(document) = self.documents.iter_mut().find(|document| {
             document.content.is_some()
+                && document
+                    .content
+                    .as_ref()
+                    .and_then(|loaded| loaded.new_content.as_ref())
+                    == Some(&content)
                 && !document.document.diff.is_base_file()
                 && (document.new_path.as_deref() == Some(path.as_str()) || document.path == path)
         }) {
@@ -291,7 +313,7 @@ impl SourceViewer {
             }
         }
         self.documents
-            .retain(|document| document.path != path || document.content.is_some());
+            .retain(|document| mode == ui_events::SourceLoadMode::Preview || document.path != path);
         let event = ui_events::SourceContentLoaded {
             snapshot_id: self.source_session.clone().expect("Explore source view"),
             location,

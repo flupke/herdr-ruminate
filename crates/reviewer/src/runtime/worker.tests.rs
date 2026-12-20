@@ -264,9 +264,10 @@ fn a_round_started_from_the_page_waits_for_jev_to_mark_what_it_dismisses(kind: R
 #[test]
 fn marking_every_changed_file_reviewed_turns_the_explore_starts_off_until_one_is_unmarked() {
     let mut fixture = fixture(RepoType::Jj);
-    fixture.refreshed_checkpoint();
+    let checkpoint = fixture.refreshed_checkpoint();
 
     fixture.perform([Action::Repository(RepositoryAction::SetReviewed {
+        review_checkpoint: checkpoint.clone(),
         path: "file.rs".to_owned(),
         reviewed: true,
     })]);
@@ -276,6 +277,7 @@ fn marking_every_changed_file_reviewed_turns_the_explore_starts_off_until_one_is
     );
 
     fixture.perform([Action::Repository(RepositoryAction::SetReviewed {
+        review_checkpoint: checkpoint.clone(),
         path: "file.rs".to_owned(),
         reviewed: false,
     })]);
@@ -338,6 +340,7 @@ fn fixture_with_reviewed_file(kind: RepoType) -> (EffectsFixture, ReviewCheckpoi
     let mut fixture = fixture(kind);
     let checkpoint = fixture.refreshed_checkpoint();
     fixture.perform([Action::Repository(RepositoryAction::SetReviewed {
+        review_checkpoint: checkpoint.clone(),
         path: "file.rs".to_owned(),
         reviewed: true,
     })]);
@@ -353,6 +356,7 @@ fn shutdown_saves_a_queued_file_mark_after_cancelling_repository_reads(kind: Rep
     let hold = fixture.effects.hold_repository_work();
     fixture.effects.refresh().unwrap();
     fixture.perform([Action::Repository(RepositoryAction::SetReviewed {
+        review_checkpoint: checkpoint.clone(),
         path: "file.rs".to_owned(),
         reviewed: true,
     })]);
@@ -379,6 +383,7 @@ fn shutdown_saves_a_queued_unreview_hunk_mark_and_unreview_all(kind: RepoType) {
     let (fixture, checkpoint) = fixture_with_reviewed_file(kind);
     let hold = fixture.effects.hold_repository_work();
     fixture.perform([Action::Repository(RepositoryAction::SetReviewed {
+        review_checkpoint: checkpoint.clone(),
         path: "file.rs".to_owned(),
         reviewed: false,
     })]);
@@ -396,4 +401,56 @@ fn shutdown_saves_a_queued_unreview_hunk_mark_and_unreview_all(kind: RepoType) {
         shutdown_and_load(fixture, hold, &checkpoint),
         review_store::LoadResult::Unreviewed
     );
+}
+
+#[test_case::test_case(RepoType::Git; "git")]
+#[test_case::test_case(RepoType::Jj; "jj")]
+fn a_mark_cannot_accept_unseen_edits_before_or_after_refresh(kind: RepoType) {
+    let mut fixture = fixture(kind);
+    let shown = fixture.refreshed_checkpoint();
+    fixture
+        .files
+        .write("file.rs", &text(&[(3, "unseen"), (20, "twenty")]));
+    for refreshed in [false, true] {
+        if refreshed {
+            assert_ne!(fixture.refreshed_checkpoint(), shown);
+        }
+        for action in [
+            Action::Repository(RepositoryAction::SetReviewed {
+                review_checkpoint: shown.clone(),
+                path: "file.rs".into(),
+                reviewed: true,
+            }),
+            accept_line_three(shown.clone()),
+        ] {
+            fixture.perform([action]);
+            let saved = fixture.wait_for::<ReviewStateSaved>();
+            assert_eq!(saved.result, Err(()));
+            assert_eq!(saved.review_checkpoint, shown);
+            assert_eq!(
+                fixture.store.load(&shown.review_unit, b"file.rs").unwrap(),
+                review_store::LoadResult::Unreviewed
+            );
+        }
+    }
+}
+
+#[test]
+fn edits_queued_behind_a_busy_worker_refresh_once_with_the_latest_content() {
+    let mut fixture = fixture(RepoType::Jj);
+    let hold = fixture.effects.hold_repository_work();
+    assert!(fixture.effects.refresh().unwrap());
+    fixture.files.write("new.rs", b"first\n");
+    assert!(!fixture.effects.refresh().unwrap());
+    fixture.files.write("new.rs", b"last\n");
+    drop(hold);
+    let refresh = fixture.wait_for::<ui_events::RepositoryChanged>();
+    let identity = fixture.repository.current_identity().unwrap();
+    assert_eq!(refresh.review_checkpoint.checkpoint, identity.snapshot_id());
+    assert!(refresh.files.iter().any(|file| file.path() == "new.rs"));
+    fixture.wait_for::<ui_events::RepositoryRefreshFinished>();
+    fixture.files.remove("new.rs");
+    assert!(fixture.effects.refresh().unwrap());
+    let refresh = fixture.wait_for::<ui_events::RepositoryChanged>();
+    assert!(refresh.files.iter().all(|file| file.path() != "new.rs"));
 }

@@ -125,7 +125,6 @@ pub struct OpenLines {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MarkResult {
     Marked,
-    ChangeChanged,
     NothingToMark,
 }
 
@@ -197,24 +196,31 @@ impl ReviewTracker {
         })
     }
 
+    fn lock_current_marks(&self, snapshot: &Snapshot) -> eyre::Result<review_store::MarksLock> {
+        let lock = self.store.lock_marks(snapshot.identity.review_unit())?;
+        eyre::ensure!(
+            self.repository
+                .current_identity()?
+                .same_snapshot(&snapshot.identity),
+            "the change moved, wait for the next refresh"
+        );
+        Ok(lock)
+    }
+
     pub fn mark(
         &self,
         snapshot: &Snapshot,
         file: &ChangedFile,
         author: &MarkAuthor,
-    ) -> eyre::Result<MarkResult> {
-        let identity = self.repository.current_identity()?;
-        if identity.review_unit() != snapshot.identity.review_unit() {
-            return Ok(MarkResult::ChangeChanged);
-        }
-        let _lock = self.store.lock_marks(identity.review_unit())?;
+    ) -> eyre::Result<()> {
+        let _lock = self.lock_current_marks(snapshot)?;
         self.store.mark(
-            identity.review_unit(),
+            snapshot.identity.review_unit(),
             file.review_path().as_bytes(),
-            identity.snapshot_id(),
+            snapshot.identity.snapshot_id(),
             author,
         )?;
-        Ok(MarkResult::Marked)
+        Ok(())
     }
 
     pub fn status(&self, snapshot: &Snapshot, file: &ChangedFile) -> eyre::Result<ReviewState> {
@@ -403,11 +409,7 @@ impl ReviewTracker {
         file: &ChangedFile,
         edit: impl FnOnce(&ReviewDiff, &HunkReview<'_>) -> eyre::Result<Option<ReviewedVersion>>,
     ) -> eyre::Result<MarkResult> {
-        let identity = self.repository.current_identity()?;
-        if identity.review_unit() != snapshot.identity.review_unit() {
-            return Ok(MarkResult::ChangeChanged);
-        }
-        let _lock = self.store.lock_marks(identity.review_unit())?;
+        let _lock = self.lock_current_marks(snapshot)?;
         let diff = self.diff(snapshot, file)?;
         let versions = self.versions(snapshot, file, &diff)?;
         let Some(version) = edit(&diff, &versions.review())? else {
@@ -425,7 +427,7 @@ impl ReviewTracker {
         author: &MarkAuthor,
         accept: impl Fn(&ChangedLines) -> bool,
     ) -> eyre::Result<usize> {
-        let _lock = self.store.lock_marks(snapshot.identity.review_unit())?;
+        let _lock = self.lock_current_marks(snapshot)?;
         let diff = self.diff(snapshot, file)?;
         let spans = diff
             .hunks
@@ -766,7 +768,7 @@ impl ReviewTracker {
     }
 
     pub fn unreview(&self, snapshot: &Snapshot, file: &ChangedFile) -> eyre::Result<()> {
-        let _lock = self.store.lock_marks(snapshot.identity.review_unit())?;
+        let _lock = self.lock_current_marks(snapshot)?;
         self.store.unreview(
             snapshot.identity.review_unit(),
             file.review_path().as_bytes(),

@@ -53,16 +53,10 @@ fn agent_turn(
 }
 
 fn asked_round() -> ExploreRound {
-    let mut exploration = Exploration::new(Arc::new(Comparison {
-        checkpoint: ReviewCheckpoint::new("review", "checkpoint"),
-        repository_root: "/tmp".into(),
-        files: vec![],
-        diffs: vec![],
-        context: vec![],
-        manifest: vec![],
-        sources: vec![],
-        base: None,
-    }));
+    let mut exploration = Exploration::new(Arc::new(Comparison::empty(
+        "/tmp".into(),
+        ReviewCheckpoint::new("review", "checkpoint"),
+    )));
     let first = question("q1");
     let kickoff = agent_turn(&exploration, "kickoff", None, &first);
     exploration.topics = kickoff

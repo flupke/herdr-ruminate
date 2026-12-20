@@ -148,7 +148,7 @@ impl fmt::Display for FileDiff<'_> {
         }
         writeln!(
             output,
-            "old = line in the base, new = line in the current file. A - row without a number\n\
+            "old = line in the base, new = line at the review checkpoint. A - row without a number\n\
              rewrites a reviewed line: mark it with the numbered rows of its change, or the\n\
              whole file when its change has none."
         )?;

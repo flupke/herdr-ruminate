@@ -5,9 +5,7 @@ use review_explore::{Comparison, EvidencePosition};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use ui_actions::Action;
-use ui_events::{
-    EvidenceView, ExploreEvidence, ExploreEvidenceInput, ExploreViewports, RepositoryFilesChanged,
-};
+use ui_events::{EvidenceView, ExploreEvidence, ExploreEvidenceInput, ExploreViewports};
 use ui_text_selection::TextRegion;
 use ui_theme::Palette;
 
@@ -18,7 +16,6 @@ pub(super) struct ExploreViewers {
     evidence: BTreeMap<EvidenceView, SourceViewer>,
     active: Option<EvidenceView>,
     restored: Vec<EvidencePosition>,
-    latest: Option<RepositoryFilesChanged>,
 }
 
 impl ExploreViewers {
@@ -26,21 +23,11 @@ impl ExploreViewers {
         self.shown
     }
 
-    pub(super) fn show(
-        &mut self,
-        shown: bool,
-        services: &Services,
-    ) -> Option<RepositoryFilesChanged> {
+    pub(super) fn show(&mut self, shown: bool, services: &Services) {
         self.shown = shown;
         if shown {
             self.open(services);
-            return None;
         }
-        self.latest.take()
-    }
-
-    pub(super) fn defer(&mut self, event: &RepositoryFilesChanged) {
-        self.latest = Some(event.clone());
     }
 
     pub(super) fn current(&self) -> Option<&SourceViewer> {

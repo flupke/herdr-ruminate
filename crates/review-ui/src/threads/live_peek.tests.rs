@@ -40,7 +40,7 @@ fn assert_live_refresh(with_preview: bool) {
         ui.key(Key::PageDown);
     }
     let before = ui.text();
-    let actions = ui.app.publish(ui_events::RepositoryRefreshStarted);
+    let actions = ui.app.publish(ui_events::RepositoryRefreshDue);
     let Action::Document(DocumentAction::Load(DocumentLoad::Source {
         snapshot_id: fresh,
         location: refreshed,
@@ -75,7 +75,7 @@ fn assert_live_refresh(with_preview: bool) {
         mode: *mode,
     });
     assert!(!ui.text().contains("outdated result"));
-    let actions = ui.app.publish(ui_events::RepositoryRefreshStarted);
+    let actions = ui.app.publish(ui_events::RepositoryRefreshDue);
     let Action::Document(DocumentAction::Load(DocumentLoad::Source {
         snapshot_id: deleted,
         ..
@@ -92,7 +92,7 @@ fn assert_live_refresh(with_preview: bool) {
         !ui.text().contains("live "),
         "deleted file must not retain stale code"
     );
-    let actions = ui.app.publish(ui_events::RepositoryRefreshStarted);
+    let actions = ui.app.publish(ui_events::RepositoryRefreshDue);
     let Action::Document(DocumentAction::Load(DocumentLoad::Source {
         snapshot_id: recreated,
         ..
@@ -178,7 +178,7 @@ fn live_watch_follows_definition_and_history_navigation_until_peek_closes() {
         ))))
     );
 
-    let actions = ui.app.publish(ui_events::RepositoryRefreshStarted);
+    let actions = ui.app.publish(ui_events::RepositoryRefreshDue);
     let Action::Document(DocumentAction::Load(DocumentLoad::Source {
         snapshot_id,
         location,

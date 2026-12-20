@@ -5,7 +5,7 @@ use std::rc::Rc;
 use component_core::{Component, ComponentSubscriptions};
 use review_threads::{ReviewThread, ReviewThreads, ThreadCounts, ThreadId, ThreadPaths};
 use review_types::ReviewUnit;
-use ui_events::{FileSummary, RepositoryFilesChanged, ReviewThreadsLoaded};
+use ui_events::{FileSummary, RepositoryChanged, ReviewThreadsLoaded};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ThreadPlacement {
@@ -80,7 +80,7 @@ impl ThreadProjection {
             })
     }
 
-    fn list_files(&mut self, event: &RepositoryFilesChanged) {
+    fn list_files(&mut self, event: &RepositoryChanged) {
         let review_unit = &event.review_checkpoint.review_unit;
         if self.review_unit.as_ref() != Some(review_unit) {
             *self = Self {
@@ -152,7 +152,7 @@ impl ThreadProjector {
         Self { projection }
     }
 
-    fn repository_changed(&mut self, event: &RepositoryFilesChanged) {
+    fn repository_changed(&mut self, event: &RepositoryChanged) {
         self.projection.0.borrow_mut().list_files(event);
     }
 

@@ -22,7 +22,14 @@ pub(super) fn restore(
     round: &ExploreRound,
     view: Option<ViewSave>,
 ) -> Vec<Action> {
-    let round = serde_json::from_slice(&serde_json::to_vec(round).unwrap()).unwrap();
+    let store =
+        review_store::ReviewStore::open(fixture.state.path(), fixture.files.root()).unwrap();
+    let unit = &round.exploration.comparison.checkpoint.review_unit;
+    let records = store.lock_explore(unit).unwrap();
+    let instance = &round.exploration.instance;
+    records.remove_round(instance).unwrap();
+    records.create_round(round).unwrap();
+    let round = records.round(instance).unwrap().unwrap();
     fixture.app.publish(ui_events::ExploreRestored {
         implementations: Vec::new(),
         result: Ok(Some(Arc::new(round))),
@@ -293,14 +300,14 @@ fn separate_conclusions_restore_independent_editors_and_old_conclusion_cannot_im
 }
 
 #[test]
-fn unavailable_restored_evidence_keeps_the_question_and_other_citations_usable() {
+fn restored_evidence_survives_deletion_of_the_working_file() {
     let (mut fixture, request) = ExploreUi::new();
     let round = round(&fixture, &request);
     std::fs::remove_file(fixture.files.root().join("policy.rs")).unwrap();
     restore(&mut fixture, &round, None);
     let text = fixture.text();
     assert!(
-        text.contains("unavailable") && text.contains("Question 1/1"),
+        text.contains("resolved()") && text.contains("Question 1/1"),
         "{text}"
     );
     assert!(text.contains("Keep resolved"));

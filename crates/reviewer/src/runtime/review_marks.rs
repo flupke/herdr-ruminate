@@ -39,7 +39,7 @@ impl Worker {
         };
         for file in snapshot.files.iter().filter(|file| chosen(file)) {
             let _ = messages.send(ReviewStateSaved {
-                review_unit: snapshot.identity.review_unit().clone(),
+                review_checkpoint: snapshot.identity.review_checkpoint(),
                 path: file.review_path().display(),
                 result: self.tracker.status(snapshot, file).map_err(|_| ()),
             });

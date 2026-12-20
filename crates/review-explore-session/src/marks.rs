@@ -350,7 +350,7 @@ impl ExploreSession {
             marks.problem.get_or_insert(format!("{path}: {error}"));
         }
         let _ = self.events.send(ui_events::ReviewStateSaved {
-            review_unit: snapshot.identity.review_unit().clone(),
+            review_checkpoint: snapshot.identity.review_checkpoint(),
             path,
             result: self.tracker.status(snapshot, request.file).map_err(|_| ()),
         });

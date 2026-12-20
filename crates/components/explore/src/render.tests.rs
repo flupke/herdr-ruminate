@@ -78,16 +78,10 @@ fn turn(request: &str, answer: Option<&str>) -> review_explore::ConversationTurn
 }
 
 fn exploration() -> Exploration {
-    Exploration::new(Arc::new(Comparison {
-        checkpoint: ReviewCheckpoint::new("review", "checkpoint"),
-        repository_root: "/tmp".into(),
-        files: vec![],
-        diffs: vec![],
-        context: vec![],
-        manifest: vec![],
-        sources: vec![],
-        base: None,
-    }))
+    Exploration::new(Arc::new(Comparison::empty(
+        "/tmp".into(),
+        ReviewCheckpoint::new("review", "checkpoint"),
+    )))
 }
 
 fn rows(layout: &ConversationLayout) -> Vec<String> {

@@ -9,13 +9,12 @@ impl ConversationFixture {
             width: 110,
             height: 35,
         });
-        app.publish(ui_events::RepositoryMetadataChanged {
-            display_id: "review".into(),
-            review_checkpoint: review_source::ReviewCheckpoint::new("review", "now"),
-            description: "Reply notification".into(),
-            issues: Vec::new(),
-        });
-        app.publish(ui_events::RepositoryFilesChanged {
+        app.publish(ui_events::RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata {
+                display_id: "review".into(),
+                description: "Reply notification".into(),
+                issues: Vec::new(),
+            },
             review_checkpoint: review_source::ReviewCheckpoint::new("review", "now"),
             files: vec![ui_events::FileSummary::new(
                 "src/lib.rs",

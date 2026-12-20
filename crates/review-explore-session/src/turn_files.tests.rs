@@ -8,17 +8,10 @@ use review_explore_runner::{INDEX, RoundData, TurnInstructions, Unreviewed};
 use super::TurnFiles;
 
 fn turn() -> TurnInstructions {
-    let comparison = Comparison {
-        repository_root: "/repository".into(),
-        checkpoint: serde_json::from_value(serde_json::json!({"review_unit":"r","checkpoint":"c"}))
-            .unwrap(),
-        files: Vec::new(),
-        context: Vec::new(),
-        diffs: Vec::new(),
-        manifest: Vec::new(),
-        sources: Vec::new(),
-        base: None,
-    };
+    let comparison = Comparison::empty(
+        "/repository".into(),
+        serde_json::from_value(serde_json::json!({"review_unit":"r","checkpoint":"c"})).unwrap(),
+    );
     let request = Exploration::new(Arc::new(comparison.clone()))
         .request(None, None)
         .unwrap();

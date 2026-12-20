@@ -13,9 +13,8 @@ use review_types::ReviewUnit;
 use ui_actions::{Action, RepositoryAction};
 use ui_events::{
     FileDecorationsChanged, FileSelected, FileSelectionRequested, FileSummary,
-    FilesOverviewChanged, FilesViewportChanged, PointerInput, PointerInputKind,
-    RepositoryFilesChanged, ReviewStateSaved, ReviewableFiles, ReviewableFilesChanged,
-    TemporaryFilesChanged,
+    FilesOverviewChanged, FilesViewportChanged, PointerInput, PointerInputKind, RepositoryChanged,
+    ReviewStateSaved, ReviewableFiles, ReviewableFilesChanged, TemporaryFilesChanged,
 };
 use ui_shortcuts::{FilesShortcut, MovementShortcut, ShortcutMatcher};
 use ui_theme::Palette;
@@ -127,7 +126,7 @@ impl FilesComponent {
         }
     }
 
-    fn repository_changed(&mut self, event: &RepositoryFilesChanged) {
+    fn repository_changed(&mut self, event: &RepositoryChanged) {
         let same_review_unit =
             self.review_checkpoint.review_unit == event.review_checkpoint.review_unit;
         let previous_selected_path = same_review_unit.then(|| self.selected_path()).flatten();
@@ -135,6 +134,8 @@ impl FilesComponent {
             self.thread_paths.clear();
             self.collapsed_directories.clear();
             self.scroll = 0;
+        }
+        if self.review_checkpoint != event.review_checkpoint {
             self.pending_review = None;
         }
         if same_review_unit {
@@ -185,7 +186,7 @@ impl FilesComponent {
     }
 
     fn review_state_saved(&mut self, event: &ReviewStateSaved) {
-        if event.review_unit != self.review_checkpoint.review_unit {
+        if event.review_checkpoint != self.review_checkpoint {
             return;
         }
         let pending = match self.pending_review.as_ref() {
@@ -490,6 +491,7 @@ impl FilesComponent {
             optimistic_state,
         });
         Some(Action::Repository(RepositoryAction::SetReviewed {
+            review_checkpoint: self.review_checkpoint.clone(),
             path,
             reviewed,
         }))

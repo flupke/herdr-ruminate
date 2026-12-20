@@ -12,10 +12,7 @@ use review_ui::{
     SettingsAction, TerminalAction, UserInput,
 };
 use std::time::Instant;
-use ui_events::{
-    AnimationTick, FileSummary, RepositoryFilesChanged, RepositoryMetadataChanged,
-    ReviewStateSaved, ToastExpirationTick,
-};
+use ui_events::{AnimationTick, FileSummary, ReviewStateSaved, ToastExpirationTick};
 
 fn rows() -> Vec<DiffRow> {
     vec![
@@ -111,24 +108,8 @@ fn click_on_text(screen: &[String], text: &str) -> UserInput {
     UserInput::MouseClick { column, row }
 }
 
-fn publish_repository(
-    application: &mut ReviewApplication,
-    review_checkpoint: ReviewCheckpoint,
-    description: String,
-    files: Vec<FileSummary>,
-) -> Vec<Action> {
-    let mut actions = application.publish(RepositoryMetadataChanged {
-        display_id: "abcd1234".to_owned(),
-        review_checkpoint: review_checkpoint.clone(),
-        description,
-        issues: Vec::new(),
-    });
-    actions.extend(application.publish(RepositoryFilesChanged {
-        review_checkpoint,
-        files,
-    }));
-    actions
-}
+mod support;
+use support::publish_repository;
 
 fn publish_tick(application: &mut ReviewApplication, now: Instant) -> Vec<Action> {
     let mut actions = application.publish(AnimationTick);
@@ -661,7 +642,7 @@ fn optimistic_selection_stays_on_the_next_file_when_review_fails() {
     );
     assert_eq!(
         app.publish(ReviewStateSaved {
-            review_unit: "qpvuntsm".into(),
+            review_checkpoint: ReviewCheckpoint::new("qpvuntsm", "11111111"),
             path: "first.rs".to_owned(),
             result: Err(()),
         }),
@@ -962,6 +943,7 @@ fn marking_a_changed_file_reviewed_replaces_its_baseline() {
     assert_eq!(
         app.update(UserInput::Key(Key::Char(' '))),
         vec![Action::Repository(RepositoryAction::SetReviewed {
+            review_checkpoint: ReviewCheckpoint::new("qpvuntsm", "11111111"),
             path: "src/lib.rs".to_owned(),
             reviewed: true,
         })]
@@ -973,7 +955,7 @@ fn marking_a_changed_file_reviewed_replaces_its_baseline() {
     );
     assert_eq!(
         app.publish(ReviewStateSaved {
-            review_unit: "qpvuntsm".into(),
+            review_checkpoint: ReviewCheckpoint::new("qpvuntsm", "11111111"),
             path: "src/lib.rs".to_owned(),
             result: Err(()),
         }),
@@ -994,7 +976,7 @@ fn marking_a_changed_file_reviewed_replaces_its_baseline() {
     ));
     assert_eq!(
         app.publish(ReviewStateSaved {
-            review_unit: "qpvuntsm".into(),
+            review_checkpoint: ReviewCheckpoint::new("qpvuntsm", "11111111"),
             path: "src/lib.rs".to_owned(),
             result: Ok(ReviewState {
                 status: ReviewStatus::Reviewed,
@@ -1097,6 +1079,7 @@ fn double_clicking_a_file_marks_it_reviewed() {
         app.update(UserInput::MouseDoubleClick { column: 1, row: 2 }),
         vec![
             Action::Repository(RepositoryAction::SetReviewed {
+                review_checkpoint: ReviewCheckpoint::new("qpvuntsm", "11111111"),
                 path: "first.rs".to_owned(),
                 reviewed: true,
             }),
@@ -1125,6 +1108,7 @@ fn double_clicking_a_reviewed_file_marks_it_unreviewed() {
         app.update(UserInput::MouseDoubleClick { column: 1, row: 2 }),
         vec![
             Action::Repository(RepositoryAction::SetReviewed {
+                review_checkpoint: ReviewCheckpoint::new("qpvuntsm", "11111111"),
                 path: "reviewed.rs".to_owned(),
                 reviewed: false,
             }),
@@ -1245,7 +1229,7 @@ fn files_that_need_review_expand_their_parent_directories() {
     );
     app.update(UserInput::MouseClick { column: 1, row: 2 });
     app.publish(ReviewStateSaved {
-        review_unit: "qpvuntsm".into(),
+        review_checkpoint: ReviewCheckpoint::new("qpvuntsm", "33333333"),
         path: "src/deep/lib.rs".to_owned(),
         result: Ok(ReviewState {
             status: ReviewStatus::Unreviewed,
@@ -1988,5 +1972,31 @@ fn a_plain_drag_in_a_thread_conversation_copies_its_code_without_the_gutter() {
         [Action::Terminal(TerminalAction::CopyToClipboard(
             "fn run() {\n    old();\n    new();\n\nYou\n\nWhy the tab".to_owned()
         ))]
+    );
+}
+
+#[test]
+fn a_refresh_replaces_the_pending_file_mark_and_ignores_its_late_reply() {
+    let mut app = ReviewApplication::default();
+    let before = ReviewCheckpoint::new("review", "before");
+    let after = ReviewCheckpoint::new("review", "after");
+    let files = || vec![FileSummary::new("file.rs", ReviewStatus::Unreviewed)];
+    publish_repository(&mut app, before.clone(), String::new(), files());
+    app.update(UserInput::Key(Key::Char(' ')));
+    publish_repository(&mut app, after.clone(), String::new(), files());
+    app.publish(ReviewStateSaved {
+        review_checkpoint: before,
+        path: "file.rs".into(),
+        result: Ok(ReviewState::reviewed()),
+    });
+    let text = screen(&app, 80, 14).join("\n");
+    assert!(text.contains("○ file.rs"), "{text}");
+    assert!(
+        app.update(UserInput::Key(Key::Char(' ')))
+            .contains(&Action::Repository(RepositoryAction::SetReviewed {
+                review_checkpoint: after,
+                path: "file.rs".into(),
+                reviewed: true,
+            }))
     );
 }

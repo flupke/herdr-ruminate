@@ -111,3 +111,52 @@ fn a_round_without_diffs_says_why_it_cannot_tell_the_files_apart() {
     );
     assert_eq!(unmarkable_problem(&[], true), None);
 }
+
+#[test]
+fn an_edit_between_snapshot_and_write_cannot_count_as_an_explore_mark() {
+    use review_repository::repository::{RepoType, Repository};
+    use review_test_support::repository_fixture;
+
+    let files = repository_fixture(RepoType::Git);
+    files.write("logo.png", b"\0image");
+    files.write("source.rs", b"first\n");
+    let state = tempfile::tempdir().unwrap();
+    let repository = Repository::discover(files.root())
+        .unwrap()
+        .with_state_root(state.path());
+    let store = review_store::ReviewStore::open(state.path(), files.root()).unwrap();
+    let snapshot = repository.snapshot().unwrap();
+    let tracker = ReviewTracker::new(repository, store.clone());
+    files.write("source.rs", b"second\n");
+    assert_eq!(snapshot.files.len(), 2);
+    for file in &snapshot.files {
+        let location = CodeLocation {
+            path: file.review_path().clone(),
+            side: SourceSide::New,
+            lines: None,
+        };
+        let request = FileRequest {
+            file,
+            reviewed: vec![&location],
+            reopened: vec![],
+        };
+        let (change, problem) = request.apply(
+            &tracker,
+            &snapshot,
+            &MarkAuthor::Explore {
+                answer: "keep".into(),
+            },
+        );
+        assert!(problem.is_some());
+        assert!(change.reviewed.is_empty());
+        assert_eq!(
+            store
+                .load(
+                    snapshot.identity.review_unit(),
+                    file.review_path().as_bytes()
+                )
+                .unwrap(),
+            review_store::LoadResult::Unreviewed
+        );
+    }
+}

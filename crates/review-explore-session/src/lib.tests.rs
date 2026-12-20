@@ -840,6 +840,16 @@ fn a_vision_session_records_each_prompt_it_sent_as_a_numbered_turn() {
     assert!(turn(3).get("access").is_none());
 }
 
+fn unreviewed_directory(prompt: &str) -> std::path::PathBuf {
+    prompt
+        .lines()
+        .find_map(|line| line.strip_prefix("Unreviewed diffs: "))
+        .and_then(|line| line.split_once("/<repository path>"))
+        .expect("the prompt names the diffs")
+        .0
+        .into()
+}
+
 #[test]
 fn each_prompt_points_at_numbered_diffs_of_what_is_still_unreviewed() {
     use std::os::unix::fs::PermissionsExt;
@@ -847,17 +857,8 @@ fn each_prompt_points_at_numbered_diffs_of_what_is_still_unreviewed() {
     harness.capture();
     let first = harness.request(None);
     let access = harness.turn(&first);
-    let directory = |prompt: &str| -> std::path::PathBuf {
-        prompt
-            .lines()
-            .find_map(|line| line.strip_prefix("Unreviewed diffs: "))
-            .and_then(|line| line.split_once("/<repository path>"))
-            .expect("the prompt names the diffs")
-            .0
-            .into()
-    };
     let kickoff = harness.agents.prompts().last().unwrap().text.clone();
-    let diffs = directory(&kickoff);
+    let diffs = unreviewed_directory(&kickoff);
 
     assert_eq!(
         std::fs::metadata(&diffs).unwrap().permissions().mode() & 0o777,
@@ -876,7 +877,7 @@ fn each_prompt_points_at_numbered_diffs_of_what_is_still_unreviewed() {
     assert!(applied(harness.submit(&access, question(&first, 1))));
     let (request, access) = harness.answer("Keep it.");
     let wakeup = harness.agents.prompts().last().unwrap().text.clone();
-    let next = directory(&wakeup);
+    let next = unreviewed_directory(&wakeup);
     assert_ne!(next, diffs);
     assert!(!diffs.exists() && next.join("reviewed.rs").exists());
 

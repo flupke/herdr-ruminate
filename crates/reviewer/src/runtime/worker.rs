@@ -8,22 +8,22 @@ use review_explore_page::{PageCommand, Recovery};
 use review_explore_session::{self as explore_session, ExploreSession};
 use review_hunks::HunkMark;
 use review_repository::repository::{
-    ChangeId, ChangedFile, PollResult, Repository, RevisionEdit, Snapshot, SnapshotIdentity,
+    ChangeId, ChangedFile, Repository, RevisionEdit, Snapshot, SnapshotIdentity,
 };
 use review_significance::JevClassifier;
 use review_source::ReviewCheckpoint;
-use review_state::{MarkResult, ReviewState, ReviewTracker};
+use review_state::ReviewTracker;
 use review_store::ReviewStore;
 use review_types::MarkAuthor;
 use review_ui::RepositoryAction;
 use ui_events::{
-    FileSummary, RepositoryFilesChanged, RepositoryMetadataChanged, RepositoryRefreshFinished,
-    ReviewStateSaved, RevisionCandidatesLoaded, RevisionEditFailed, RevisionHistoryLoadId,
-    RevisionHistoryLoaded, RevisionProgressLoaded,
+    FileSummary, RepositoryChanged, RepositoryRefreshFinished, ReviewStateSaved,
+    RevisionCandidatesLoaded, RevisionEditFailed, RevisionHistoryLoadId, RevisionHistoryLoaded,
+    RevisionProgressLoaded,
 };
 
+use super::auto_review;
 use super::revision_progress::HistoryProgress;
-use super::{auto_review, document};
 
 #[derive(Debug)]
 pub(super) struct MarkWriter {
@@ -44,7 +44,7 @@ impl MarkWriter {
         self.repository.current_identity()
     }
 
-    fn mark(&self, snapshot: &Snapshot, file: &ChangedFile) -> eyre::Result<MarkResult> {
+    fn mark(&self, snapshot: &Snapshot, file: &ChangedFile) -> eyre::Result<()> {
         self.tracker.mark(snapshot, file, &MarkAuthor::Reviewer)
     }
 
@@ -57,9 +57,10 @@ impl MarkWriter {
         snapshot: &Snapshot,
         file: &ChangedFile,
         mark: &HunkMark,
-    ) -> eyre::Result<MarkResult> {
+    ) -> eyre::Result<()> {
         self.tracker
-            .mark_hunk(snapshot, file, mark, &MarkAuthor::Reviewer)
+            .mark_hunk(snapshot, file, mark, &MarkAuthor::Reviewer)?;
+        Ok(())
     }
 }
 
@@ -76,7 +77,7 @@ pub(super) struct Worker {
     pub(super) linear: Option<LinearSettings>,
     pub(super) auto_review: Option<Arc<AtomicBool>>,
     pub(super) held_kickoff: Option<review_explore::TurnRequest>,
-    pub(super) documents: Sender<document::Command>,
+    pub(super) snapshots: super::document::Snapshots,
     pub(super) revision_progress: HistoryProgress,
     pub(super) stopping: Arc<AtomicBool>,
     pub(super) explore_turn_in_flight: Arc<AtomicBool>,
@@ -86,7 +87,7 @@ pub(super) struct Worker {
 pub(super) enum WorkerCommand {
     Explore(explore_session::Input),
     Repository(RepositoryAction),
-    Poll,
+    Poll(Arc<AtomicBool>),
     AutoReviewFinished(Box<auto_review::AutoReview>),
     RevisionProgress,
     #[cfg(test)]
@@ -146,7 +147,8 @@ impl Worker {
             command if self.is_stopping() => {
                 self.handle_while_stopping(command);
             }
-            WorkerCommand::Poll => {
+            WorkerCommand::Poll(queued) => {
+                queued.store(false, Ordering::Release);
                 let _ = self.poll(messages);
                 let _ = messages.send(RepositoryRefreshFinished);
             }
@@ -163,8 +165,12 @@ impl Worker {
     fn handle_while_stopping(&mut self, command: WorkerCommand) {
         self.cancel_auto_review();
         match command {
-            WorkerCommand::Repository(RepositoryAction::SetReviewed { path, reviewed }) => {
-                let _ = self.save_reviewed(&path, reviewed);
+            WorkerCommand::Repository(RepositoryAction::SetReviewed {
+                review_checkpoint,
+                path,
+                reviewed,
+            }) => {
+                let _ = self.save_reviewed(&review_checkpoint, &path, reviewed);
             }
             WorkerCommand::Repository(RepositoryAction::SetHunkReviewed {
                 review_checkpoint,
@@ -176,7 +182,7 @@ impl Worker {
             WorkerCommand::Repository(RepositoryAction::UnreviewAll(checkpoint)) => {
                 let _ = self.clear_review_marks(&checkpoint);
             }
-            WorkerCommand::Poll
+            WorkerCommand::Poll(_)
             | WorkerCommand::AutoReviewFinished(_)
             | WorkerCommand::RevisionProgress
             | WorkerCommand::Explore(_)
@@ -272,9 +278,13 @@ impl Worker {
             RepositoryAction::EditRevision { change_id } => {
                 self.edit_revision(messages, &change_id);
             }
-            RepositoryAction::SetReviewed { path, reviewed } => {
+            RepositoryAction::SetReviewed {
+                review_checkpoint,
+                path,
+                reviewed,
+            } => {
                 self.cancel_auto_review();
-                self.set_reviewed(messages, path, reviewed);
+                self.set_reviewed(messages, &review_checkpoint, path, reviewed);
                 self.marks_changed();
             }
             RepositoryAction::SetHunkReviewed {
@@ -364,23 +374,27 @@ impl Worker {
     }
 
     pub(super) fn poll(&mut self, messages: &ApplicationEventSender) -> bool {
-        let snapshot = match self.repository.poll() {
-            Ok(PollResult::Complete(snapshot)) => snapshot,
-            Ok(PollResult::ChangedDuringPoll) | Err(_) => return false,
-        };
-        let Ok(states) = self.tracker.statuses(&snapshot) else {
-            return false;
-        };
+        match self.refresh_repository(messages) {
+            Ok(()) => true,
+            Err(error) => {
+                let _ = messages.send(ui_events::ToastRequested {
+                    text: format!("Could not refresh the review: {error}"),
+                    kind: toasts::ToastKind::Error,
+                });
+                false
+            }
+        }
+    }
+
+    fn refresh_repository(&mut self, messages: &ApplicationEventSender) -> eyre::Result<()> {
+        let snapshot = self.repository.snapshot()?;
+        let states = self.tracker.statuses(&snapshot)?;
         let files = snapshot
             .files
             .iter()
             .zip(&states)
             .map(|(file, state)| FileSummary::from_review_state(file, *state))
             .collect();
-        let review_checkpoint = ReviewCheckpoint::new(
-            snapshot.identity.review_unit().clone(),
-            snapshot.identity.snapshot_id(),
-        );
         if self
             .snapshot
             .as_ref()
@@ -388,18 +402,16 @@ impl Worker {
         {
             self.cancel_auto_review();
         }
-        let _ = self
-            .documents
-            .send(document::Command::Snapshot(snapshot.clone()));
+        self.snapshots
+            .send_replace(Some(Arc::new(snapshot.clone())));
         let issues = self.linear_issues(&snapshot.identity);
-        let _ = messages.send(RepositoryMetadataChanged {
-            review_checkpoint: review_checkpoint.clone(),
-            description: snapshot.identity.description().to_owned(),
-            display_id: snapshot.identity.display_id().to_owned(),
-            issues: issues.clone(),
-        });
-        let _ = messages.send(RepositoryFilesChanged {
-            review_checkpoint,
+        let _ = messages.send(RepositoryChanged {
+            review_checkpoint: snapshot.identity.review_checkpoint(),
+            metadata: ui_events::RepositoryMetadata {
+                description: snapshot.identity.description().to_owned(),
+                display_id: snapshot.identity.display_id().to_owned(),
+                issues: issues.clone(),
+            },
             files,
         });
         let review_unit = snapshot.identity.review_unit().clone();
@@ -407,7 +419,7 @@ impl Worker {
         self.explore.name_review(&snapshot.identity, issues);
         self.explore.checkpoint_changed(&review_unit);
         self.snapshot = Some(snapshot);
-        true
+        Ok(())
     }
 
     fn linear_issues(&self, identity: &SnapshotIdentity) -> Vec<LinearIssue> {
@@ -429,22 +441,7 @@ impl Worker {
         mark: &HunkMark,
     ) {
         let saved = self.save_hunk_reviewed(review_checkpoint, &path, mark);
-        if self.is_stopping() {
-            return;
-        }
-        let result =
-            saved.and_then(|(snapshot, file, marked)| self.marked_state(snapshot, file, marked));
-        if let Err(error) = &result {
-            let _ = messages.send(ui_events::ToastRequested {
-                text: format!("Could not change the hunk review mark: {error}"),
-                kind: toasts::ToastKind::Error,
-            });
-        }
-        let _ = messages.send(ReviewStateSaved {
-            review_unit: review_checkpoint.review_unit.clone(),
-            path,
-            result: result.map_err(|_| ()),
-        });
+        self.finish_mark(messages, review_checkpoint, path, "hunk", saved);
     }
 
     fn save_hunk_reviewed(
@@ -452,7 +449,17 @@ impl Worker {
         review_checkpoint: &ReviewCheckpoint,
         path: &str,
         mark: &HunkMark,
-    ) -> eyre::Result<(&Snapshot, &ChangedFile, MarkResult)> {
+    ) -> eyre::Result<(&Snapshot, &ChangedFile)> {
+        let (snapshot, file) = self.mark_target(review_checkpoint, path)?;
+        self.mark_writer.mark_hunk(snapshot, file, mark)?;
+        Ok((snapshot, file))
+    }
+
+    fn mark_target(
+        &self,
+        review_checkpoint: &ReviewCheckpoint,
+        path: &str,
+    ) -> eyre::Result<(&Snapshot, &ChangedFile)> {
         let snapshot = self
             .snapshot
             .as_ref()
@@ -464,66 +471,58 @@ impl Worker {
             })
             .ok_or_else(|| eyre::eyre!("the change moved; wait for the next refresh"))?;
         let file = changed_file(snapshot, path)?;
-        let marked = self.mark_writer.mark_hunk(snapshot, file, mark)?;
-        Ok((snapshot, file, marked))
+        Ok((snapshot, file))
     }
 
-    fn set_reviewed(&self, messages: &ApplicationEventSender, path: String, reviewed: bool) {
-        let Some(review_unit) = self
-            .snapshot
-            .as_ref()
-            .map(|snapshot| snapshot.identity.review_unit().clone())
-        else {
-            return;
-        };
-        let saved = self.save_reviewed(&path, reviewed);
+    fn set_reviewed(
+        &self,
+        messages: &ApplicationEventSender,
+        review_checkpoint: &ReviewCheckpoint,
+        path: String,
+        reviewed: bool,
+    ) {
+        let saved = self.save_reviewed(review_checkpoint, &path, reviewed);
+        self.finish_mark(messages, review_checkpoint, path, "file", saved);
+    }
+
+    fn finish_mark(
+        &self,
+        messages: &ApplicationEventSender,
+        review_checkpoint: &ReviewCheckpoint,
+        path: String,
+        target: &str,
+        saved: eyre::Result<(&Snapshot, &ChangedFile)>,
+    ) {
         if self.is_stopping() {
             return;
         }
-        let result = saved
-            .and_then(|(snapshot, file, marked)| match marked {
-                Some(marked) => self.marked_state(snapshot, file, marked),
-                None => self.tracker.status(snapshot, file),
-            })
-            .map_err(|_| ());
+        let result = saved.and_then(|(snapshot, file)| self.tracker.status(snapshot, file));
+        if let Err(error) = &result {
+            let _ = messages.send(ui_events::ToastRequested {
+                text: format!("Could not change the {target} review mark: {error}"),
+                kind: toasts::ToastKind::Error,
+            });
+        }
         let _ = messages.send(ReviewStateSaved {
-            review_unit,
+            review_checkpoint: review_checkpoint.clone(),
             path,
-            result,
+            result: result.map_err(|_| ()),
         });
     }
 
     fn save_reviewed(
         &self,
+        review_checkpoint: &ReviewCheckpoint,
         path: &str,
         reviewed: bool,
-    ) -> eyre::Result<(&Snapshot, &ChangedFile, Option<MarkResult>)> {
-        let snapshot = self
-            .snapshot
-            .as_ref()
-            .ok_or_else(|| eyre::eyre!("no snapshot is loaded"))?;
-        let file = changed_file(snapshot, path)?;
-        let marked = if reviewed {
-            Some(self.mark_writer.mark(snapshot, file)?)
+    ) -> eyre::Result<(&Snapshot, &ChangedFile)> {
+        let (snapshot, file) = self.mark_target(review_checkpoint, path)?;
+        if reviewed {
+            self.mark_writer.mark(snapshot, file)?;
         } else {
             self.mark_writer.unreview(snapshot, file)?;
-            None
-        };
-        Ok((snapshot, file, marked))
-    }
-
-    fn marked_state(
-        &self,
-        snapshot: &Snapshot,
-        file: &ChangedFile,
-        marked: MarkResult,
-    ) -> eyre::Result<ReviewState> {
-        match marked {
-            MarkResult::Marked | MarkResult::NothingToMark => self.tracker.status(snapshot, file),
-            MarkResult::ChangeChanged => {
-                eyre::bail!("the change moved; wait for the next refresh");
-            }
         }
+        Ok((snapshot, file))
     }
 }
 

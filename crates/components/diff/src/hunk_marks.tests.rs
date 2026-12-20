@@ -149,7 +149,7 @@ impl HunkFixture {
     fn saved(&mut self, state: ReviewState) -> Vec<Action> {
         self.registry
             .publish(ReviewStateSaved {
-                review_unit: "change".into(),
+                review_checkpoint: ReviewCheckpoint::new("change", "checkpoint"),
                 path: "src/lib.rs".to_owned(),
                 result: Ok(state),
             })

@@ -11,7 +11,7 @@ component-core = { path = "../../component-core" }
 ratatui.workspace = true
 review-thread-projection = { path = "../../review-thread-projection" }
 review-threads = { path = "../../review-threads" }
-review-types = { path = "../../review-types" }
+review-source = { path = "../../review-source" }
 ui-actions = { path = "../../ui-actions" }
 ui-events = { path = "../../ui-events" }
 ui-shortcuts = { path = "../../ui-shortcuts" }

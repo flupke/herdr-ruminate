@@ -16,8 +16,7 @@ use toasts::{ToastId, ToastKind, ToastState};
 use ui_actions::{Action, LspAction, RepositoryAction};
 use ui_events::{
     CommitMessageToggleRequested, ContextMenuRequested, LspQueryContext, LspQueryRequested,
-    PointerInputKind, RepositoryMetadataChanged, ToastExpirationTick, ToastRequested,
-    ViewportChanged,
+    PointerInputKind, RepositoryChanged, ToastExpirationTick, ToastRequested, ViewportChanged,
 };
 use ui_shortcuts::{
     ApplicationShortcut, Key, OverlayShortcut, ShortcutMatcher, ShortcutSubscription,
@@ -103,7 +102,7 @@ impl OverlayComponent {
         self.toasts.render(area, buffer, self.palette);
     }
 
-    fn repository_changed(&mut self, event: &RepositoryMetadataChanged) {
+    fn repository_changed(&mut self, event: &RepositoryChanged) {
         if let Some(ConfirmationOverlay {
             action: Action::Repository(RepositoryAction::UnreviewAll(checkpoint)),
             ..
@@ -112,7 +111,8 @@ impl OverlayComponent {
         {
             self.dismiss_modal();
         }
-        self.commit_message.replace_description(&event.description);
+        self.commit_message
+            .replace_description(&event.metadata.description);
         self.snapshot_id
             .clone_from(&event.review_checkpoint.checkpoint);
     }

@@ -630,8 +630,11 @@ where
                 return Ok(ControlFlow::Continue(()));
             }
             Route::RefreshDue => {
-                self.effects.refresh()?;
-                self.app.publish(RepositoryRefreshStarted)
+                let mut actions = self.app.publish(RepositoryRefreshDue);
+                if self.effects.refresh()? {
+                    actions.extend(self.app.publish(RepositoryRefreshStarted));
+                }
+                actions
             }
             route => self.application_actions(&route, event),
         };

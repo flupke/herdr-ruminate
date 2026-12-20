@@ -7,7 +7,7 @@ use review_test_support::{GitFixture, ReviewRepositoryFixture, complete_reposito
 use ui_actions::{Action, RepositoryAction};
 use ui_events::{
     FileSelected, FileSummary, FilesOverviewChanged, FilesViewportChanged, PointerInput,
-    PointerInputKind, PointerPosition, RepositoryFilesChanged, ReviewStateSaved,
+    PointerInputKind, PointerPosition, RepositoryChanged, ReviewStateSaved,
 };
 use ui_shortcuts::Key;
 
@@ -32,7 +32,8 @@ fn repository_and_keyboard_inputs_publish_the_selected_file() {
     let target = registry.mount(FilesComponent::new);
     registry.mount(|_| SelectionOutput);
     let files = changed_files(&["first.rs", "second.rs"]);
-    let changed = RepositoryFilesChanged {
+    let changed = RepositoryChanged {
+        metadata: ui_events::RepositoryMetadata::default(),
         review_checkpoint: ReviewCheckpoint::new("change", "commit"),
         files: files
             .iter()
@@ -73,7 +74,8 @@ fn global_shortcuts_move_between_files_that_need_review() {
     registry.mount(FilesComponent::new);
     let other_target = registry.mount(|_| SelectionOutput);
     registry
-        .publish_envelope(EventEnvelope::new(RepositoryFilesChanged {
+        .publish_envelope(EventEnvelope::new(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "commit"),
             files: vec![
                 FileSummary::new("first.rs", ReviewStatus::Unreviewed),
@@ -134,7 +136,8 @@ fn moving_back_to_the_first_file_reveals_its_parent_directory() {
     let mut registry = ComponentEventBus::<Action>::new();
     let target = registry.mount(FilesComponent::new);
     registry
-        .publish_envelope(EventEnvelope::new(RepositoryFilesChanged {
+        .publish_envelope(EventEnvelope::new(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "commit"),
             files: vec![
                 FileSummary::new("parent/first.rs", ReviewStatus::Unreviewed),
@@ -178,7 +181,8 @@ fn rendering_shows_review_state_and_line_statistics() {
         lines_removed: 0,
     };
     registry
-        .publish_envelope(EventEnvelope::new(RepositoryFilesChanged {
+        .publish_envelope(EventEnvelope::new(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "commit"),
             files: vec![file_summary],
         }))
@@ -243,7 +247,8 @@ fn a_partly_reviewed_file_shows_its_reviewed_share() {
         lines_removed: 10,
     };
     registry
-        .publish_envelope(EventEnvelope::new(RepositoryFilesChanged {
+        .publish_envelope(EventEnvelope::new(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "commit"),
             files: vec![file_summary],
         }))
@@ -274,7 +279,8 @@ fn repository_event_updates_the_header_overview() {
         lines_removed: 4,
     };
     let actions = registry
-        .publish_envelope(EventEnvelope::new(RepositoryFilesChanged {
+        .publish_envelope(EventEnvelope::new(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new(review_types::ReviewUnit::default(), "commit"),
             files: vec![first, second],
         }))
@@ -297,7 +303,8 @@ fn review_input_moves_optimistically_and_failure_restores_the_status() {
     let target = registry.mount(FilesComponent::new);
     registry.mount(|_| SelectionOutput);
     registry
-        .publish_envelope(EventEnvelope::new(RepositoryFilesChanged {
+        .publish_envelope(EventEnvelope::new(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "commit"),
             files: vec![
                 FileSummary::new("first.rs", ReviewStatus::Unreviewed),
@@ -320,6 +327,7 @@ fn review_input_moves_optimistically_and_failure_restores_the_status() {
         review,
         [
             Action::Repository(RepositoryAction::SetReviewed {
+                review_checkpoint: ReviewCheckpoint::new("change", "commit"),
                 path: "first.rs".to_owned(),
                 reviewed: true,
             }),
@@ -331,7 +339,7 @@ fn review_input_moves_optimistically_and_failure_restores_the_status() {
 
     registry
         .publish_envelope(EventEnvelope::new(ReviewStateSaved {
-            review_unit: review_types::ReviewUnit::from("change"),
+            review_checkpoint: ReviewCheckpoint::new("change", "commit"),
             path: "first.rs".to_owned(),
             result: Err(()),
         }))
@@ -361,7 +369,8 @@ fn accepting_the_last_open_hunk_of_the_selected_file_moves_to_the_next_file() {
     registry.mount(FilesComponent::new);
     registry.mount(|_| SelectionOutput);
     registry
-        .publish_envelope(EventEnvelope::new(RepositoryFilesChanged {
+        .publish_envelope(EventEnvelope::new(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "commit"),
             files: vec![
                 FileSummary::new("first.rs", ReviewStatus::PartiallyReviewed),
@@ -375,7 +384,7 @@ fn accepting_the_last_open_hunk_of_the_selected_file_moves_to_the_next_file() {
     let mut saved = |state| {
         registry
             .publish_envelope(EventEnvelope::new(ReviewStateSaved {
-                review_unit: review_types::ReviewUnit::from("change"),
+                review_checkpoint: ReviewCheckpoint::new("change", "commit"),
                 path: "first.rs".to_owned(),
                 result: Ok(state),
             }))
@@ -408,7 +417,8 @@ fn control_click_does_not_send_a_path_to_the_agent() {
     let mut registry = ComponentEventBus::<Action>::new();
     let target = registry.mount(FilesComponent::new);
     registry
-        .publish_envelope(EventEnvelope::new(RepositoryFilesChanged {
+        .publish_envelope(EventEnvelope::new(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "commit"),
             files: vec![FileSummary::new("src/lib.rs", ReviewStatus::Unreviewed)],
         }))
@@ -484,7 +494,8 @@ fn repository_refresh_publishes_selection_from_the_files_component() {
     registry.mount(|_| SelectionOutput);
 
     let actions = registry
-        .publish_envelope(EventEnvelope::new(RepositoryFilesChanged {
+        .publish_envelope(EventEnvelope::new(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "commit"),
             files: vec![FileSummary::new("src/lib.rs", ReviewStatus::Unreviewed)],
         }))

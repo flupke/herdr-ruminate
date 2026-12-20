@@ -6,7 +6,7 @@ use review_ui::UserInput;
 
 pub(super) struct WorkerStopped;
 pub(super) struct StopRequested;
-pub(super) struct RepositoryRefreshDue;
+pub(super) use ui_events::RepositoryRefreshDue;
 pub(super) struct ApplicationTick(pub(super) Instant);
 pub(super) struct TerminalFailed(pub(super) String);
 pub(super) struct TerminalFocused;

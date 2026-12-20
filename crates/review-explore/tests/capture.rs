@@ -69,6 +69,13 @@ fn comparison_includes_the_whole_change_and_reads_unchanged_sources_from_disk(ki
             .iter()
             .any(|source| source.display_path == "deleted.rs" && source.side == SourceSide::Old)
     );
+    fixture.write("deleted.rs", b"recreated\n");
+    let deleted = review_explore::CodeLocation {
+        path: review_repository::repository::RepoPath::from_bytes(b"deleted.rs"),
+        side: SourceSide::New,
+        lines: None,
+    };
+    assert!(comparison.cited_source(&deleted, fixture.root()).is_err());
     fixture.write("caller.rs", b"changed caller outside evidence\n");
     let caller = comparison
         .working_source_at(std::path::Path::new("caller.rs"))
@@ -203,4 +210,29 @@ fn uncataloged_old_citations_resolve_the_review_base(kind: RepoType) {
             .unwrap(),
         "original caller\n"
     );
+}
+
+#[test_case(RepoType::Git; "git")]
+#[test_case(RepoType::Jj; "jj")]
+fn preparing_a_round_after_an_edit_reads_both_sides_at_its_checkpoint(kind: RepoType) {
+    let files = repository_fixture(kind);
+    files.write("file.rs", b"base\n");
+    files.new_change("review");
+    files.write("file.rs", b"captured\nsecond\n");
+    let state = tempfile::tempdir().unwrap();
+    let repository = Repository::discover(files.root())
+        .unwrap()
+        .with_state_root(state.path());
+    let snapshot = complete_repository_snapshot(&repository);
+    files.write("file.rs", b"unexpected\n");
+    let comparison = Comparison::prepare(&repository, &snapshot).unwrap();
+    files.remove("file.rs");
+    for (side, lines, expected) in [
+        (SourceSide::Old, 0..1, "base\n"),
+        (SourceSide::New, 1..2, "captured\nsecond\n"),
+    ] {
+        let location = review_explore::CodeLocation::on(&snapshot.files[0], side, lines);
+        let citation = comparison.cited_source(&location, files.root()).unwrap();
+        assert_eq!(citation.content, expected);
+    }
 }

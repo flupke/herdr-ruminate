@@ -6,20 +6,17 @@ use review_source::ReviewCheckpoint;
 use super::*;
 
 fn comparison() -> Comparison {
-    Comparison {
-        checkpoint: ReviewCheckpoint::new("review", "checkpoint"),
-        repository_root: std::env::temp_dir(),
-        files: vec![ChangedFile::modified("a.rs"), ChangedFile::modified("b.rs")],
-        diffs: vec![
-            b"diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1,2 @@\n-old\n+one\n+two\n"
-                .to_vec(),
-            b"diff --git a/b.rs b/b.rs\n--- a/b.rs\n+++ b/b.rs\n@@ -1,0 +2 @@\n+three\n".to_vec(),
-        ],
-        context: vec![],
-        manifest: vec![],
-        sources: vec![],
-        base: None,
-    }
+    let mut comparison = Comparison::empty(
+        std::env::temp_dir(),
+        ReviewCheckpoint::new("review", "checkpoint"),
+    );
+    comparison.files = vec![ChangedFile::modified("a.rs"), ChangedFile::modified("b.rs")];
+    comparison.diffs = vec![
+        b"diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1,2 @@\n-old\n+one\n+two\n"
+            .to_vec(),
+        b"diff --git a/b.rs b/b.rs\n--- a/b.rs\n+++ b/b.rs\n@@ -1,0 +2 @@\n+three\n".to_vec(),
+    ];
+    comparison
 }
 
 fn lines(file: usize, side: SourceSide, first: u32, end: u32) -> ChangeUnit {

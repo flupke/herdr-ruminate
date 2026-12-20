@@ -29,16 +29,10 @@ impl Investigation {
         let directory = tempfile::tempdir().unwrap();
         std::fs::write(directory.path().join("policy.rs"), "fn policy() {}\n").unwrap();
         let store = ReviewStore::open(directory.path().join("state"), directory.path()).unwrap();
-        let comparison = Comparison {
-            repository_root: directory.path().to_owned(),
-            checkpoint: review_source::ReviewCheckpoint::new("review", "checkpoint"),
-            files: vec![],
-            context: vec![],
-            diffs: vec![],
-            manifest: vec![],
-            sources: vec![],
-            base: None,
-        };
+        let comparison = Comparison::empty(
+            directory.path().to_owned(),
+            review_source::ReviewCheckpoint::new("review", "checkpoint"),
+        );
         let round = ExploreRound::new(Exploration::new(Arc::new(comparison)));
         let rounds = SavedRounds::new(store.clone());
         rounds.create(round.clone()).unwrap();

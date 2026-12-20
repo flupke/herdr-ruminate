@@ -78,7 +78,7 @@ impl DiffComponent {
     #[allow(clippy::trivially_copy_pass_by_ref)]
     pub(crate) fn refresh_current_file(
         &mut self,
-        _: &ui_events::RepositoryRefreshStarted,
+        _: &ui_events::RepositoryRefreshDue,
     ) -> Vec<Action> {
         let Some(peek) = self.visible_peek_mut() else {
             return Vec::new();

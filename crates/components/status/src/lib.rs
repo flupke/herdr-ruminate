@@ -13,7 +13,7 @@ use ui_actions::Action;
 use ui_controls::{KeyHint, label_width};
 use ui_events::{
     CommitMessageToggleRequested, FilesOverviewChanged, PointerInput, PointerInputKind,
-    RepositoryMetadataChanged, RevisionSelectorRequested, SearchStatusChanged,
+    RepositoryChanged, RevisionSelectorRequested, SearchStatusChanged,
 };
 use ui_theme::Palette;
 use unicode_width::UnicodeWidthStr;
@@ -248,10 +248,11 @@ impl StatusComponent {
             );
     }
 
-    fn repository_changed(&mut self, event: &RepositoryMetadataChanged) {
-        self.description.clone_from(&event.description);
-        self.issues.clone_from(&event.issues);
+    fn repository_changed(&mut self, event: &RepositoryChanged) {
+        self.description.clone_from(&event.metadata.description);
+        self.issues.clone_from(&event.metadata.issues);
         self.display_id = event
+            .metadata
             .display_id
             .as_bytes()
             .into_text()

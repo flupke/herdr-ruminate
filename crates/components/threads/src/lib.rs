@@ -2,14 +2,14 @@ use component_core::{
     AnyInput, Component, ComponentSubscriptions, EventPublisher, InputMatcher, InputResolution,
     InputScope,
 };
+use review_source::ReviewCheckpoint;
 use review_thread_projection::{SharedThreadProjection, ThreadProjection};
 use review_threads::{Resolution, ReviewThread, ReviewThreads, ThreadId};
-use review_types::ReviewUnit;
 use ui_actions::Action;
 use ui_events::{
-    FilesViewportChanged, NewRepliesRequested, PointerInput, PointerInputKind,
-    RepositoryFilesChanged, ReviewNavigation, ReviewNavigationChanged, ReviewPane,
-    ReviewPaneFocusRequested, ReviewThreadsLoaded, ThreadSelectionChanged,
+    FilesViewportChanged, NewRepliesRequested, PointerInput, PointerInputKind, RepositoryChanged,
+    ReviewNavigation, ReviewNavigationChanged, ReviewPane, ReviewPaneFocusRequested,
+    ReviewThreadsLoaded, ThreadSelectionChanged,
 };
 use ui_shortcuts::{Key, SearchShortcut, ShortcutMatcher, ThreadsCommand, ThreadsShortcut};
 
@@ -41,7 +41,7 @@ impl Filter {
 pub struct ThreadsComponent {
     events: EventPublisher,
     mode: ReviewNavigation,
-    review_unit: Option<ReviewUnit>,
+    checkpoint: Option<ReviewCheckpoint>,
     projection: SharedThreadProjection,
     files: Vec<ui_events::FileSummary>,
     selected: Option<ThreadId>,
@@ -60,7 +60,7 @@ impl ThreadsComponent {
         Self {
             events,
             mode: ReviewNavigation::Files,
-            review_unit: None,
+            checkpoint: None,
             projection,
             files: Vec::new(),
             selected: None,
@@ -213,13 +213,18 @@ impl ThreadsComponent {
         }
     }
 
-    fn repository_changed(&mut self, event: &RepositoryFilesChanged) {
-        if self.review_unit.as_ref() != Some(&event.review_checkpoint.review_unit) {
+    fn repository_changed(&mut self, event: &RepositoryChanged) {
+        if self
+            .checkpoint
+            .as_ref()
+            .map(|checkpoint| &checkpoint.review_unit)
+            != Some(&event.review_checkpoint.review_unit)
+        {
             self.selected = None;
             self.query.clear();
             self.scroll = 0;
-            self.review_unit = Some(event.review_checkpoint.review_unit.clone());
         }
+        self.checkpoint = Some(event.review_checkpoint.clone());
         self.files.clone_from(&event.files);
     }
 
@@ -233,7 +238,13 @@ impl ThreadsComponent {
     }
 
     fn loaded(&mut self, event: &ReviewThreadsLoaded) {
-        if self.review_unit.as_ref() != Some(&event.review_unit) || event.result.is_err() {
+        if self
+            .checkpoint
+            .as_ref()
+            .map(|checkpoint| &checkpoint.review_unit)
+            != Some(&event.review_unit)
+            || event.result.is_err()
+        {
             return;
         }
         let projection = self.projection.read();
@@ -337,7 +348,7 @@ impl ThreadsComponent {
     }
 
     fn review_saved(&mut self, event: &ui_events::ReviewStateSaved) {
-        if self.review_unit.as_ref() != Some(&event.review_unit) {
+        if self.checkpoint.as_ref() != Some(&event.review_checkpoint) {
             return;
         }
         if let Ok(state) = event.result

@@ -237,7 +237,7 @@ impl ExploreSession {
         &self,
         round: &ExploreRound,
     ) -> eyre::Result<(Unreviewed, ForkFiles, Vec<String>)> {
-        let snapshot = self.complete_snapshot()?;
+        let snapshot = self.repository.snapshot()?;
         let marks = tempfile::Builder::new()
             .prefix("herdr-review-run-ahead-")
             .permissions(Permissions::from_mode(0o700))

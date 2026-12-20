@@ -5,7 +5,7 @@ use std::sync::mpsc::Receiver;
 use component_core::{ApplicationEventSender, EventEnvelope};
 use review_lsp::SourceLocation;
 use review_repository::diff::parse_file_diff;
-use review_repository::repository::{ChangedFile, Repository, Snapshot};
+use review_repository::repository::{Repository, Snapshot};
 use review_source::ReviewCheckpoint;
 use review_state::ReviewTracker;
 use review_ui::{DocumentLoad, SourceLoadMode};
@@ -13,9 +13,10 @@ use ui_events::{
     DiffContentLoadFailed, DiffContentLoaded, SourceContentLoadFailed, SourceContentLoaded,
 };
 
+pub(super) type Snapshots = tokio::sync::watch::Sender<Option<Arc<Snapshot>>>;
+
 #[derive(Debug)]
 pub(super) enum Command {
-    Snapshot(Snapshot),
     Load(DocumentLoad),
     Quit,
 }
@@ -23,14 +24,13 @@ pub(super) enum Command {
 pub(super) struct DocumentWorker {
     pub(super) repository: Repository,
     pub(super) tracker: Arc<ReviewTracker>,
-    pub(super) snapshot: Option<Snapshot>,
+    pub(super) snapshot: tokio::sync::watch::Receiver<Option<Arc<Snapshot>>>,
 }
 
 impl DocumentWorker {
     pub(super) fn run(&mut self, commands: &Receiver<Command>, messages: &ApplicationEventSender) {
         while let Ok(command) = commands.recv() {
             match command {
-                Command::Snapshot(snapshot) => self.snapshot = Some(snapshot),
                 Command::Load(load) => self.load(messages, load),
                 Command::Quit => return,
             }
@@ -66,13 +66,14 @@ impl DocumentWorker {
         location: SourceLocation,
         mode: SourceLoadMode,
     ) {
+        let snapshot = self.snapshot.borrow().clone();
         let frozen_content = if mode == SourceLoadMode::ThreadPeek {
             Ok(None)
         } else {
             FrozenSourceLoader {
                 repository_root: self.repository.root(),
                 tracker: &self.tracker,
-                snapshot: self.snapshot.as_ref(),
+                snapshot: snapshot.as_deref(),
             }
             .load(&snapshot_id, &location)
         };
@@ -106,10 +107,22 @@ impl DocumentWorker {
         review_checkpoint: ReviewCheckpoint,
         path: String,
     ) {
-        let result = self
-            .find_file(&review_checkpoint, &path)
-            .and_then(|(snapshot, file)| {
-                let diff = self.tracker.diff(snapshot, file)?;
+        let Some(snapshot) = self.snapshot.borrow().clone() else {
+            return;
+        };
+        if !review_checkpoint.matches(
+            snapshot.identity.review_unit(),
+            snapshot.identity.snapshot_id(),
+        ) {
+            return;
+        }
+        let result = snapshot
+            .files
+            .iter()
+            .find(|file| file.review_path().display() == path)
+            .ok_or_else(|| eyre::eyre!("the selected file is no longer in the current change"))
+            .and_then(|file| {
+                let diff = self.tracker.diff(&snapshot, file)?;
                 let rows = parse_file_diff(&diff.unified, file);
                 Ok((rows, diff.old_content, diff.new_content, diff.hunks))
             });
@@ -128,29 +141,6 @@ impl DocumentWorker {
             }),
         };
         let _ = messages.send_envelope(event);
-    }
-
-    fn find_file<'a>(
-        &'a self,
-        review_checkpoint: &ReviewCheckpoint,
-        path: &str,
-    ) -> eyre::Result<(&'a Snapshot, &'a ChangedFile)> {
-        let snapshot = self
-            .snapshot
-            .as_ref()
-            .filter(|snapshot| {
-                review_checkpoint.matches(
-                    snapshot.identity.review_unit(),
-                    snapshot.identity.snapshot_id(),
-                )
-            })
-            .ok_or_else(|| eyre::eyre!("the diff snapshot is no longer current"))?;
-        let file = snapshot
-            .files
-            .iter()
-            .find(|file| file.review_path().display() == path)
-            .ok_or_else(|| eyre::eyre!("the selected file is no longer in the current change"))?;
-        Ok((snapshot, file))
     }
 }
 

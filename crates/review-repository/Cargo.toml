@@ -9,6 +9,7 @@ license.workspace = true
 futures.workspace = true
 ignore.workspace = true
 jj-lib.workspace = true
+review-source = { path = "../review-source" }
 review-types = { path = "../review-types" }
 serde.workspace = true
 sha2.workspace = true

@@ -25,7 +25,8 @@ impl Review {
 
     fn list(&mut self, review_unit: &str, files: Vec<FileSummary>) {
         self.bus
-            .publish(RepositoryFilesChanged {
+            .publish(RepositoryChanged {
+                metadata: ui_events::RepositoryMetadata::default(),
                 review_checkpoint: ReviewCheckpoint::new(review_unit, "now"),
                 files,
             })

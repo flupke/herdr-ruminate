@@ -53,7 +53,7 @@ impl std::fmt::Display for Uncitable {
     }
 }
 
-fn check_range(range: &SourceLineRange, content: &str) -> Result<(), Uncitable> {
+pub(crate) fn check_range(range: &SourceLineRange, content: &str) -> Result<(), Uncitable> {
     if range.first_line == 0
         || range.last_line < range.first_line
         || range.last_line as usize > content.lines().count()
@@ -259,8 +259,9 @@ impl Comparison {
         root: &Path,
     ) -> Result<CitedSource<'_>, Uncitable> {
         let source = self.source(location).ok_or(Uncitable::Path)?;
-        let content = source
-            .read_text(root)
+        let content = self
+            .evidence_content(&source, root)
+            .and_then(crate::source::text)
             .map_err(|error| Uncitable::Unreadable(error.to_string()))?;
         if let Some(range) = &location.lines {
             check_range(range, &content)?;
@@ -279,28 +280,14 @@ impl Comparison {
     pub fn tracked_cited_lines(
         &self,
         location: &CodeLocation,
-        root: &Path,
+        repository: &Repository,
     ) -> Result<CitedLines, Uncitable> {
-        if !self.tracks(location, root) {
-            return Err(Uncitable::Untracked);
+        match self.saved_cited_lines(location, repository) {
+            Err(Uncitable::Gone) if !self.files.iter().any(|file| location.names(file)) => {
+                Err(Uncitable::Untracked)
+            }
+            result => result,
         }
-        self.cited_lines(location, root)
-    }
-
-    fn tracks(&self, location: &CodeLocation, root: &Path) -> bool {
-        let changed = self
-            .files
-            .iter()
-            .any(|file| location.side.path_in(file) == Some(&location.path));
-        let base = CodeLocation {
-            path: location.path.clone(),
-            side: SourceSide::Old,
-            lines: None,
-        };
-        changed
-            || self
-                .source(&base)
-                .is_some_and(|source| source.read(root).is_ok())
     }
 
     pub fn cited_lines(
@@ -318,14 +305,12 @@ impl Comparison {
             cited.content,
             cited.file,
             |side, path| {
-                self.source(&CodeLocation {
+                let source = self.source(&CodeLocation {
                     path: path.clone(),
                     side,
                     lines: None,
-                })?
-                .read_text(root)
-                .ok()
-                .map(String::into_bytes)
+                })?;
+                self.evidence_content(&source, root).ok()
             },
         )
     }
@@ -389,7 +374,7 @@ impl Comparison {
         )
     }
 
-    fn saved_file(
+    pub fn saved_file(
         &self,
         repository: &Repository,
         side: SourceSide,

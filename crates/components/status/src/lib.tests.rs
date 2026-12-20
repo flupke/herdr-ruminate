@@ -5,7 +5,7 @@ use ratatui::style::Modifier;
 use review_repository::repository::DiffStatistics;
 use review_state::{ReviewProgress, ReviewState};
 use ui_actions::Action;
-use ui_events::{FilesOverviewChanged, RepositoryMetadataChanged, SearchStatusChanged};
+use ui_events::{FilesOverviewChanged, RepositoryChanged, SearchStatusChanged};
 use ui_theme::Theme;
 
 use super::StatusComponent;
@@ -14,11 +14,15 @@ use super::StatusComponent;
 fn external_events_change_visible_header_output() {
     let mut bus = ComponentEventBus::<Action>::new();
     let target = bus.mount(StatusComponent::new);
-    bus.publish(RepositoryMetadataChanged {
-        display_id: "\x1b[31mab\x1b[90mcd1234\x1b[0m".to_owned(),
+    bus.publish(RepositoryChanged {
         review_checkpoint: review_source::ReviewCheckpoint::new("change", "snapshot"),
-        description: "Component migration\nbody".to_owned(),
-        issues: Vec::new(),
+        files: Vec::new(),
+        metadata: ui_events::RepositoryMetadata {
+            display_id: "\x1b[31mab\x1b[90mcd1234\x1b[0m".to_owned(),
+
+            description: "Component migration\nbody".to_owned(),
+            issues: Vec::new(),
+        },
     })
     .unwrap();
     let lines = |lines_added| DiffStatistics {
@@ -94,11 +98,15 @@ fn active_search_replaces_the_output_status_with_match_position() {
 fn long_subject_leaves_revision_id_and_statistics_visible() {
     let mut bus = ComponentEventBus::<Action>::new();
     let target = bus.mount(StatusComponent::new);
-    bus.publish(RepositoryMetadataChanged {
-        display_id: "abcd1234".to_owned(),
+    bus.publish(RepositoryChanged {
         review_checkpoint: review_source::ReviewCheckpoint::new("change", "snapshot"),
-        description: "A long subject repeated many times ".repeat(10),
-        issues: Vec::new(),
+        files: Vec::new(),
+        metadata: ui_events::RepositoryMetadata {
+            display_id: "abcd1234".to_owned(),
+
+            description: "A long subject repeated many times ".repeat(10),
+            issues: Vec::new(),
+        },
     })
     .unwrap();
     let mut buffer = Buffer::empty(Rect::new(0, 0, 40, 1));
@@ -193,11 +201,15 @@ fn issue(id: &str) -> linear_issues::LinearIssue {
 fn header_with_issues(title: &str, issues: &[&str], width: u16) -> (String, Buffer) {
     let mut bus = ComponentEventBus::<Action>::new();
     let target = bus.mount(StatusComponent::new);
-    bus.publish(RepositoryMetadataChanged {
-        display_id: "abcd1234".to_owned(),
+    bus.publish(RepositoryChanged {
         review_checkpoint: review_source::ReviewCheckpoint::new("change", "snapshot"),
-        description: title.to_owned(),
-        issues: issues.iter().map(|id| issue(id)).collect(),
+        files: Vec::new(),
+        metadata: ui_events::RepositoryMetadata {
+            display_id: "abcd1234".to_owned(),
+
+            description: title.to_owned(),
+            issues: issues.iter().map(|id| issue(id)).collect(),
+        },
     })
     .unwrap();
     let mut buffer = Buffer::empty(Rect::new(0, 0, width, 1));

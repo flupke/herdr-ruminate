@@ -57,16 +57,10 @@ impl Fixture {
 }
 
 fn round(unit: &str) -> ExploreRound {
-    ExploreRound::new(Exploration::new(Arc::new(Comparison {
-        repository_root: "/workspace".into(),
-        checkpoint: review_source::ReviewCheckpoint::new(unit, "checkpoint"),
-        files: vec![],
-        context: vec![],
-        diffs: vec![],
-        manifest: vec![],
-        sources: vec![],
-        base: None,
-    })))
+    ExploreRound::new(Exploration::new(Arc::new(Comparison::empty(
+        "/workspace".into(),
+        review_source::ReviewCheckpoint::new(unit, "checkpoint"),
+    ))))
 }
 
 fn save_round(store: &ReviewStore, round: &ExploreRound, rounds: Vec<String>, saved: SystemTime) {

@@ -6,8 +6,8 @@ use review_test_support::repository_fixture;
 use review_threads::ThreadCommand;
 use review_ui::SourceLoadMode;
 use ui_events::{
-    DiffContentLoaded, ExploreRestored, RepositoryFilesChanged, RepositoryMetadataChanged,
-    RepositoryRefreshFinished, ReviewThreadsLoaded, RevisionEditFailed, SourceContentLoaded,
+    DiffContentLoaded, ExploreRestored, RepositoryChanged, RepositoryRefreshFinished,
+    ReviewThreadsLoaded, RevisionEditFailed, SourceContentLoaded,
 };
 
 use super::fixture::EffectsFixture;
@@ -24,9 +24,7 @@ fn event_names(events: &[EventEnvelope]) -> Vec<&'static str> {
     events
         .iter()
         .filter_map(|event| {
-            if event.downcast_ref::<RepositoryMetadataChanged>().is_some() {
-                Some("metadata")
-            } else if event.downcast_ref::<RepositoryFilesChanged>().is_some() {
+            if event.downcast_ref::<RepositoryChanged>().is_some() {
                 Some("files")
             } else if event.downcast_ref::<ExploreRestored>().is_some() {
                 Some("explore restored")
@@ -75,9 +73,9 @@ fn a_refresh_names_the_change_s_linear_issues_to_the_header_and_the_page() {
     ];
     let metadata = events
         .iter()
-        .find_map(|event| event.downcast_ref::<RepositoryMetadataChanged>())
+        .find_map(|event| event.downcast_ref::<RepositoryChanged>())
         .unwrap();
-    assert_eq!(metadata.issues, expected);
+    assert_eq!(metadata.metadata.issues, expected);
     assert_eq!(feed.review().unwrap().issues, expected);
 }
 
@@ -92,11 +90,11 @@ fn a_refresh_publishes_files_the_documents_can_load_then_restores_explore(kind: 
 
     assert_eq!(
         event_names(&events),
-        ["metadata", "files", "explore restored", "refresh finished"]
+        ["files", "explore restored", "refresh finished"]
     );
     let files = events
         .iter()
-        .find_map(|event| event.downcast_ref::<RepositoryFilesChanged>())
+        .find_map(|event| event.downcast_ref::<RepositoryChanged>())
         .unwrap();
     fixture.perform([load_diff(&files.review_checkpoint, "src/lib.rs")]);
     let loaded = fixture.wait_for::<DiffContentLoaded>();
@@ -108,10 +106,7 @@ fn a_refresh_publishes_files_the_documents_can_load_then_restores_explore(kind: 
 
     fixture.files.write("src/lib.rs", b"pub fn changed() {}\n");
     let events = fixture.refresh();
-    assert_eq!(
-        event_names(&events),
-        ["metadata", "files", "refresh finished"]
-    );
+    assert_eq!(event_names(&events), ["files", "refresh finished"]);
 }
 
 #[test_case::test_case("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "immutable or unavailable"; "immutable root")]

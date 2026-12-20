@@ -180,22 +180,27 @@ fn base_evidence_outside_hunks_uses_full_historical_text_and_old_coordinates() {
 }
 
 #[test]
-fn uncataloged_base_citation_displays_history_instead_of_live_source() {
-    let (mut fixture, request) = ExploreUi::new();
-    fixture
-        .files
-        .write("caller.rs", b"pub fn current_caller() {}\n");
-    let mut response = fixture.response(&request, 1);
-    let question = response.next.as_mut().unwrap();
-    question.evidence.truncate(1);
-    question.evidence[0].location.path =
-        review_repository::repository::RepoPath::from_bytes(b"caller.rs");
-    question.evidence[0].location.side = review_explore::SourceSide::Old;
-    publish(&mut fixture, response);
-    let text = fixture.text();
-    assert!(text.contains("caller.rs:1 (base)"), "{text}");
-    assert!(text.contains("pub fn caller()"), "{text}");
-    assert!(!text.contains("current_caller"), "{text}");
+fn uncataloged_citation_displays_history_instead_of_live_source() {
+    for (side, heading) in [
+        (review_explore::SourceSide::Old, "caller.rs:1 (base)"),
+        (review_explore::SourceSide::New, "caller.rs:1"),
+    ] {
+        let (mut fixture, request) = ExploreUi::new();
+        fixture
+            .files
+            .write("caller.rs", b"pub fn current_caller() {}\n");
+        let mut response = fixture.response(&request, 1);
+        let question = response.next.as_mut().unwrap();
+        question.evidence.truncate(1);
+        question.evidence[0].location.path =
+            review_repository::repository::RepoPath::from_bytes(b"caller.rs");
+        question.evidence[0].location.side = side;
+        publish(&mut fixture, response);
+        let text = fixture.text();
+        assert!(text.contains(heading), "{text}");
+        assert!(text.contains("pub fn caller()"), "{text}");
+        assert!(!text.contains("current_caller"), "{text}");
+    }
 }
 
 #[test]

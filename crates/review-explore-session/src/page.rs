@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::sync::Arc;
 
 use linear_issues::LinearIssue;
@@ -34,7 +33,7 @@ struct Shown {
 
 #[derive(Clone, Copy)]
 pub(crate) enum CitedCode<'a> {
-    WorkingCopy(&'a Path),
+    Current(&'a Repository),
     Saved(&'a Repository),
 }
 
@@ -45,7 +44,7 @@ impl CitedCode<'_> {
         location: &CodeLocation,
     ) -> Result<CitedLines, Uncitable> {
         match self {
-            Self::WorkingCopy(root) => comparison.tracked_cited_lines(location, root),
+            Self::Current(repository) => comparison.tracked_cited_lines(location, repository),
             Self::Saved(repository) => comparison.saved_cited_lines(location, repository),
         }
     }
@@ -121,7 +120,7 @@ impl ExploreSession {
                 self.earlier_citations.lists(
                     &lists,
                     &round.exploration.comparison,
-                    CitedCode::WorkingCopy(self.repository.root()),
+                    CitedCode::Current(&self.repository),
                 )
             });
         let round = self
@@ -327,7 +326,7 @@ impl ExploreSession {
             };
         };
         let exploration = &round.exploration;
-        let code = CitedCode::WorkingCopy(self.repository.root());
+        let code = CitedCode::Current(&self.repository);
         if let Some(request) = exploration.pending_request() {
             let delivering = self.state.pending.as_ref().is_some_and(|(instance, id)| {
                 *instance == request.instance && *id == request.request

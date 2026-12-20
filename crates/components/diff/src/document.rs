@@ -13,9 +13,16 @@ use ui_events::PresentationLocation;
 pub(super) struct DiffDocument {
     pub(super) diff: DiffPresentation,
     position: Position,
+    restore_lines: Option<NavigationLines>,
     pub(super) source_location: Option<SourceLocation>,
     highlighting: Option<PendingHighlight>,
     load_state: DiffLoadState,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct NavigationLines {
+    cursor: Option<PresentationLocation>,
+    scroll: Option<PresentationLocation>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -137,32 +144,25 @@ impl DiffDocument {
         Self {
             diff: DiffPresentation::default(),
             position: Position::default(),
+            restore_lines: None,
             source_location: None,
             highlighting: None,
             load_state: DiffLoadState::Idle,
         }
     }
 
-    fn preserve_navigation_from(&mut self, previous: &Self) {
-        self.position = previous.position;
-    }
-
-    fn preserve_loaded_content_from(&mut self, previous: &Self, content_is_current: bool) {
-        self.highlighting.clone_from(&previous.highlighting);
-        self.source_location.clone_from(&previous.source_location);
-        self.diff.clone_from(&previous.diff);
-        self.load_state = if content_is_current {
-            previous.load_state
-        } else {
-            DiffLoadState::ReloadRequired
-        };
+    fn navigation_lines(&self) -> NavigationLines {
+        self.restore_lines.unwrap_or_else(|| NavigationLines {
+            cursor: self.diff.presentation_location(self.position.cursor()),
+            scroll: self.diff.presentation_location(self.position.scroll()),
+        })
     }
 
     fn replace_diff(&mut self, diff: DiffPresentation) -> bool {
         self.highlighting = None;
         let previous = self.position;
-        let cursor_location = self.diff.presentation_location(previous.cursor());
-        let scroll_location = self.diff.presentation_location(previous.scroll());
+        let lines = self.navigation_lines();
+        self.restore_lines = None;
         let source_location = self.source_location.clone();
         self.diff = diff;
         let reload_required = self.load_state.finish_load();
@@ -171,10 +171,12 @@ impl DiffDocument {
                 .fold_at(location)
                 .or_else(|| self.diff.reveal_presentation_location(location))
         };
-        let cursor = cursor_location
+        let cursor = lines
+            .cursor
             .and_then(&mut restore)
             .unwrap_or(previous.cursor());
-        let scroll = scroll_location
+        let scroll = lines
+            .scroll
             .and_then(&mut restore)
             .unwrap_or(previous.scroll());
         self.restore(Position::new(cursor, previous.column(), scroll));
@@ -356,17 +358,14 @@ impl LoadedDocument {
             )
     }
 
-    pub(super) fn preserve_state_from(
-        &mut self,
-        previous: &Self,
-        preserve_content: bool,
-        content_is_current: bool,
-    ) {
-        self.document.preserve_navigation_from(&previous.document);
-        if preserve_content {
-            self.content.clone_from(&previous.content);
-            self.document
-                .preserve_loaded_content_from(&previous.document, content_is_current);
+    pub(super) fn preserve_state_from(&mut self, previous: Self, same_checkpoint: bool) {
+        if same_checkpoint {
+            self.content = previous.content;
+            self.document = previous.document;
+        } else {
+            self.document.restore_lines = Some(previous.document.navigation_lines());
+            self.document.position = previous.document.position;
+            self.document.source_location = previous.document.source_location;
         }
     }
 

@@ -50,7 +50,7 @@ Record what the answer settled in the same `reviewer-control submit-question` or
   understands well enough that no question about them remains, including lines a requested
   change will rewrite. Null lines mark a whole file.
 - `reopened`: reviewed lines the answer makes matter again, whoever marked them. They are
-  absent from the Unreviewed diffs: take their line numbers from the current file or base text.
+  absent from the Unreviewed diffs: use line numbers from the review checkpoint or base text.
 - `not_relevant`: see Not relevant in `index.md`.
 
 Lines the answer did not settle stay unmarked. A question's marks apply when the reviewer

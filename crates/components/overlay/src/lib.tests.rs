@@ -4,7 +4,7 @@ use ratatui::backend::TestBackend;
 use review_lsp::Event as LspEvent;
 use toasts::ToastId;
 use ui_actions::Action;
-use ui_events::{RepositoryMetadataChanged, ViewportChanged};
+use ui_events::{RepositoryChanged, ViewportChanged};
 use ui_shortcuts::{ApplicationShortcut, Key, OverlayShortcut, ShortcutSubscription};
 
 use super::OverlayComponent;
@@ -86,11 +86,15 @@ fn commit_message_renders_from_repository_event() {
         height: 14,
     })
     .unwrap();
-    bus.publish(RepositoryMetadataChanged {
-        display_id: "abcd1234".to_owned(),
+    bus.publish(RepositoryChanged {
         review_checkpoint: review_source::ReviewCheckpoint::new("change", "snapshot"),
-        description: "Explain the component migration".to_owned(),
-        issues: Vec::new(),
+        files: Vec::new(),
+        metadata: ui_events::RepositoryMetadata {
+            display_id: "abcd1234".to_owned(),
+
+            description: "Explain the component migration".to_owned(),
+            issues: Vec::new(),
+        },
     })
     .unwrap();
     bus.dispatch_global_input(&EventEnvelope::new(Key::Char('c')))
@@ -122,11 +126,15 @@ fn commit_message_closes_on_its_own_and_the_clear_keys() {
     for key in close_keys {
         let mut bus = ComponentEventBus::<Action>::new();
         let target = bus.mount(|_| OverlayComponent::new(ui_theme::Theme::default()));
-        bus.publish(RepositoryMetadataChanged {
-            display_id: "abcd1234".to_owned(),
+        bus.publish(RepositoryChanged {
             review_checkpoint: review_source::ReviewCheckpoint::new("change", "snapshot"),
-            description: "Explain the component migration".to_owned(),
-            issues: Vec::new(),
+            files: Vec::new(),
+            metadata: ui_events::RepositoryMetadata {
+                display_id: "abcd1234".to_owned(),
+
+                description: "Explain the component migration".to_owned(),
+                issues: Vec::new(),
+            },
         })
         .unwrap();
         let open = OverlayShortcut::ShowCommitMessage.keys().next().unwrap();
@@ -148,11 +156,15 @@ fn commit_message_closes_on_its_own_and_the_clear_keys() {
 fn stale_hover_results_do_not_replace_the_current_overlay() {
     let mut bus = ComponentEventBus::<Action>::new();
     let target = bus.mount(|_| OverlayComponent::new(ui_theme::Theme::default()));
-    bus.publish(RepositoryMetadataChanged {
-        display_id: "abcd1234".to_owned(),
+    bus.publish(RepositoryChanged {
         review_checkpoint: review_source::ReviewCheckpoint::new("change", "current"),
-        description: String::new(),
-        issues: Vec::new(),
+        files: Vec::new(),
+        metadata: ui_events::RepositoryMetadata {
+            display_id: "abcd1234".to_owned(),
+
+            description: String::new(),
+            issues: Vec::new(),
+        },
     })
     .unwrap();
 
@@ -177,11 +189,15 @@ fn stale_hover_results_do_not_replace_the_current_overlay() {
 fn stale_lsp_failures_do_not_create_toasts() {
     let mut bus = ComponentEventBus::<Action>::new();
     let target = bus.mount(|_| OverlayComponent::new(ui_theme::Theme::default()));
-    bus.publish(RepositoryMetadataChanged {
-        display_id: "abcd1234".to_owned(),
+    bus.publish(RepositoryChanged {
         review_checkpoint: review_source::ReviewCheckpoint::new("change", "current"),
-        description: String::new(),
-        issues: Vec::new(),
+        files: Vec::new(),
+        metadata: ui_events::RepositoryMetadata {
+            display_id: "abcd1234".to_owned(),
+
+            description: String::new(),
+            issues: Vec::new(),
+        },
     })
     .unwrap();
 

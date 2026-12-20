@@ -80,8 +80,8 @@ impl ExploreSession {
     }
 
     pub(crate) fn diverged_now(&self) -> Vec<String> {
-        (0..3)
-            .find_map(|_| self.complete_snapshot().ok())
+        self.repository
+            .snapshot()
             .map(|snapshot| self.diverged_at(&snapshot))
             .unwrap_or_default()
     }

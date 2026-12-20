@@ -61,16 +61,10 @@ impl Pane {
 
     fn start_from_page(&mut self) -> TurnRequest {
         self.bus.publish(ExplorePageStart(Ok(()))).unwrap();
-        let comparison = Arc::new(Comparison {
-            checkpoint: ReviewCheckpoint::new("review", "checkpoint"),
-            repository_root: "/tmp".into(),
-            files: vec![],
-            diffs: vec![],
-            context: vec![],
-            manifest: vec![],
-            sources: vec![],
-            base: None,
-        });
+        let comparison = Arc::new(Comparison::empty(
+            "/tmp".into(),
+            ReviewCheckpoint::new("review", "checkpoint"),
+        ));
         let mut exploration = Exploration::new(comparison);
         let mut round = ExploreRound::new(exploration.clone());
         let kickoff = exploration.request(None, None).unwrap();

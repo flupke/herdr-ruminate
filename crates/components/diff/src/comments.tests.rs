@@ -610,7 +610,8 @@ fn switching_reviews_keeps_unposted_text_private_and_restores_it() {
     assert!(
         fixture
             .registry
-            .publish(RepositoryFilesChanged {
+            .publish(RepositoryChanged {
+                metadata: ui_events::RepositoryMetadata::default(),
                 review_checkpoint: ReviewCheckpoint::new("other", "other-checkpoint"),
                 files: vec![],
             })
@@ -757,7 +758,8 @@ fn a_recovered_file_draft_remains_accessible_after_the_file_leaves_the_diff() {
     let mut restarted = fixture.restart();
     restarted
         .registry
-        .publish(RepositoryFilesChanged {
+        .publish(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "later"),
             files: Vec::new(),
         })
@@ -947,7 +949,8 @@ fn deleted_anchor_and_deleted_file_retain_accessible_threads() {
     assert!(rendered.contains("changed"));
     fixture
         .registry
-        .publish(RepositoryFilesChanged {
+        .publish(RepositoryChanged {
+            metadata: ui_events::RepositoryMetadata::default(),
             review_checkpoint: ReviewCheckpoint::new("change", "new"),
             files: vec![],
         })

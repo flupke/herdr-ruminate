@@ -1,5 +1,5 @@
 use review_repository::repository::{RepoType, Repository};
-use review_state::{MarkResult, ReviewStatus, ReviewTracker};
+use review_state::{ReviewStatus, ReviewTracker};
 use review_store::{LoadResult, ReviewStore};
 use review_test_support::{complete_repository_snapshot, repository_fixture};
 use review_types::MarkAuthor;
@@ -24,12 +24,9 @@ fn baselines_follow_content_not_commit_or_path_identity(repository_type: RepoTyp
     );
 
     let original = complete_repository_snapshot(&repository);
-    assert_eq!(
-        tracker
-            .mark(&original, &original.files[0], &MarkAuthor::Reviewer)
-            .unwrap(),
-        MarkResult::Marked
-    );
+    tracker
+        .mark(&original, &original.files[0], &MarkAuthor::Reviewer)
+        .unwrap();
     assert_eq!(
         tracker
             .status(&original, &original.files[0])
@@ -40,11 +37,10 @@ fn baselines_follow_content_not_commit_or_path_identity(repository_type: RepoTyp
 
     let reviewed_change = repository_files.revision_id();
     repository_files.new_change("different change");
-    assert_eq!(
+    assert!(
         tracker
             .mark(&original, &original.files[0], &MarkAuthor::Reviewer)
-            .unwrap(),
-        MarkResult::ChangeChanged
+            .is_err()
     );
     repository_files.edit(&reviewed_change);
 

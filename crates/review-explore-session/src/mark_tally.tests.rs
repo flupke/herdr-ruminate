@@ -480,6 +480,9 @@ fn a_prompt_written_while_a_file_had_changed_marks_nothing_there_once_it_is_back
     assert!(applied(harness.submit(&access, question(&first, 1))));
     harness.files.write("edited.rs", b"// note\nalpha\nbeta\n");
     let (answered, access) = harness.answer("Keep it.");
+    let prompt = harness.agents.prompts().last().unwrap().text.clone();
+    let diff = std::fs::read_to_string(unreviewed_directory(&prompt).join("edited.rs")).unwrap();
+    assert!(diff.ends_with("1 + alpha\n      2 + beta\n"), "{diff}");
     harness.files.write("edited.rs", b"alpha\nbeta\n");
     let Operation::SubmitQuestion(mut update) = question(&answered, 2) else {
         unreachable!("a question");

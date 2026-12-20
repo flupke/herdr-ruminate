@@ -25,7 +25,7 @@ impl SourceViewer {
             self.evidence.fit_pending = true;
             return self.request_visible_highlights();
         }
-        let actions = self.explore_source(
+        let actions = self.open_source_content(
             review_lsp::SourceLocation {
                 path: self
                     .repository_root
@@ -36,6 +36,8 @@ impl SourceViewer {
                 end_byte_column: 0,
             },
             ui_events::SourceLoadMode::External,
+            source,
+            content.as_bytes().to_vec(),
         );
         self.evidence.fit_pending = true;
         actions

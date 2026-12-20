@@ -93,16 +93,10 @@ fn round(
     marks: impl IntoIterator<Item = (&'static str, TurnMarks)>,
 ) -> ExploreRound {
     let checkpoint = ReviewCheckpoint::new("unit", "commit");
-    let mut exploration = Exploration::new(Arc::new(Comparison {
-        repository_root: PathBuf::from("/repository"),
-        checkpoint: checkpoint.clone(),
-        files: Vec::new(),
-        context: Vec::new(),
-        diffs: Vec::new(),
-        manifest: Vec::new(),
-        sources: Vec::new(),
-        base: None,
-    }));
+    let mut exploration = Exploration::new(Arc::new(Comparison::empty(
+        PathBuf::from("/repository"),
+        checkpoint.clone(),
+    )));
     exploration.answers = answers
         .iter()
         .map(|id| ReviewerAnswer {

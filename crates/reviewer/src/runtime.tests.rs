@@ -12,9 +12,7 @@ use review_state::ReviewStatus;
 use review_test_support::{PrivateHerdrServer, repository_fixture};
 use review_types::ReviewUnit;
 use review_ui::{DocumentAction, DocumentLoad};
-use ui_events::{
-    DiffContentLoaded, FileSummary, RepositoryFilesChanged, RepositoryRefreshFinished,
-};
+use ui_events::{DiffContentLoaded, FileSummary, RepositoryChanged, RepositoryRefreshFinished};
 
 use review_test_support::GUARD;
 
@@ -942,7 +940,7 @@ fn event_loop_routes_external_events_from_the_central_channel() {
     assert!(
         refresh
             .iter()
-            .any(|event| event.downcast_ref::<RepositoryFilesChanged>().is_some())
+            .any(|event| event.downcast_ref::<RepositoryChanged>().is_some())
     );
 }
 
@@ -1036,7 +1034,8 @@ fn terminal_hunk_shortcut_moves_application_data_while_files_are_focused() {
         width: 80,
         height: 12,
     });
-    application.publish(RepositoryFilesChanged {
+    application.publish(RepositoryChanged {
+        metadata: ui_events::RepositoryMetadata::default(),
         review_checkpoint: review_checkpoint.clone(),
         files: vec![FileSummary::new("src/lib.rs", ReviewStatus::Unreviewed)],
     });

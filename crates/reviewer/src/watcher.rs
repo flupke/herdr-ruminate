@@ -292,7 +292,7 @@ impl RepositoryWatcher {
 
     pub(super) fn refresh_due(&mut self, now: Instant) -> bool {
         if self.state.notified.swap(false, Ordering::Relaxed) {
-            self.next_refresh = Some(now + DEBOUNCE);
+            self.next_refresh.get_or_insert(now + DEBOUNCE);
         }
         if self.next_refresh.is_some_and(|deadline| now >= deadline) {
             self.next_refresh = None;
