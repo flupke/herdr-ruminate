@@ -1,6 +1,6 @@
 ---
 name: real-agent-checks
-description: Load before running or planning a check with real Claude Code or Codex (the run-ahead and herdr-core contract checks, a real Explore round), after an upgrade of Claude Code, Herdr or herdr-core, or a change to forks, prompt delivery or the fresh agent of a round.
+description: Load before running or planning a check with real Claude Code or Codex (the run-ahead and herdr-core contract checks, a real Explore round), after an upgrade of Claude Code, Herdr or herdr-core, or a change to forks, prompt delivery, the fresh agent of a round or the arguments herdr-bowtie starts its agents with.
 ---
 
 # Checks with real agents
@@ -120,10 +120,8 @@ The private herdr-app is in the `visual-testing` skill.
    yours, and `CLAUDE_CONFIG_DIR` to the configuration whose account pays, when it is not
    `~/.claude` (an account at its weekly limit answers no turn). For an agent in Code Mode, add
    `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`: no fork starts, and the pane says why. When the
-   user's settings turn Code Mode on, turn it off with `env` in the `--settings` file. Start the
-   reviewer with every folder of herdr-bowtie out of its `PATH`, or a Start calls the user's
-   herdr-bowtie. Quit the agent
-   with `/exit`.
+   user's settings turn Code Mode on, turn it off with `env` in the `--settings` file. Quit the
+   agent with `/exit`.
 4. `herdr-app do mod.open '{"name":"herdr-progressive-reviewer"}'`; in the pane, `e`, start the
    round on the Explore page, then press `i` (Continue in the pane). Once `run-ahead.log` in the
    private state says the fork submitted,
@@ -135,9 +133,9 @@ The private herdr-app is in the `visual-testing` skill.
 
 ## A Start beside a real herdr-bowtie worker
 
-Checked with herdr-bowtie bc668a7c on 2026-12-03. Run it again after a change to the fresh agent
-of a round, or to herdr-bowtie's `human-reviews start --replace`. It uses fake agents, never the
-user's tasks, and costs nothing.
+Run it after a change to how the reviewer recognises an agent of herdr-bowtie
+(`crates/fresh-agent/src/herdr_bowtie.rs`), or to the arguments herdr-bowtie starts its agents
+with. It uses fake agents, never the user's tasks, and costs nothing.
 
 1. Clone herdr-bowtie and herdr-common side by side in your scratch folder (`jj git clone`), and
    run `scripts/dev-shell make vision` in the herdr-bowtie clone. Drive its
@@ -150,15 +148,10 @@ user's tasks, and costs nothing.
 3. Open the reviewer beside the worker: `herdr_app` `do pane.split` with `direction` `right`,
    the worker's `pane` and an `argv` of `bash -c` that goes to the workspace and runs this
    checkout's `target/debug/reviewer --focused-terminal <worker's terminal> --herdr-app-home
-   "$HERDR_APP_HOME"`. Put `HERDR_PLUGIN_STATE_DIR`, `HERDR_REVIEWER_PORT` and the clone's
-   `target/debug` before `PATH` (quoted: the user's `PATH` has a space). The pane then
-   reaches the session's daemon through the sandbox's `XDG_RUNTIME_DIR`; without the clone
-   first on `PATH`, it runs the user's installed herdr-bowtie against that daemon.
-4. `key` `e`, then start a round from the Explore page (`explore_page`). `fake_agents` lists the
-   new agent's `started` with its model,
-   and its restart prompt. `fake_agent` `end_turn` on the worker's terminal ends that first
-   turn, and the round's first prompt follows. `config settings` with another model for the role
-   `human_reviews` shows the next Start's agent on it.
+   "$HERDR_APP_HOME"`. Put `HERDR_PLUGIN_STATE_DIR` and
+   `HERDR_REVIEWER_PORT` before it.
+4. `key` `e`, then start a round from the Explore page (`explore_page`). The round's first prompt
+   reaches the worker's terminal, and `fake_agents` lists no other agent and the same session.
 
 ## A Codex TUI in a test
 

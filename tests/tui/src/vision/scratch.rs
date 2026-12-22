@@ -13,7 +13,7 @@ use review_test_support::{
     ReviewRepositoryFixture, TestPort, repository_fixture_in, write_reviewer_settings,
 };
 
-use super::session::AGENT;
+use super::session::{AGENT, AgentLaunch};
 
 // The bubblewrap sandbox shows the host's `/var/tmp` but not its `/tmp`; inside it, direnv
 // refuses an `.envrc`, which fails the language servers.
@@ -151,10 +151,6 @@ impl Scratch {
         self.agent_bin().join("claude")
     }
 
-    fn agent_run(&self) -> PathBuf {
-        self.agent_bin().join("run")
-    }
-
     fn agent_bin(&self) -> PathBuf {
         self.directory.join("agent-bin")
     }
@@ -171,8 +167,9 @@ impl Scratch {
         let program = reviewer_fake_agent::program(profile).map_err(|error| anyhow!(error))?;
         fs::create_dir_all(self.agent_bin())?;
         reviewer_fake_agent::install(&program, &self.agent_program())?;
-        self.write_agent_run()?;
-        self.write_herdr_bowtie()?;
+        let settings = self.herdr_bowtie_settings();
+        fs::create_dir_all(settings.parent().context("the settings have no folder")?)?;
+        fs::write(settings, "{}")?;
         self.write_tailscale()
     }
 
@@ -183,64 +180,16 @@ impl Scratch {
         )
     }
 
-    fn write_agent_run(&self) -> Result<()> {
-        write_script(
-            &self.agent_run(),
-            &format!(
-                "#!/bin/sh\n\
-                 lead_process_group() {{ set -m; }}\n\
-                 lead_process_group\n\
-                 session=$1\n\
-                 shift\n\
-                 run() {{ sh -c 'echo $$ > \"$0\"; exec \"$@\"' '{pid}' \
-                 /usr/bin/env \"{session}=$session\" \"$@\"; }}\n\
-                 run \"$@\"\n\
-                 while [ -e '{replaced}' ]; do\n\
-                 rm '{replaced}'\n\
-                 session=vision-new-$(date +%s)\n\
-                 run \"$@\"\n\
-                 done\n",
-                pid = self.directory.join("agent.pid").display(),
-                replaced = self.directory.join("agent-replaced").display(),
-                session = variables::SESSION,
-            ),
-        )
+    fn herdr_bowtie_settings(&self) -> PathBuf {
+        self.directory
+            .join("data/herdr-bowtie/agents/master/1/claude-settings.json")
     }
 
-    fn write_herdr_bowtie(&self) -> Result<()> {
-        write_script(
-            &self.agent_bin().join("herdr-bowtie"),
-            &format!(
-                "#!/bin/sh\n\
-                 echo \"$*\" >> '{calls}'\n\
-                 answer=$(cat '{answer}' 2>/dev/null)\n\
-                 case \"$answer\" in\n\
-                 replace)\n\
-                 old=$(cat '{pid}')\n\
-                 touch '{replaced}'\n\
-                 kill \"$old\"\n\
-                 while [ \"$(cat '{pid}')\" = \"$old\" ]; do sleep 0.1; done\n\
-                 printf '{{\"terminal\":\"%s\"}}\\n' \"$4\" ;;\n\
-                 refuse:*) echo \"${{answer#refuse:}}\" >&2; exit 1 ;;\n\
-                 *) exit 4 ;;\n\
-                 esac\n",
-                calls = self.directory.join("herdr-bowtie-calls").display(),
-                answer = self.herdr_bowtie_answer().display(),
-                pid = self.directory.join("agent.pid").display(),
-                replaced = self.directory.join("agent-replaced").display(),
-            ),
-        )
-    }
-
-    pub(crate) fn herdr_bowtie_answer(&self) -> PathBuf {
-        self.directory.join("herdr-bowtie-answer")
-    }
-
-    pub(crate) fn agent_command(
+    pub(super) fn agent_command(
         &self,
         reviewer: &Path,
         session: &str,
-        hooks: bool,
+        launch: AgentLaunch,
         events: &Path,
     ) -> Vec<String> {
         let mut variables = vec![
@@ -253,21 +202,29 @@ impl Scratch {
             (variables::TURNS, "auto".to_owned()),
             ("CLAUDE_CONFIG_DIR", path_string(&self.claude_config())),
         ];
-        if hooks {
+        if launch.hooks {
             variables.push((
                 variables::HOOK,
                 path_string(&reviewer.with_file_name("reviewer-control")),
             ));
         }
-        [path_string(&self.agent_run()), session.to_owned()]
+        variables.push((variables::SESSION, session.to_owned()));
+        let own_arguments = launch.by_herdr_bowtie.then(|| {
+            [
+                "--settings".to_owned(),
+                path_string(&self.herdr_bowtie_settings()),
+            ]
+        });
+        ["/usr/bin/env", "-u", "TYPESAFE_API_KEY", "-u", "NO_COLOR"]
             .into_iter()
-            .chain(["/usr/bin/env", "-u", "TYPESAFE_API_KEY", "-u", "NO_COLOR"].map(str::to_owned))
+            .map(str::to_owned)
             .chain(
                 variables
                     .into_iter()
                     .map(|(name, value)| format!("{name}={value}")),
             )
             .chain([path_string(&self.agent_program())])
+            .chain(own_arguments.into_iter().flatten())
             .collect()
     }
 

@@ -26,8 +26,9 @@ Comment on any line, and your agent answers in the thread.
 ## Explore
 
 The agent explains the change and asks you the decisions that matter, in your browser or on
-your phone. Start runs each round in a fresh agent: it replaces the agent beside the pane when
-herdr-bowtie started that agent, and a new conversation of it otherwise.
+your phone. Start runs each round in the agent beside the pane. An agent that herdr-bowtie
+started keeps its session, through the round and the implementation after it; Claude Code that
+you opened yourself starts a new conversation.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/explore-question-dark.webp">

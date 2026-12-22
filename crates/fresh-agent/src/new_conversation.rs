@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 use agent_hooks::{Expectation, Heard};
 use herdr_client::protocol::{Agent, PaneId};
 
+use crate::herdr_bowtie::StartedBy;
 use crate::{AGENT_GONE, Fresh, STOPPED, Start, Step};
 
 const CLEAR: &str = "/clear";
@@ -18,9 +19,16 @@ fn kept(reason: &str) -> Fresh {
 }
 
 impl Start<'_> {
-    pub(crate) fn new_conversation(&mut self, pane: &PaneId) -> Result<Fresh, String> {
+    pub(crate) fn new_conversation(
+        &mut self,
+        pane: &PaneId,
+        started_by: StartedBy,
+    ) -> Result<Fresh, String> {
         let agent = self.agent(pane)?.ok_or(AGENT_GONE)?;
         match agent.agent.as_deref() {
+            Some("claude") if started_by == StartedBy::Unknown => Ok(kept(
+                "Herdr does not name the agent's process, and herdr-bowtie may have started it",
+            )),
             Some("claude") => self.clear(&agent),
             Some("codex") => Ok(kept(
                 "Codex asks a question before it starts a new conversation in a Git repository",

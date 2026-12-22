@@ -51,21 +51,7 @@ pub(super) struct Setup {
     pub(super) page_threads: Arc<PageThreads>,
     pub(super) hook_directory: Option<agent_hooks::HookDirectory>,
     pub(super) run_ahead: RunAheadSetup,
-    pub(super) fresh_agent: FreshAgentSetup,
-}
-
-pub(super) struct FreshAgentSetup {
-    pub(super) herdr_bowtie: fresh_agent::HerdrBowtie,
-    pub(super) waits: fresh_agent::Waits,
-}
-
-impl FreshAgentSetup {
-    pub(super) fn installed() -> Self {
-        Self {
-            herdr_bowtie: fresh_agent::HerdrBowtie::installed(),
-            waits: fresh_agent::Waits::default(),
-        }
-    }
+    pub(super) fresh_agent_waits: fresh_agent::Waits,
 }
 
 pub(super) struct RunAheadSetup {
@@ -187,7 +173,7 @@ impl Effects {
             page_threads,
             hook_directory,
             run_ahead,
-            fresh_agent,
+            fresh_agent_waits,
         } = setup;
         let messages = ApplicationEventSender::new(outputs.background.clone());
         let tracker = Arc::new(ReviewTracker::new(repository.clone(), store.clone()));
@@ -222,8 +208,7 @@ impl Effects {
             forks,
             talk_quiet,
             hooks: explore_hooks,
-            herdr_bowtie: fresh_agent.herdr_bowtie,
-            fresh_agent_waits: fresh_agent.waits,
+            fresh_agent_waits,
             references: Some(ReferencesFinder::new(linear.clone())),
         });
         let mark_writer = MarkWriter::new(&repository, &store);

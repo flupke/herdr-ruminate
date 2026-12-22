@@ -26,7 +26,6 @@ mod unreviewed_diffs;
 mod words;
 
 pub use fresh_agent::FreshAgentInput;
-pub use implementation::ImplementationWorkerInput;
 pub use past::{PastRoundsRefresh, SavedRoundsReader};
 pub use run_ahead::{RunAheadInput, TALK_QUIET};
 pub use start_watch::TurnAttempt;
@@ -34,7 +33,7 @@ pub use start_watch::TurnAttempt;
 use std::sync::Arc;
 use vision_turns::TurnLog;
 
-use ::fresh_agent::{FreshAgents, HerdrBowtie, Waits as FreshAgentWaits};
+use ::fresh_agent::{FreshAgents, Waits as FreshAgentWaits};
 use component_core::ApplicationEventSender;
 use herdr_client::protocol::{AgentHost, AgentPort, AgentTarget};
 use review_explore::{Command, Comparison, ExploreRound, TurnRequest, ViewSave};
@@ -61,7 +60,6 @@ pub enum Input {
     },
     RunAhead(RunAheadInput),
     FreshAgent(FreshAgentInput),
-    ImplementationWorker(ImplementationWorkerInput),
     RoundMessage(review_thread_service::RoundMessage),
 }
 
@@ -92,7 +90,6 @@ pub struct Collaborators {
     pub forks: Arc<dyn review_run_ahead::ForkHost>,
     pub talk_quiet: std::time::Duration,
     pub hooks: Option<Arc<agent_hooks::AgentHooks>>,
-    pub herdr_bowtie: HerdrBowtie,
     pub fresh_agent_waits: FreshAgentWaits,
     pub references: Option<change_references_finder::ReferencesFinder>,
 }
@@ -306,7 +303,6 @@ impl ExploreSession {
             forks,
             talk_quiet,
             hooks,
-            herdr_bowtie,
             fresh_agent_waits,
             references,
         } = collaborators;
@@ -314,7 +310,6 @@ impl ExploreSession {
             agents: Arc::clone(&agents) as Arc<dyn AgentPort>,
             hooks: hooks.clone(),
             prompts: prompts.clone(),
-            herdr_bowtie,
             waits: fresh_agent_waits,
         };
         Self {
@@ -355,23 +350,12 @@ impl ExploreSession {
             }
             Input::StorageChanged => self.storage_changed(),
             Input::Page { command, reply } => self.page_command(command, reply),
-            news @ (Input::RunAhead(_)
-            | Input::FreshAgent(_)
-            | Input::ImplementationWorker(_)
-            | Input::RoundMessage(_)) => self.background_news(news),
+            Input::RunAhead(input) => self.run_ahead_input(input),
+            Input::FreshAgent(input) => self.handle_fresh_agent(input),
+            Input::RoundMessage(message) => self.run_ahead_round_message(&message),
         }
         self.run_ahead_reconcile();
         self.publish_page();
-    }
-
-    fn background_news(&mut self, news: Input) {
-        match news {
-            Input::RunAhead(input) => self.run_ahead_input(input),
-            Input::FreshAgent(input) => self.handle_fresh_agent(input),
-            Input::ImplementationWorker(input) => self.implementation_worker(input),
-            Input::RoundMessage(message) => self.run_ahead_round_message(&message),
-            _ => {}
-        }
     }
 
     fn handle_fresh_agent(&mut self, input: FreshAgentInput) {
@@ -420,7 +404,7 @@ impl ExploreSession {
             Command::Implement(request) => {
                 let _ = self.implement(request);
             }
-            Command::CancelImplementation => self.cancel_implementation(),
+            Command::CancelImplementation => self.state.implementation = None,
             Command::CancelAnswer(answer) => {
                 let _ = self.cancel_answer(answer, cancel::Cancel::Latest);
             }
@@ -436,7 +420,6 @@ impl ExploreSession {
         self.state.renew_access();
         self.state.stop_turn_activity();
         self.state.pending = None;
-        self.cancel_implementation();
         self.state.implementation = None;
         if let Some(request) = waited {
             let _ = self.retry(request);

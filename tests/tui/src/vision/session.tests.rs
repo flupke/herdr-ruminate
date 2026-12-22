@@ -13,11 +13,14 @@ struct Fixture {
 
 impl Fixture {
     fn start() -> (Self, Screen) {
-        Self::start_with(true)
+        Self::start_with(AgentLaunch {
+            hooks: true,
+            by_herdr_bowtie: false,
+        })
     }
 
     // The bubblewrap sandbox does not show the host's `/tmp`.
-    fn start_with(agent_hooks: bool) -> (Self, Screen) {
+    fn start_with(launch: AgentLaunch) -> (Self, Screen) {
         let sessions = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/vision-tests");
         fs::create_dir_all(&sessions).unwrap();
         let directory = tempfile::tempdir_in(sessions).unwrap();
@@ -28,7 +31,7 @@ impl Fixture {
             &StartOptions {
                 repository: RepoType::Jj,
                 seed: Seed::sample(),
-                agent_hooks,
+                launch,
             },
             directory.path().join("session"),
         )
@@ -151,16 +154,34 @@ fn start_explore_via_ws(page_url: &str) -> Value {
             "start": start_token,
         }
     });
-    write_ws_text(&mut stream, &rpc.to_string());
+    call_page(&mut stream, &rpc);
+    state
+}
+
+fn implement_via_ws(page_url: &str, tasks: &str) {
+    let mut stream = connect_explore_ws(page_url);
+    let state = read_ws_state(&mut stream);
+    let rpc = serde_json::json!({
+        "id": 1,
+        "method": "implement",
+        "params": {
+            "conclusion": state["conclusion"]["request"],
+            "replaces": null,
+            "text": tasks,
+        }
+    });
+    call_page(&mut stream, &rpc);
+}
+
+fn call_page(stream: &mut std::net::TcpStream, rpc: &Value) {
+    write_ws_text(stream, &rpc.to_string());
     loop {
-        let frame = read_ws_text(&mut stream);
-        let message: Value = serde_json::from_str(&frame).unwrap();
-        if message["id"] == 1 {
+        let message: Value = serde_json::from_str(&read_ws_text(stream)).unwrap();
+        if message["id"] == rpc["id"] {
             assert_eq!(message["result"]["applied"], true, "{message}");
-            break;
+            return;
         }
     }
-    state
 }
 
 fn read_ws_text(stream: &mut std::net::TcpStream) -> String {
@@ -486,6 +507,47 @@ fn the_fake_agent_revises_the_open_question_in_the_pane() {
 }
 
 #[test]
+fn a_worker_of_herdr_bowtie_keeps_its_session_through_a_round_and_the_implementation() {
+    const TASKS: &str = "Test the helpers on their limits.";
+    let (mut fixture, _) = Fixture::start_with(AgentLaunch {
+        hooks: true,
+        by_herdr_bowtie: true,
+    });
+    let session = fixture.session.forks(None, GUARD).unwrap()["agent"]["session"].clone();
+    ask_with_run_ahead(&mut fixture);
+    fixture.keys(&["1"]);
+    fixture.paste("Keep both.");
+    fixture.keys(&["ctrl+enter"]);
+    let answered = fixture.session.next_turn(None, GUARD).unwrap();
+    assert_eq!(answered["kind"], "wakeup", "{answered}");
+    let conclusion: Value =
+        serde_json::from_str(include_str!("../../examples/conclusion.json")).unwrap();
+    let mut arguments = conclusion["arguments"].clone();
+    arguments["to_be_implemented"] = TASKS.into();
+    let (reply, _) = fixture
+        .session
+        .reply(
+            &mut fixture.vision,
+            answered["turn"].as_u64().unwrap(),
+            "submit-conclusion",
+            arguments,
+        )
+        .unwrap();
+    assert_eq!(reply["isError"], false, "{reply}");
+    fixture.wait_for("To be implemented");
+
+    let page = fixture.session.explore_page(&fixture.vision).unwrap();
+    implement_via_ws(&page, TASKS);
+
+    let implement = fixture.session.next_turn(None, GUARD).unwrap();
+    assert_eq!(implement["kind"], "implement", "{implement}");
+    assert!(implement["text"].as_str().unwrap().contains(TASKS));
+    let after = fixture.session.forks(None, GUARD).unwrap();
+    assert_eq!(after["agent"]["session"], session, "{after}");
+    assert_eq!(after["agent"]["resumed"], serde_json::json!([]), "{after}");
+}
+
+#[test]
 fn fork_submit_plays_a_fork_and_a_bare_answer_continues_as_it() {
     let (mut fixture, _) = Fixture::start();
     fixture.wait_for("math.rs");
@@ -789,7 +851,10 @@ fn a_prompt_typed_to_the_agent_moves_its_conversation_past_the_forks() {
 
 #[test]
 fn an_agent_without_the_plugin_hooks_is_never_forked() {
-    let (mut fixture, _) = Fixture::start_with(false);
+    let (mut fixture, _) = Fixture::start_with(AgentLaunch {
+        hooks: false,
+        by_herdr_bowtie: false,
+    });
     ask_with_run_ahead(&mut fixture);
 
     let screen = answer_bare_and_ask_again(&mut fixture);

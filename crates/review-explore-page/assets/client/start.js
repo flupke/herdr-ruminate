@@ -87,7 +87,7 @@ export function startCover(start, review, tally) {
         h(
           'p',
           { class: 'hint', id: 'start-about' },
-          'A fresh agent explains the design, then asks one question at a time. It replaces the agent beside the review pane when herdr-bowtie started it; another agent starts a new conversation.',
+          'The agent beside the review pane explains the design, then asks one question at a time. An agent that herdr-bowtie started keeps its session; Claude Code that you opened yourself starts a new conversation.',
         ),
       ),
     ),

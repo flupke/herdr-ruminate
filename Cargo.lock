@@ -1477,8 +1477,6 @@ dependencies = [
  "herdr-client",
  "review-store",
  "review-thread-service",
- "serde",
- "serde_json",
  "tempfile",
 ]
 

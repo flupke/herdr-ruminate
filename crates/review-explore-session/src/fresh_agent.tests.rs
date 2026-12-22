@@ -1,21 +1,10 @@
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
-
 use review_explore::{Command, RoundChoices};
 use review_explore_page::{CommandRefusal, PageCommand, RoundStage};
 
 use super::*;
 
 impl Harness {
-    pub(super) fn install_herdr_bowtie(&mut self, script: &str) {
-        let program = self.state.path().join("herdr-bowtie");
-        fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
-        self.herdr_bowtie = HerdrBowtie::at(program);
-        self.reopen();
-    }
-
-    pub(super) fn set_status(&self, status: AgentStatus) {
+    fn set_status(&self, status: AgentStatus) {
         let mut agent = agent();
         agent.agent_status = status;
         self.agents.upsert_agent(agent);
@@ -37,54 +26,42 @@ impl Harness {
     }
 }
 
-const REFUSAL: &str = "the task has background work";
-
 #[test]
-fn a_refused_replacement_stops_a_start_from_the_page_and_shows_why() {
+fn a_round_and_its_implementation_run_in_the_session_herdr_bowtie_started() {
     let mut harness = Harness::start();
-    harness.install_herdr_bowtie(&format!("echo '{REFUSAL}' >&2; exit 1"));
-
-    assert_eq!(harness.start_on_page(), Ok(()));
-
-    assert!(harness.next::<ui_events::ExplorePageStart>().0.is_ok());
-    assert_eq!(
-        harness.next::<ui_events::ExplorePageStart>().0,
-        Err(REFUSAL.into())
+    let mut worker = agent();
+    worker.agent = Some("claude".into());
+    let session = worker.agent_session.as_mut().unwrap();
+    session.agent = "claude".into();
+    harness.agents.upsert_agent(worker.clone());
+    harness.agents.set_command(
+        &PaneId(PANE.into()),
+        &[
+            "claude",
+            "--settings",
+            "/home/a/.local/share/herdr-bowtie/agents/master/7/claude-settings.json",
+        ],
     );
-    assert!(matches!(
-        harness.page.stage(),
-        RoundStage::StartFailed { .. }
-    ));
-    assert!(harness.agents.prompts().is_empty());
-}
 
-#[test]
-fn a_start_that_can_start_no_round_replaces_no_agent() {
-    let mut harness = Harness::start();
-    let asked = harness.state.path().join("asked");
-    harness.install_herdr_bowtie(&format!("touch '{}'; exit 4", asked.display()));
-    let (snapshot, reviewed) = harness.review_everything();
-    harness.session.marks_changed(&snapshot, &reviewed);
-
-    assert!(harness.start_on_page().is_err());
-    assert!(!asked.exists(), "the agent beside the pane stays");
-}
-
-#[test]
-fn the_kickoff_goes_to_the_agent_that_took_the_place_of_the_earlier_one() {
-    let mut harness = Harness::start();
-    harness.install_herdr_bowtie("echo '{\"terminal\":\"new-pane\"}'");
-    let mut new = agent();
-    new.pane_id = PaneId("new-pane".into());
-    new.agent_session.as_mut().unwrap().value = "new-session".into();
-    harness.agents.upsert_agent(new);
-
-    assert_eq!(harness.start_on_page(), Ok(()));
+    harness.conclude();
+    let conclusion = harness.conclusion_request();
+    assert_eq!(
+        harness.implement_on_page(&conclusion, None, "Add a test."),
+        Ok(())
+    );
 
     harness.threads.prompt_sender().flush();
     let prompts = harness.agents.prompts();
-    assert_eq!(prompts.len(), 1);
-    assert_eq!(prompts[0].pane_id, PaneId("new-pane".into()));
+    assert!(
+        prompts.last().unwrap().text.contains("Add a test."),
+        "{prompts:?}"
+    );
+    assert!(
+        prompts
+            .iter()
+            .all(|prompt| prompt.pane_id == worker.pane_id && prompt.text != "/clear"),
+        "{prompts:?}"
+    );
 }
 
 #[test]

@@ -7,10 +7,6 @@ pub enum Step {
     AgentWorks,
     AgentAsks,
     PromptOnItsWay,
-    Replacing,
-    NewAgentStarts,
-    NewAgentWorks,
-    NewAgentAsks,
     NewConversation,
     InputLine(PromptWait),
 }
@@ -21,12 +17,6 @@ impl fmt::Display for Step {
             Self::AgentWorks => "Waiting for the agent beside the pane to finish its turn…",
             Self::AgentAsks => "Waiting for you to answer what the agent beside the pane asks…",
             Self::PromptOnItsWay => "Waiting for a prompt on its way to the agent beside the pane…",
-            Self::Replacing => "herdr-bowtie replaces the agent beside the pane…",
-            Self::NewAgentStarts => "Waiting for the new agent to start…",
-            Self::NewAgentWorks => {
-                "Waiting for the new agent to finish the first turn herdr-bowtie gave it…"
-            }
-            Self::NewAgentAsks => "Waiting for you to answer what the new agent asks…",
             Self::NewConversation => "Starting a new conversation in the agent beside the pane…",
             Self::InputLine(wait) => {
                 return write!(formatter, "Waiting to start a new conversation: {wait}.");

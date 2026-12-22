@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use vision_mcp::{Screen, Vision, VisionTools};
 
 use super::scratch::Seed;
-use super::session::{Session, StartOptions, from_eyre};
+use super::session::{AgentLaunch, Session, StartOptions, from_eyre};
 
 const MAX_WAIT_MS: u64 = 60_000;
 
@@ -51,6 +51,10 @@ struct StartInput {
     /// run-ahead needs: true by default. Without them, run-ahead takes no fork, and each answer
     /// says nothing was prepared: under herdr-core the hook is what names the agent's session.
     agent_hooks: Option<bool>,
+    /// Start the fake agent with the arguments of an agent of herdr-bowtie, whose session a Start
+    /// keeps; false by default, where a Start types `/clear`.
+    #[serde(default)]
+    herdr_bowtie: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -379,7 +383,10 @@ impl Server {
                     RepositoryKind::Git => RepoType::Git,
                 },
                 seed,
-                agent_hooks: input.agent_hooks.unwrap_or(true),
+                launch: AgentLaunch {
+                    hooks: input.agent_hooks.unwrap_or(true),
+                    by_herdr_bowtie: input.herdr_bowtie,
+                },
             };
             let directory = setup.sessions.join(format!(
                 "{}-{}",

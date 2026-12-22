@@ -5,14 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
-description = "Puts a fresh agent beside the review pane: before an Explore round, herdr-bowtie's or a new conversation of the agent that is there; after it, herdr-bowtie's worker that implements the conclusion."
+description = "Gets the agent beside the review pane ready for an Explore round: an agent of herdr-bowtie keeps its session, and another one starts a new conversation."
 
 [dependencies]
 agent-hooks = { path = "../agent-hooks" }
 herdr-client = { path = "../herdr-client" }
 review-thread-service = { path = "../review-thread-service" }
-serde.workspace = true
-serde_json.workspace = true
 
 [dev-dependencies]
 herdr-client = { path = "../herdr-client", features = ["memory"] }

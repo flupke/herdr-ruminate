@@ -12,7 +12,7 @@ use review_test_support::{ReviewRepositoryFixture, repository_fixture};
 use review_ui::{Action, Theme};
 use ui_events::{RepositoryChanged, RepositoryRefreshFinished};
 
-use super::{Effects, FreshAgentSetup, Outputs, RunAheadSetup, Setup};
+use super::{Effects, Outputs, RunAheadSetup, Setup};
 use crate::runtime::events;
 
 pub(in crate::runtime) struct EffectsFixture {
@@ -65,13 +65,10 @@ impl EffectsFixture {
                 waits: review_run_ahead::ForkWaits::default(),
                 talk_quiet: Duration::ZERO,
             },
-            fresh_agent: FreshAgentSetup {
-                herdr_bowtie: fresh_agent::HerdrBowtie::absent(),
-                waits: fresh_agent::Waits {
-                    settle: Duration::ZERO,
-                    poll: Duration::from_millis(1),
-                    ..fresh_agent::Waits::default()
-                },
+            fresh_agent_waits: fresh_agent::Waits {
+                settle: Duration::ZERO,
+                poll: Duration::from_millis(1),
+                ..fresh_agent::Waits::default()
             },
         };
         configure(&mut setup);

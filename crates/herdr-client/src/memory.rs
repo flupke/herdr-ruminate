@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use crate::client::EventCanceller;
 use crate::protocol::{
-    Agent, AgentHost, AgentPort, AgentStatus, HerdrEvent, PaneId, PaneProcessInfo, PromptWait,
-    SessionReport, SessionSnapshot,
+    Agent, AgentHost, AgentPort, AgentStatus, HerdrEvent, PaneId, PaneProcess, PaneProcessInfo,
+    PromptWait, SessionReport, SessionSnapshot,
 };
 use crate::{Error, Result};
 
@@ -31,6 +31,7 @@ struct Host {
     session: SessionSnapshot,
     agents: Vec<Agent>,
     process_groups: HashMap<PaneId, u32>,
+    processes: HashMap<PaneId, Vec<PaneProcess>>,
     prompts: Vec<SentPrompt>,
     swallowing: HashSet<PaneId>,
     announces_sessions: bool,
@@ -67,6 +68,15 @@ impl InMemoryAgents {
     pub fn remove_agent(&self, pane_id: &PaneId) {
         self.host().agents.retain(|agent| agent.pane_id != *pane_id);
         self.0.changed.notify_all();
+    }
+
+    pub fn set_command(&self, pane_id: &PaneId, argv: &[&str]) {
+        let process = PaneProcess {
+            pid: 1,
+            name: argv.first().copied().unwrap_or_default().to_owned(),
+            argv: Some(argv.iter().map(|argument| (*argument).to_owned()).collect()),
+        };
+        self.host().processes.insert(pane_id.clone(), vec![process]);
     }
 
     pub fn set_process_group(&self, pane_id: &PaneId, group: u32) {
@@ -192,7 +202,7 @@ impl AgentPort for InMemoryAgents {
         Ok(PaneProcessInfo {
             pane_id: pane_id.clone(),
             foreground_process_group_id: host.process_groups.get(pane_id).copied(),
-            foreground_processes: Vec::new(),
+            foreground_processes: host.processes.get(pane_id).cloned().unwrap_or_default(),
         })
     }
 

@@ -26,10 +26,16 @@ pub(crate) const AGENT: &str = "agent";
 // Linux limits a Unix socket's path to 107 bytes.
 const EVENTS_SOCKET: &str = "fake-agent.sock";
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct AgentLaunch {
+    pub(super) hooks: bool,
+    pub(super) by_herdr_bowtie: bool,
+}
+
 pub(crate) struct StartOptions {
     pub(crate) repository: RepoType,
     pub(crate) seed: Seed,
-    pub(crate) agent_hooks: bool,
+    pub(super) launch: AgentLaunch,
 }
 
 struct Terminals {
@@ -45,7 +51,7 @@ pub(crate) struct Session {
     events: Events,
     scratch: Scratch,
     reviewer_program: PathBuf,
-    agent_hooks: bool,
+    launch: AgentLaunch,
     agent: ScriptedAgent,
 }
 
@@ -80,7 +86,7 @@ impl Session {
                 &json!({"name": "reviewer vision", "folder": scratch.root()}).to_string(),
             ])
             .map_err(from_eyre)?;
-        let terminals = open_terminals(&vision, &scratch, &reviewer, options.agent_hooks, &events)?;
+        let terminals = open_terminals(&vision, &scratch, &reviewer, options.launch, &events)?;
         // herdr-app opens a new space with a shell in its first tab.
         do_command(&vision, "tab.close", &json!({"id": string(&space["tab"])?}))?;
         let agent = ScriptedAgent::new(scratch.turns(), scratch.api_port());
@@ -90,7 +96,7 @@ impl Session {
             events,
             scratch,
             reviewer_program: reviewer,
-            agent_hooks: options.agent_hooks,
+            launch: options.launch,
             agent,
         };
         let screen = session.first_screen(&vision)?;
@@ -120,8 +126,8 @@ impl Session {
             "directory": self.scratch.directory(),
             "sandbox": vision.sandbox().directory(),
             "agent_swallows_prompts": self.scratch.agent_directory().swallow(),
-            "herdr_bowtie_answer": self.scratch.herdr_bowtie_answer(),
-            "agent_hooks": self.agent_hooks,
+            "agent_hooks": self.launch.hooks,
+            "herdr_bowtie": self.launch.by_herdr_bowtie,
             "run_ahead_log": self.scratch.run_ahead_log(),
             "claude_config": self.scratch.claude_config(),
             "page_port": self.scratch.page_port(),
@@ -328,12 +334,12 @@ impl Session {
         if let Some(workspace) = workspace {
             self.scratch.enter_workspace(workspace)?;
         }
-        self.agent_hooks = agent_hooks.unwrap_or(self.agent_hooks);
+        self.launch.hooks = agent_hooks.unwrap_or(self.launch.hooks);
         let (agent, agent_pane) = open_agent(
             vision,
             &self.scratch,
             &self.reviewer_program,
-            self.agent_hooks,
+            self.launch,
             &self.events,
         )?;
         // herdr-app refuses to close a space's last pane without a confirmation.
@@ -396,10 +402,10 @@ fn open_terminals(
     vision: &Vision,
     scratch: &Scratch,
     reviewer: &Path,
-    agent_hooks: bool,
+    launch: AgentLaunch,
     events: &Events,
 ) -> Result<Terminals> {
-    let (agent, agent_pane) = open_agent(vision, scratch, reviewer, agent_hooks, events)?;
+    let (agent, agent_pane) = open_agent(vision, scratch, reviewer, launch, events)?;
     open_reviewer(vision, scratch, reviewer, agent, agent_pane)
 }
 
@@ -407,7 +413,7 @@ fn open_agent(
     vision: &Vision,
     scratch: &Scratch,
     reviewer: &Path,
-    agent_hooks: bool,
+    launch: AgentLaunch,
     events: &Events,
 ) -> Result<(String, String)> {
     let session = format!(
@@ -420,7 +426,7 @@ fn open_agent(
         vision,
         "terminal.open",
         &json!({
-            "argv": scratch.agent_command(reviewer, &session, agent_hooks, &events_socket),
+            "argv": scratch.agent_command(reviewer, &session, launch, &events_socket),
             "folder": scratch.root(),
             "place": "tab",
             "name": "fake agent",

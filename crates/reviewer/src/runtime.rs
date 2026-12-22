@@ -66,7 +66,7 @@ use terminal::{PaneBackend, TerminalBackend};
 use ui_events::{AnimationTick, RepositoryRefreshStarted, ToastExpirationTick};
 
 use crate::watcher::RepositoryWatcher;
-use effects::{Effects, FreshAgentSetup, Outputs, RunAheadSetup, Setup};
+use effects::{Effects, Outputs, RunAheadSetup, Setup};
 use route::{
     ApplicationTick, InputAcknowledged, RepositoryRefreshDue, Route, StopRequested, TerminalFailed,
     TerminalFocused,
@@ -206,7 +206,7 @@ impl Runtime {
                     waits: review_run_ahead::ForkWaits::default(),
                     talk_quiet: explore_session::TALK_QUIET,
                 },
-                fresh_agent: FreshAgentSetup::installed(),
+                fresh_agent_waits: fresh_agent::Waits::default(),
             },
             &Outputs {
                 background: event_sender.clone(),

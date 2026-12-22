@@ -26,8 +26,6 @@ mod diagram;
 mod fresh_agent;
 #[path = "front_ends.tests.rs"]
 mod front_ends;
-#[path = "implementation_worker.tests.rs"]
-mod implementation_worker;
 #[path = "mark_tally.tests.rs"]
 mod mark_tally;
 #[path = "not_started.tests.rs"]
@@ -67,7 +65,6 @@ struct Harness {
     threads: review_thread_service::Worker,
     forks: run_ahead::FakeForks,
     hooks: Option<Arc<agent_hooks::AgentHooks>>,
-    herdr_bowtie: HerdrBowtie,
     files: Box<dyn ReviewRepositoryFixture>,
     state: TempDir,
     run_ahead_unavailable: Vec<Option<String>>,
@@ -125,7 +122,6 @@ impl Harness {
                 forks: Arc::new(run_ahead::FakeForks::default()),
                 talk_quiet: TALK_QUIET,
                 hooks: None,
-                herdr_bowtie: HerdrBowtie::absent(),
                 fresh_agent_waits: fresh_agent_waits(),
                 references: None,
             }),
@@ -145,7 +141,6 @@ impl Harness {
             threads,
             forks,
             hooks: None,
-            herdr_bowtie: HerdrBowtie::absent(),
             files,
             state,
             run_ahead_unavailable: Vec::new(),
@@ -180,7 +175,6 @@ impl Harness {
             forks: Arc::new(self.forks.clone()),
             talk_quiet: TALK_QUIET,
             hooks: self.hooks.clone(),
-            herdr_bowtie: self.herdr_bowtie.clone(),
             fresh_agent_waits: fresh_agent_waits(),
             references: None,
         });
@@ -489,7 +483,6 @@ fn fresh_agent_waits() -> FreshAgentWaits {
     FreshAgentWaits {
         settle: Duration::ZERO,
         poll: Duration::from_millis(1),
-        first_turn: Duration::ZERO,
         ..FreshAgentWaits::default()
     }
 }

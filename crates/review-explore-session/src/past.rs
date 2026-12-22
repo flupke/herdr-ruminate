@@ -220,7 +220,6 @@ fn saved_stage(
         round,
         LatestTurn {
             sending: false,
-            step: None,
             takes_quiz_answers: false,
             paths: &BTreeMap::new(),
         },
