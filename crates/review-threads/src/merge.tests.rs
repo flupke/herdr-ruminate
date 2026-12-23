@@ -167,6 +167,7 @@ fn a_thread_keeps_its_draft_and_gains_the_drafts_of_other_threads() {
     let source = Arc::new(ThreadSource {
         anchor: anchor(),
         excerpt: "+original".into(),
+        group: None,
     });
     let mut kept = Draft::start("a.rs".into(), source.clone());
     kept.text = "Kept".into();

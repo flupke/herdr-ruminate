@@ -75,6 +75,7 @@ impl HunkFixture {
                 rows: open,
                 old_content: Some(reviewed),
                 new_content: Some(current),
+                group: None,
             })
             .unwrap();
     }

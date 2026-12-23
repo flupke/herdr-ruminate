@@ -12,7 +12,7 @@ use review_repository::repository::{
 };
 use ui_actions::{Action, RepositoryAction};
 use ui_events::{
-    CurrentReviewLocationChanged, RepositoryChanged, RepositoryRefreshFinished,
+    CurrentReviewLocationChanged, PointerInputKind, RepositoryChanged, RepositoryRefreshFinished,
     RepositoryRefreshStarted, ReviewLocation, ReviewLocationJumped, ReviewLocationRestoreRequested,
     RevisionCandidatesLoaded, RevisionEditFailed, RevisionHistoryLoadId, RevisionHistoryLoaded,
     RevisionProgressLoaded, RevisionSelectorRequested, ToastRequested, ViewportChanged,
@@ -84,6 +84,13 @@ impl RevisionComponent {
         self.modal_area().is_some()
     }
 
+    pub const fn takes_drags(&self) -> bool {
+        matches!(
+            self.state,
+            Some(RevisionNavigationState::SelectingHistory { .. })
+        )
+    }
+
     pub fn render(&self, area: Rect, buffer: &mut Buffer) {
         match &self.state {
             Some(RevisionNavigationState::Selecting {
@@ -111,8 +118,19 @@ impl RevisionComponent {
     }
 
     fn pointer_input(&mut self, input: ModalPointerInput) {
-        if input == ModalPointerInput::Dismiss {
+        let ModalPointerInput::Deliver(input) = input else {
             self.state = None;
+            return;
+        };
+        let Some(RevisionNavigationState::SelectingHistory { selection, .. }) = &mut self.state
+        else {
+            return;
+        };
+        match (input.kind, input.position) {
+            (PointerInputKind::Click, Some(position)) => selection.press(self.viewport, position),
+            (PointerInputKind::Drag, Some(position)) => selection.drag(self.viewport, position),
+            (PointerInputKind::Release, _) => selection.release(),
+            _ => {}
         }
     }
 
@@ -388,6 +406,11 @@ impl RevisionComponent {
                 let origin = origin.clone();
                 vec![self.begin_edit_change_id(change_id, &origin)]
             }
+            RevisionHistoryInputResult::ReviewCommits(range) => {
+                let origin = origin.clone();
+                self.leave_for(range.last.clone(), &origin);
+                vec![Action::Repository(RepositoryAction::ReviewCommits(range))]
+            }
         }
     }
 
@@ -397,16 +420,20 @@ impl RevisionComponent {
     }
 
     fn begin_edit_change_id(&mut self, change_id: ChangeId, origin: &ReviewLocation) -> Action {
-        let destination = origin.for_review_unit(change_id.review_unit().clone());
+        self.leave_for(change_id.clone(), origin);
+        Action::Repository(RepositoryAction::EditRevision { change_id })
+    }
+
+    fn leave_for(&mut self, target_change_id: ChangeId, origin: &ReviewLocation) {
+        let destination = origin.for_review_unit(target_change_id.review_unit().clone());
         self.events.publish(ReviewLocationJumped {
             origin: origin.clone(),
             target: destination.clone(),
         });
         self.state = Some(RevisionNavigationState::Editing {
-            target_change_id: change_id.clone(),
+            target_change_id,
             destination,
         });
-        Action::Repository(RepositoryAction::EditRevision { change_id })
     }
 }
 

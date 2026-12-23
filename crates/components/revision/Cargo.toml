@@ -14,6 +14,7 @@ ratatui.workspace = true
 review-repository = { path = "../../review-repository" }
 toasts = { path = "../../toasts" }
 ui-actions = { path = "../../ui-actions" }
+ui-controls = { path = "../../ui-controls" }
 ui-events = { path = "../../ui-events" }
 ui-panes = { path = "../../ui-panes" }
 ui-shortcuts = { path = "../../ui-shortcuts" }

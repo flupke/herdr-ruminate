@@ -64,10 +64,12 @@ impl Fixture {
     }
 
     fn ask(&mut self) {
+        self.ask_with(&example_question());
+    }
+
+    fn ask_with(&mut self, question: &Value) {
         let kickoff = self.session.next_turn(None, GUARD).unwrap();
         assert_eq!(kickoff["kind"], "kickoff", "{kickoff}");
-        let question: Value =
-            serde_json::from_str(include_str!("../../examples/question.json")).unwrap();
         let (reply, _) = self
             .session
             .reply(
@@ -87,6 +89,10 @@ impl Fixture {
         let page = self.session.explore_page(&self.vision).unwrap();
         start_explore_via_ws(&page)
     }
+}
+
+fn example_question() -> Value {
+    serde_json::from_str(include_str!("../../examples/question.json")).unwrap()
 }
 
 fn connect_explore_ws(page_url: &str) -> std::net::TcpStream {
@@ -350,6 +356,84 @@ fn marks_made_in_one_jj_workspace_show_in_another_workspace_of_the_repository() 
     assert_ne!(fixture.session.scratch.root(), main);
     let screen = fixture.wait_for("○ sample.rs");
     assert!(screen.text.contains("✓ notes.md"), "{}", screen.text);
+}
+
+fn add_a_second_commit(fixture: &mut Fixture) {
+    fixture.wait_for("○ notes.md");
+    fixture.session.scratch.commit(
+        "Second commit",
+        "sample.rs",
+        "pub fn after_second_review() {}\n",
+    );
+    fixture.wait_for("Second commit");
+}
+
+fn pick_the_two_last_commits(fixture: &mut Fixture) -> Screen {
+    fixture.keys(&["v", "v"]);
+    fixture.wait_for("mark a range");
+    fixture.keys(&["space"]);
+    fixture.wait_for("mark the other end");
+    fixture.keys(&["j", "space"]);
+    fixture.wait_for("review 2 commits");
+    fixture.keys(&["enter"]);
+    fixture.wait_for("2 commits: ")
+}
+
+fn assert_each_commit_reads_the_shared_file(fixture: &mut Fixture) {
+    fixture.keys(&["v", "v"]);
+    fixture.wait_for("mark a range");
+    fixture.keys(&["enter"]);
+    fixture.wait_for("Second commit  ");
+    let last = fixture.wait_for("100% reviewed");
+    assert!(!last.text.contains("2 commits: "), "{}", last.text);
+
+    fixture.keys(&["v", "v"]);
+    fixture.wait_for("mark a range");
+    fixture.keys(&["j", "enter"]);
+    let first = fixture.wait_for("notes.md");
+    assert!(first.text.contains("✓ sample.rs"), "{}", first.text);
+    assert!(!first.text.contains("100% reviewed"), "{}", first.text);
+}
+
+#[test]
+fn a_line_two_commits_changed_marked_in_their_group_reads_as_reviewed_in_each() {
+    let (mut fixture, _) = Fixture::start();
+    add_a_second_commit(&mut fixture);
+    let second = fixture.wait_for("+1 -1");
+    assert!(!second.text.contains("notes.md"), "{}", second.text);
+
+    pick_the_two_last_commits(&mut fixture);
+    let group = fixture.wait_for("○ notes.md");
+    assert!(group.text.contains("○ sample.rs"), "{}", group.text);
+    fixture.keys(&["space"]);
+    let marked = fixture.wait_for("✓ sample.rs");
+    assert!(marked.text.contains("○ notes.md"), "{}", marked.text);
+
+    assert_each_commit_reads_the_shared_file(&mut fixture);
+}
+
+#[test]
+fn an_explore_round_on_a_group_marks_each_of_its_commits() {
+    let (mut fixture, _) = Fixture::start();
+    add_a_second_commit(&mut fixture);
+    pick_the_two_last_commits(&mut fixture);
+    fixture.keys(&["e"]);
+
+    let started = fixture.start_from_page();
+    assert!(
+        started["review"].to_string().contains("2 commits: "),
+        "{started}"
+    );
+    let mut question = example_question();
+    question["arguments"]["update"]["not_relevant"] =
+        json!([{"path": "sample.rs", "side": "new", "lines": null, "reason": "follows_code"}]);
+    fixture.ask_with(&question);
+    fixture.keys(&["1", "ctrl+enter"]);
+    fixture.wait_for("You: Keep as written");
+    fixture.keys(&["f"]);
+    fixture.wait_for("✓ sample.rs");
+
+    assert_each_commit_reads_the_shared_file(&mut fixture);
 }
 
 #[test]

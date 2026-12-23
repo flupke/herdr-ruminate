@@ -861,3 +861,24 @@ fn every_file_a_turn_names_is_a_file_of_that_turn() {
         }
     }
 }
+
+#[test]
+fn a_group_gives_its_base_to_diff_from_and_to_send_back() {
+    let mut comparison = comparison();
+    let alone = turn_of(&comparison, true, |_| {});
+    let mut group = jj("2 commits");
+    group["Jj"]["group"] = serde_json::json!({"base": "root", "commits": [jj("First")]});
+    comparison.base = Some(serde_json::from_value(group).unwrap());
+    comparison.checkpoint.base = Some("root".into());
+    let turn = turn_of(&comparison, true, |_| {});
+
+    let index = file(&turn, INDEX).unwrap();
+    assert!(index.contains(include_str!("rules/sources-jj-group.md").trim()));
+    assert!(!index.contains(include_str!("rules/sources-jj.md").trim()));
+    assert!(
+        file(&turn, "turn.md")
+            .unwrap()
+            .contains("Checkpoint: c\nBase: root\n")
+    );
+    assert!(!file(&alone, "turn.md").unwrap().contains("\nBase: "));
+}

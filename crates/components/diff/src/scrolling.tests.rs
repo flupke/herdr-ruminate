@@ -55,6 +55,7 @@ impl Scrolling {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         });
     }
 

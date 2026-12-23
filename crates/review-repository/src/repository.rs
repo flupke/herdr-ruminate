@@ -22,12 +22,14 @@ use review_types::ReviewUnit;
 mod comparison_plan;
 mod evolution;
 mod git;
+mod group;
 mod jj;
 mod watch;
 mod workspaces;
 
 pub use comparison_plan::{BaselineComparison, BaselineComparisonPlan, BaselineComparisonResults};
 pub use evolution::{Candidate, ChangeEvolution};
+pub use group::{CommitGroup, CommitRange, RangeRefusal};
 pub use watch::{MetadataScope, MetadataWatch, WatchPlan};
 
 const COMMAND_OUTPUT_LIMIT: usize = 256 * 1024 * 1024;
@@ -365,6 +367,8 @@ pub enum SnapshotIdentity {
         display_id: String,
         #[serde(default)]
         names: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        group: Option<CommitGroup>,
     },
     Git {
         base_tree: ReviewUnit,
@@ -375,7 +379,56 @@ pub enum SnapshotIdentity {
 
 impl SnapshotIdentity {
     pub fn review_checkpoint(&self) -> review_source::ReviewCheckpoint {
-        review_source::ReviewCheckpoint::new(self.review_unit().clone(), self.snapshot_id())
+        review_source::ReviewCheckpoint {
+            base: self.group().map(|group| group.base.as_str().to_owned()),
+            ..review_source::ReviewCheckpoint::new(self.review_unit().clone(), self.snapshot_id())
+        }
+    }
+
+    pub fn is_at(&self, checkpoint: &review_source::ReviewCheckpoint) -> bool {
+        &self.review_checkpoint() == checkpoint
+    }
+
+    pub fn group(&self) -> Option<&CommitGroup> {
+        match self {
+            Self::Jj { group, .. } => group.as_ref(),
+            Self::Git { .. } => None,
+        }
+    }
+
+    pub fn range(&self) -> Option<CommitRange> {
+        self.group().and_then(CommitGroup::range)
+    }
+
+    pub fn commits(&self) -> &[Self] {
+        self.group()
+            .map_or(std::slice::from_ref(self), |group| &group.commits)
+    }
+
+    pub fn review_units(&self) -> impl Iterator<Item = &ReviewUnit> {
+        self.commits().iter().map(Self::review_unit)
+    }
+
+    fn in_group(mut self, commits: CommitGroup) -> Self {
+        if let Self::Jj {
+            description,
+            display_id,
+            names,
+            group,
+            ..
+        } = &mut self
+        {
+            *description = commits.description();
+            *display_id = commits.display_id();
+            *names = commits
+                .commits
+                .iter()
+                .rev()
+                .flat_map(|commit| commit.names().iter().cloned())
+                .collect();
+            *group = Some(commits);
+        }
+        self
     }
 
     pub fn review_unit(&self) -> &ReviewUnit {
@@ -392,7 +445,7 @@ impl SnapshotIdentity {
     }
 
     pub fn same_snapshot(&self, other: &Self) -> bool {
-        self.review_unit() == other.review_unit() && self.snapshot_id() == other.snapshot_id()
+        self.review_checkpoint() == other.review_checkpoint()
     }
 
     pub fn display_id(&self) -> &str {
@@ -510,6 +563,20 @@ trait RepositoryBackend: std::fmt::Debug + Send + Sync {
     ) -> Result<Vec<RevisionCandidate>>;
     fn revision_history(&self, repository: &Repository) -> Result<Vec<RevisionHistoryLine>>;
     fn edit_revision(&self, repository: &Repository, change_id: &ChangeId) -> Result<RevisionEdit>;
+    fn commit_snapshots(
+        &self,
+        _repository: &Repository,
+        _group: &CommitGroup,
+    ) -> Result<Vec<Snapshot>> {
+        Err(RangeRefusal::NotJj.into())
+    }
+    fn resolve_range(&self, _repository: &Repository, _revset: &str) -> Result<CommitRange> {
+        Err(RangeRefusal::NotJj.into())
+    }
+    fn range(&self) -> Option<CommitRange> {
+        None
+    }
+    fn set_range(&self, _range: Option<CommitRange>) {}
     fn evolution(
         &self,
         repository: &Repository,
@@ -538,6 +605,19 @@ pub enum RevisionEdit {
     OtherWorkspace { workspaces: Vec<String> },
 }
 
+impl RevisionEdit {
+    pub fn refusal(&self) -> Option<String> {
+        match self {
+            Self::Edited => None,
+            Self::Unavailable => Some("selected revision is immutable or unavailable".to_owned()),
+            Self::OtherWorkspace { workspaces } => Some(format!(
+                "selected revision belongs to another workspace: {}",
+                workspaces.join(", ")
+            )),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RevisionCandidate {
     pub change_id: ChangeId,
@@ -555,6 +635,7 @@ pub struct RevisionHistoryLine {
     pub commit_id: Option<SnapshotId>,
     pub is_current: bool,
     pub is_immutable: bool,
+    pub parents: Vec<SnapshotId>,
     pub refs: Vec<RevisionRef>,
 }
 
@@ -642,6 +723,29 @@ impl Repository {
         self.backend.edit_revision(self, change_id)
     }
 
+    pub fn commit_snapshots(&self, group: &CommitGroup) -> Result<Vec<Snapshot>> {
+        self.backend.commit_snapshots(self, group)
+    }
+
+    pub fn resolve_range(&self, revset: &str) -> Result<CommitRange> {
+        self.backend.resolve_range(self, revset)
+    }
+
+    pub fn range(&self) -> Option<CommitRange> {
+        self.backend.range()
+    }
+
+    pub fn set_range(&self, range: Option<CommitRange>) {
+        self.backend.set_range(range);
+    }
+
+    pub fn edit_range(&self, range: &CommitRange) -> Result<RevisionEdit> {
+        if self.current_identity()?.review_unit() == range.last.review_unit() {
+            return Ok(RevisionEdit::Edited);
+        }
+        self.edit_revision(&range.last)
+    }
+
     pub fn cancel(&self) {
         self.cancellation.cancel();
     }
@@ -714,6 +818,9 @@ impl Repository {
         snapshot: &Snapshot,
         path: &RepoPath,
     ) -> Result<Interdiff> {
+        if baseline_snapshot_id == snapshot.identity.snapshot_id() {
+            return Ok(Interdiff::Diff(Vec::new()));
+        }
         self.backend
             .interdiff(self, baseline_snapshot_id, snapshot, path)
     }

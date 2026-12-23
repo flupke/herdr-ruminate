@@ -90,6 +90,7 @@ impl SourceViewer {
             old_content: context.old_content.clone(),
             new_content: context.new_content.clone(),
             hunks: review_hunks::FileHunks::default(),
+            group: ui_events::DiffGroup::of_comparison(comparison),
         });
         self.comparison_content_document(file, loaded)
     }
@@ -149,6 +150,7 @@ impl SourceViewer {
 
     pub(super) fn install_comparison(&mut self, comparison: Arc<Comparison>) {
         self.review_checkpoint = Some(comparison.checkpoint.clone());
+        self.comments.show_threads_of(comparison.review_units());
         self.source_session = Some(format!("explore:{}", uuid::Uuid::new_v4()));
         self.documents = (0..comparison.files.len())
             .map(|index| self.comparison_document(&comparison, index))
@@ -321,13 +323,13 @@ impl SourceViewer {
             mode,
         };
         let actions = self.source_content_loaded(&event);
-        let checkpoint = self
+        let comparison = self
             .evidence
             .comparison
             .as_ref()
-            .expect("Explore comparison")
-            .checkpoint
-            .clone();
+            .expect("Explore comparison");
+        let checkpoint = comparison.checkpoint.clone();
+        let group = ui_events::DiffGroup::of_comparison(comparison);
         if mode.is_external()
             && let Some(document) = self.selected_document_mut()
         {
@@ -339,6 +341,7 @@ impl SourceViewer {
                 old_content: None,
                 new_content: Some(event.content),
                 hunks: review_hunks::FileHunks::default(),
+                group,
             }));
             self.comments.park_editor_outside(&path);
         }

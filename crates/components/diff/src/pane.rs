@@ -273,11 +273,14 @@ impl DiffComponent {
         if !switched {
             return actions;
         }
-        if let Some(checkpoint) = &self.document_viewer().review_checkpoint {
-            actions.push(Action::Thread(review_threads::ThreadCommand::Load(
-                checkpoint.review_unit.clone(),
-            )));
-        }
+        actions.extend(
+            self.document_viewer()
+                .comments
+                .books()
+                .units()
+                .iter()
+                .map(|unit| Action::Thread(review_threads::ThreadCommand::Load(unit.clone()))),
+        );
         actions.extend(self.document_viewer_mut().resume_search());
         actions
     }
@@ -302,7 +305,7 @@ impl DiffComponent {
 
     fn threads_loaded(&mut self, event: &ReviewThreadsLoaded) -> Vec<Action> {
         let actions = self.broadcast(|viewer| viewer.threads_loaded(event));
-        if self.files.shows_review_unit(&event.review_unit) {
+        if self.files.comments.books().shows(&event.review_unit) {
             if event.result.is_ok() {
                 self.restore_conversation_editor();
             }
@@ -423,9 +426,11 @@ impl DiffComponent {
             return Vec::new();
         }
         self.announce_document_session();
-        vec![Action::Thread(review_threads::ThreadCommand::Load(
-            comparison.checkpoint.review_unit.clone(),
-        ))]
+        comparison
+            .review_units()
+            .into_iter()
+            .map(|unit| Action::Thread(review_threads::ThreadCommand::Load(unit)))
+            .collect()
     }
 
     fn explore_evidence(&mut self, event: &ExploreEvidence) -> Vec<Action> {

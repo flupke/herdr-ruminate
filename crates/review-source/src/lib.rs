@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 pub struct ReviewCheckpoint {
     pub review_unit: ReviewUnit,
     pub checkpoint: String,
+    /// The commit that a group of commits starts from. Absent when one commit is reviewed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
 }
 
 impl ReviewCheckpoint {
@@ -16,11 +19,8 @@ impl ReviewCheckpoint {
         Self {
             review_unit: review_unit.into(),
             checkpoint: checkpoint.into(),
+            base: None,
         }
-    }
-
-    pub fn matches(&self, review_unit: &ReviewUnit, checkpoint: &str) -> bool {
-        &self.review_unit == review_unit && self.checkpoint == checkpoint
     }
 }
 
@@ -124,20 +124,43 @@ impl DiffRangeAnchor {
         old_content: Option<&[u8]>,
         new_content: Option<&[u8]>,
     ) -> Option<FrozenHunk> {
-        Some(FrozenHunk {
-            old: map_side(
-                self.old_lines.clone(),
-                self.old_content.as_deref(),
-                old_content,
-            )
-            .ok()?,
-            new: map_side(
-                self.new_lines.clone(),
-                self.new_content.as_deref(),
-                new_content,
-            )
-            .ok()?,
-        })
+        let old = map_side(
+            self.old_lines.clone(),
+            self.old_content.as_deref(),
+            old_content,
+        );
+        let new = map_side(
+            self.new_lines.clone(),
+            self.new_content.as_deref(),
+            new_content,
+        )
+        .ok()?;
+        let old = old
+            .or(if new.is_some() && !self.has_removed_lines() {
+                Ok(None)
+            } else {
+                Err(())
+            })
+            .ok()?;
+        Some(FrozenHunk { old, new })
+    }
+
+    fn has_removed_lines(&self) -> bool {
+        let lines = |interval: &Option<Range<u32>>, content: &Option<Vec<u8>>| {
+            let (Some(interval), Some(content)) = (interval, content) else {
+                return Vec::new();
+            };
+            content
+                .split_inclusive(|byte| *byte == b'\n')
+                .skip(interval.start as usize)
+                .take(interval.len())
+                .map(<[u8]>::to_vec)
+                .collect()
+        };
+        let mut new = lines(&self.new_lines, &self.new_content).into_iter();
+        lines(&self.old_lines, &self.old_content)
+            .iter()
+            .any(|old| !new.any(|line| line == *old))
     }
 }
 
@@ -201,13 +224,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn checkpoint_identity_requires_the_review_unit_and_snapshot() {
-        let checkpoint = ReviewCheckpoint::new("review", "snapshot");
-        assert!(checkpoint.matches(&ReviewUnit::from("review"), "snapshot"));
-        assert!(!checkpoint.matches(&ReviewUnit::from("other"), "snapshot"));
-    }
-
-    #[test]
     fn mapping_retains_unchanged_lines_after_an_insertion() {
         let anchor = DiffRangeAnchor {
             source_checkpoint: "checkpoint".into(),
@@ -226,5 +242,35 @@ mod tests {
             Some(2..3)
         );
         assert_eq!(anchor.map_new_lines(b"first\nchanged\n"), None);
+    }
+
+    #[test]
+    fn a_comment_without_removed_lines_shows_against_any_old_side() {
+        let on = |old_lines, new_lines| DiffRangeAnchor {
+            source_checkpoint: "checkpoint".into(),
+            old_path: None,
+            new_path: Some("src/lib.rs".into()),
+            old_lines,
+            new_lines,
+            target_kind: AnchorKind::Lines,
+            source_hunk_count: 1,
+            old_content: Some(b"kept\nremoved\n".to_vec()),
+            new_content: Some(b"kept\nwritten\n".to_vec()),
+            diff_hash: String::new(),
+        };
+        let map = |anchor: DiffRangeAnchor| {
+            anchor.map_lines(Some(b"an earlier commit\n"), Some(b"kept\nwritten\n"))
+        };
+        let new_side = |lines| {
+            Some(FrozenHunk {
+                old: None,
+                new: Some(lines),
+            })
+        };
+        assert_eq!(map(on(Some(0..1), Some(0..1))), new_side(0..1));
+        assert_eq!(map(on(Some(0..1), Some(0..2))), new_side(0..2));
+        assert_eq!(map(on(None, Some(1..2))), new_side(1..2));
+        assert_eq!(map(on(Some(1..2), Some(1..2))), None);
+        assert_eq!(map(on(Some(1..2), None)), None);
     }
 }

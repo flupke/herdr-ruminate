@@ -7,8 +7,7 @@ use review_significance::{
     ExcludedLines, JevClassifier, Significance, SignificanceClassifier, SignificanceLedger,
 };
 use review_source::ReviewCheckpoint;
-use review_state::ReviewTracker;
-use review_store::{LoadResult, ReviewStore};
+use review_state::{MarkRecords, ReviewTracker};
 use review_types::MarkAuthor;
 use std::fmt::Write;
 use std::sync::{
@@ -21,7 +20,7 @@ pub(super) struct AutoReview {
     snapshot: Snapshot,
     comparison: Comparison,
     significance: SignificanceLedger,
-    prior_marks: Vec<LoadResult>,
+    prior_marks: Vec<MarkRecords>,
     active: Arc<AtomicBool>,
     finished: bool,
 }
@@ -39,15 +38,13 @@ impl AutoReview {
     fn prepare(
         repository: &Repository,
         tracker: &ReviewTracker,
-        store: &ReviewStore,
         checkpoint: &ReviewCheckpoint,
     ) -> eyre::Result<Self> {
         let PollResult::Complete(mut snapshot) = repository.poll()? else {
             eyre::bail!("Comparison changed; retry rf after refresh");
         };
         eyre::ensure!(
-            snapshot.identity.review_unit() == &checkpoint.review_unit
-                && snapshot.identity.snapshot_id() == checkpoint.checkpoint,
+            snapshot.identity.is_at(checkpoint),
             "Comparison changed; retry rf after refresh"
         );
         let states = tracker.statuses(&snapshot)?;
@@ -58,10 +55,10 @@ impl AutoReview {
             .filter_map(|(file, state)| state.status.needs_review().then_some(file))
             .collect();
         let comparison = Comparison::prepare(repository, &snapshot)?;
-        let prior_marks = comparison
+        let prior_marks = snapshot
             .files
             .iter()
-            .map(|file| store.load(&checkpoint.review_unit, file.review_path().as_bytes()))
+            .map(|file| tracker.mark_records(&snapshot, file))
             .collect::<Result<_, _>>()?;
         Ok(Self {
             snapshot,
@@ -84,12 +81,7 @@ impl AutoReview {
         });
     }
 
-    fn apply(
-        &self,
-        repository: &Repository,
-        tracker: &ReviewTracker,
-        store: &ReviewStore,
-    ) -> eyre::Result<MarkSummary> {
+    fn apply(&self, repository: &Repository, tracker: &ReviewTracker) -> eyre::Result<MarkSummary> {
         eyre::ensure!(
             self.active.load(Ordering::Relaxed),
             "Automatic review cancelled because the comparison or review marks changed"
@@ -98,8 +90,7 @@ impl AutoReview {
         let checkpoint = &self.comparison.checkpoint;
         let current = repository.current_identity()?;
         eyre::ensure!(
-            current.review_unit() == &checkpoint.review_unit
-                && current.snapshot_id() == checkpoint.checkpoint,
+            current.is_at(checkpoint),
             "Comparison changed; no files marked. Retry rf after refresh"
         );
         let mut summary = MarkSummary {
@@ -121,24 +112,17 @@ impl AutoReview {
         };
         let whole_files = self.significance.fully_excluded_files(&self.comparison);
         for (index, file) in self.snapshot.files.iter().enumerate() {
-            match self.unchanged_mark(store, index) {
+            match self.unchanged_mark(tracker, index, file) {
                 Ok(false) => {}
-                Ok(true) if whole_files.contains(&index) && !self.marked_before(index) => {
-                    let marked = store
-                        .lock_marks(&checkpoint.review_unit)
-                        .map_err(eyre::Report::from)
-                        .and_then(|_lock| {
-                            if !self.unchanged_mark(store, index)? {
-                                return Ok(false);
-                            }
-                            store.mark(
-                                &checkpoint.review_unit,
-                                file.review_path().as_bytes(),
-                                &checkpoint.checkpoint,
-                                &MarkAuthor::Jev,
-                            )?;
-                            Ok(true)
-                        });
+                Ok(true)
+                    if whole_files.contains(&index) && !self.prior_marks[index].is_marked() =>
+                {
+                    let marked = tracker.mark_unless_changed(
+                        &self.snapshot,
+                        file,
+                        &MarkAuthor::Jev,
+                        &self.prior_marks[index],
+                    );
                     match marked {
                         Ok(false) => {}
                         marked => summary.record_file(file, marked.is_ok()),
@@ -151,14 +135,14 @@ impl AutoReview {
         Ok(summary)
     }
 
-    fn marked_before(&self, index: usize) -> bool {
-        matches!(&self.prior_marks[index], LoadResult::Reviewed(_))
-    }
-
-    fn unchanged_mark(&self, store: &ReviewStore, index: usize) -> eyre::Result<bool> {
-        let path = self.comparison.files[index].review_path().as_bytes();
-        let current = store.load(&self.comparison.checkpoint.review_unit, path)?;
-        Ok(current == self.prior_marks[index] && current != LoadResult::UnknownSchema)
+    fn unchanged_mark(
+        &self,
+        tracker: &ReviewTracker,
+        index: usize,
+        file: &ChangedFile,
+    ) -> eyre::Result<bool> {
+        let current = tracker.mark_records(&self.snapshot, file)?;
+        Ok(current == self.prior_marks[index] && current.is_readable())
     }
 
     fn review_hunks(
@@ -306,7 +290,7 @@ impl Worker {
             "Set TYPESAFE_API_KEY, or typesafe_api_key in config.toml, to automatically review files \
              with Jev"
         );
-        let review = AutoReview::prepare(&self.repository, &self.tracker, &self.store, checkpoint)?;
+        let review = AutoReview::prepare(&self.repository, &self.tracker, checkpoint)?;
         eyre::ensure!(
             !review.comparison.files.is_empty(),
             "All files are already reviewed"
@@ -320,7 +304,7 @@ impl Worker {
         messages: &ApplicationEventSender,
     ) {
         self.auto_review = None;
-        let toast = match review.apply(&self.repository, &self.tracker, &self.store) {
+        let toast = match review.apply(&self.repository, &self.tracker) {
             Ok(summary) => {
                 self.poll(messages);
                 self.announce_review_states(messages, |file| {

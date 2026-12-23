@@ -5,9 +5,12 @@ use std::path::{Path, PathBuf};
 use crate::{CodeLocation, EvidenceRef, Source, SourceSide};
 use review_repository::{
     diff::{DiffRow, parse_file_diff},
-    repository::{ChangedFile, RepoPath, Repository, Snapshot, SnapshotIdentity},
+    repository::{
+        ChangedFile, CommitGroup, CommitRange, RepoPath, Repository, Snapshot, SnapshotIdentity,
+    },
 };
 use review_source::{FrozenFile, FrozenHunk, ReviewCheckpoint};
+use review_types::ReviewUnit;
 use sha2::{Digest, Sha256};
 
 mod compressed_diffs;
@@ -40,6 +43,25 @@ impl Comparison {
         self.base
             .as_ref()
             .and_then(SnapshotIdentity::change_description)
+    }
+
+    pub fn group(&self) -> Option<&CommitGroup> {
+        self.base.as_ref().and_then(SnapshotIdentity::group)
+    }
+
+    pub fn review_units(&self) -> Vec<ReviewUnit> {
+        match &self.base {
+            Some(base) if base.group().is_some() => base.review_units().cloned().collect(),
+            _ => vec![self.checkpoint.review_unit.clone()],
+        }
+    }
+
+    pub fn range(&self) -> Option<CommitRange> {
+        self.base.as_ref().and_then(SnapshotIdentity::range)
+    }
+
+    pub fn is_of(&self, identity: &SnapshotIdentity) -> bool {
+        &self.checkpoint.review_unit == identity.review_unit() && self.range() == identity.range()
     }
 
     pub fn empty(repository_root: PathBuf, checkpoint: ReviewCheckpoint) -> Self {

@@ -172,6 +172,7 @@ impl SnapshotIdentity {
                 detail: "jj returned a non-UTF-8 display ID",
             })?,
             names,
+            group: None,
         })
     }
 }

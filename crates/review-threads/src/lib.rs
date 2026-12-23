@@ -1,4 +1,5 @@
 mod attention;
+mod books;
 mod command;
 mod draft;
 mod merge;
@@ -15,13 +16,14 @@ use review_types::ReviewUnit;
 use serde::{Deserialize, Serialize};
 
 pub use attention::{Resolution, ThreadCounts};
+pub use books::ThreadBooks;
 pub use command::ThreadCommand;
 pub use draft::{Draft, DraftTarget, SavedDrafts};
 pub use message::{Author, Message, MessageId};
 pub use paths::ThreadPaths;
 pub use post::Post;
 pub use round::AskedUnder;
-pub use source::{ThreadSource, ThreadSubject};
+pub use source::{CommentedCommit, CommentedGroup, ThreadSource, ThreadSubject};
 pub use wakeup::{WakeupFailure, WakeupNotice, WakeupWait};
 
 #[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]

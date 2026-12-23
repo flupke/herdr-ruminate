@@ -2,8 +2,7 @@ use std::collections::HashMap;
 
 use review_explore::{ExploreRound, InterviewUpdate, MarkableFiles};
 use review_repository::repository::{ChangedFile, RepoPath, Snapshot, SnapshotIdentity};
-use review_state::{FileLines, ReviewTracker};
-use review_store::{LoadResult, ReviewStore};
+use review_state::{FileLines, MarkRecords, ReviewTracker};
 use review_types::MarkAuthor;
 
 use crate::MarkTally;
@@ -21,24 +20,14 @@ pub(crate) enum Marks {
     Unread,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct ChangeMarks {
-    store: ReviewStore,
     snapshot: Option<SnapshotIdentity>,
     files: Vec<FileMarks>,
-    records: HashMap<RepoPath, LoadResult>,
+    records: HashMap<RepoPath, MarkRecords>,
 }
 
 impl ChangeMarks {
-    pub fn new(store: ReviewStore) -> Self {
-        Self {
-            store,
-            snapshot: None,
-            files: Vec::new(),
-            records: HashMap::new(),
-        }
-    }
-
     pub fn read(&mut self, tracker: &ReviewTracker, snapshot: &Snapshot) {
         if self.snapshot.as_ref() != Some(&snapshot.identity) {
             self.snapshot = Some(snapshot.identity.clone());
@@ -72,13 +61,10 @@ impl ChangeMarks {
         snapshot: &Snapshot,
         file: &ChangedFile,
         previous: Option<FileMarks>,
-        records: &HashMap<RepoPath, LoadResult>,
+        records: &HashMap<RepoPath, MarkRecords>,
     ) -> FileMarks {
         let path = file.review_path();
-        let Ok(record) = self
-            .store
-            .load(snapshot.identity.review_unit(), path.as_bytes())
-        else {
+        let Ok(record) = tracker.mark_records(snapshot, file) else {
             return FileMarks {
                 file: file.clone(),
                 marks: Marks::Unread,

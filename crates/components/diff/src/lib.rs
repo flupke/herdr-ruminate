@@ -1040,7 +1040,13 @@ impl SourceViewer {
             .review_checkpoint
             .as_ref()
             .is_some_and(|checkpoint| checkpoint == &event.review_checkpoint);
-        self.prepare_review_switch(same_review_unit);
+        let units = event.review_units();
+        let thread_loads = units
+            .iter()
+            .filter(|unit| !same_review_unit || !self.comments.books().shows(unit))
+            .map(|unit| Action::Thread(review_threads::ThreadCommand::Load(unit.clone())))
+            .collect::<Vec<_>>();
+        self.prepare_review_switch(same_review_unit, units);
         if !same_review_unit {
             self.pending_center_path = None;
         }
@@ -1077,14 +1083,12 @@ impl SourceViewer {
         }
         self.review_checkpoint = Some(event.review_checkpoint.clone());
         self.refresh_comment_documents();
-        let thread_load = (!same_review_unit).then(|| {
-            Action::Thread(review_threads::ThreadCommand::Load(
-                event.review_checkpoint.review_unit.clone(),
-            ))
-        });
         self.pending_load_path = None;
-        let mut search_action = self.refresh_search_matches();
-        search_action.extend(thread_load);
+        let search_action = self
+            .refresh_search_matches()
+            .into_iter()
+            .chain(thread_loads)
+            .collect::<Vec<_>>();
         self.publish_viewports();
         self.publish_decorations();
         self.publish_current_location();

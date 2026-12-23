@@ -114,7 +114,7 @@ fn a_start_that_finds_nothing_left_to_review_sends_no_kickoff() {
     assert_eq!(failure(&harness), Some(nothing_to_review()));
     assert!(harness.agents.prompts().is_empty(), "no kickoff");
     assert!(
-        harness.history().restorable().is_none(),
+        harness.history().restorable(None).is_none(),
         "no round is saved"
     );
 }

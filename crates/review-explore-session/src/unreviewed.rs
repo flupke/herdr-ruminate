@@ -26,12 +26,11 @@ impl ExploreSession {
         tracker: &ReviewTracker,
         snapshot: &Snapshot,
     ) -> eyre::Result<(Unreviewed, UnreviewedDiffs)> {
-        let comparison = self.state.comparison.as_ref().filter(|comparison| {
-            !comparison.checkpoint.matches(
-                snapshot.identity.review_unit(),
-                snapshot.identity.snapshot_id(),
-            )
-        });
+        let comparison = self
+            .state
+            .comparison
+            .as_ref()
+            .filter(|comparison| !snapshot.identity.is_at(&comparison.checkpoint));
         let captured = comparison.and_then(|comparison| comparison.snapshot());
         let snapshot = captured.as_ref().unwrap_or(snapshot);
         let states = tracker.statuses(snapshot)?;

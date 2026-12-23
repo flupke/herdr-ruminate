@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use component_core::{Component, ComponentSubscriptions};
-use review_threads::{ReviewThread, ReviewThreads, ThreadCounts, ThreadId, ThreadPaths};
+use review_threads::{ReviewThread, ThreadBooks, ThreadCounts, ThreadId, ThreadPaths};
 use review_types::ReviewUnit;
 use ui_events::{FileSummary, RepositoryChanged, ReviewThreadsLoaded};
 
@@ -37,19 +37,19 @@ pub struct ThreadProjection {
     review_unit: Option<ReviewUnit>,
     files: HashSet<String>,
     paths: ThreadPaths,
-    threads: Option<ReviewThreads>,
-    previous: Option<ReviewThreads>,
+    threads: ThreadBooks,
+    previous: ThreadBooks,
     file_counts: HashMap<String, ThreadCounts>,
     placements: HashMap<ThreadId, ThreadPlacement>,
 }
 
 impl ThreadProjection {
-    pub fn threads(&self) -> Option<&ReviewThreads> {
-        self.threads.as_ref()
+    pub fn threads(&self) -> &ThreadBooks {
+        &self.threads
     }
 
-    pub fn previous_threads(&self) -> Option<&ReviewThreads> {
-        self.previous.as_ref()
+    pub fn previous_threads(&self) -> &ThreadBooks {
+        &self.previous
     }
 
     pub fn current_path<'a>(&'a self, path: &'a str) -> &'a str {
@@ -88,17 +88,18 @@ impl ThreadProjection {
                 ..Self::default()
             };
         }
+        self.threads.show(event.review_units());
         self.files = event.files.iter().map(FileSummary::path).collect();
         self.paths = FileSummary::thread_paths(&event.files);
         self.count_files();
     }
 
     fn load_threads(&mut self, event: &ReviewThreadsLoaded) {
-        if self.review_unit.as_ref() != Some(&event.review_unit) {
-            return;
-        }
-        if let Ok(threads) = &event.result {
-            self.previous = self.threads.replace(threads.clone());
+        if let Ok(threads) = &event.result
+            && self.threads.shows(&event.review_unit)
+        {
+            self.previous = self.threads.clone();
+            self.threads.load(threads);
             self.count_files();
         }
     }
@@ -110,17 +111,16 @@ impl ThreadProjection {
     }
 
     fn count_files(&mut self) {
-        self.file_counts = self.threads.as_ref().map_or_else(HashMap::new, |threads| {
-            threads
-                .counts_by(|thread| {
-                    thread
-                        .path()
-                        .map(|path| self.paths.resolve(path).to_owned())
-                })
-                .into_iter()
-                .filter_map(|(path, counts)| Some((path?, counts)))
-                .collect()
-        });
+        self.file_counts = self
+            .threads
+            .counts_by(|thread| {
+                thread
+                    .path()
+                    .map(|path| self.paths.resolve(path).to_owned())
+            })
+            .into_iter()
+            .filter_map(|(path, counts)| Some((path?, counts)))
+            .collect();
     }
 }
 

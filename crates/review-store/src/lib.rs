@@ -18,6 +18,7 @@ mod explore;
 pub use explore::{ExploreRecords, SavedRound, SavedRoundFile, SavedRounds};
 pub use review_explore::ExploreHistory;
 mod checkpoint;
+mod commit_range;
 mod drafts;
 mod layout;
 mod source_references;

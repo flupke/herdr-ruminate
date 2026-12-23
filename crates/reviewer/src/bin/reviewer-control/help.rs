@@ -267,3 +267,13 @@ with a binary an install replaced, onto the binary there now. Each one stops as 
 its pane closes, at once or once its Explore turn ends, then starts again in the same pane:
 what it saved comes back, as when the pane reopens. A reviewer that started before reviewers could restart is named, for its pane to
 be reopened. Reviewers of another path, such as a sandboxed one, stay. `make install` runs it.";
+
+pub(super) const REVIEW_COMMITS: &str = "\
+Review a group of commits of the current jj workspace as one diff, in its review pane: at once
+when the pane is open, else when it opens. The group goes from the oldest commit of the revset
+to the newest, with every commit between them. Moves the working copy to the newest one, and the
+group closes when the working copy leaves it. Fails, and changes nothing, when the commits are
+not on one line or hold a merge, or when the newest is immutable or open in another workspace.
+
+Example:
+  reviewer-control review-commits 'trunk()..@'";

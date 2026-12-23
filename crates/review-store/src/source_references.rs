@@ -51,6 +51,7 @@ static STAND_IN: LazyLock<StandIn> = LazyLock::new(|| {
             diff_hash: String::new(),
         },
         excerpt: String::new(),
+        group: None,
     });
     let Ok(Value::Object(fields)) = serde_json::to_value(&*source) else {
         unreachable!("a thread source serializes as a JSON object");

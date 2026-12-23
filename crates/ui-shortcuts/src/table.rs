@@ -3,8 +3,8 @@ use crate::commands::{
     ApplicationShortcut, CommentShortcut, ConversationShortcut, DiffGlobalShortcut, DiffShortcut,
     ExploreEvidenceShortcut, ExploreGlobalShortcut, ExploreSettingShortcut, ExploreShortcut,
     ExploreTurnShortcut, FilesShortcut, HunkShortcut, LocationShortcut, LspShortcut,
-    MovementShortcut, OverlayShortcut, RevisionShortcut, SearchMatchShortcut, SearchShortcut,
-    ShortcutCommand, SourceShortcut, ThreadsShortcut,
+    MovementShortcut, OverlayShortcut, RevisionSelectorShortcut, RevisionShortcut,
+    SearchMatchShortcut, SearchShortcut, ShortcutCommand, SourceShortcut, ThreadsShortcut,
 };
 
 const fn application(command: ApplicationShortcut) -> ShortcutCommand {
@@ -319,6 +319,13 @@ pub(crate) const SHORTCUTS: &[ShortcutDefinition] = &[
                 revision(RevisionShortcut::GoToChild),
             ),
         ],
+    },
+    ShortcutDefinition {
+        description: Some("Mark the ends of a range of revisions, in the revision selector"),
+        bindings: &[ShortcutBinding::one(
+            Key::Char(' '),
+            ShortcutCommand::RevisionSelector(RevisionSelectorShortcut::MarkEnd),
+        )],
     },
     ShortcutDefinition {
         description: Some("Change focused pane"),

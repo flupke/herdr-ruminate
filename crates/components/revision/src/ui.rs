@@ -1,20 +1,26 @@
+use std::cell::Cell;
 use std::collections::HashMap;
 
 use ansi_to_tui::IntoText;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph, Widget};
 use review_repository::repository::{
-    ChangeId, RevisionCandidate, RevisionDirection, RevisionHistoryLine, RevisionRef,
+    ChangeId, CommitRange, RevisionCandidate, RevisionDirection, RevisionHistoryLine, RevisionRef,
     RevisionRefKind,
 };
+use ui_controls::KeyHint;
+use ui_events::PointerPosition;
 use ui_frame::{Frame, with_footer};
-use ui_shortcuts::Key;
+use ui_shortcuts::{Key, RevisionSelectorShortcut, ShortcutSubscription};
 use ui_theme::Palette;
 use unicode_width::UnicodeWidthStr;
 
+use crate::range::{Marked, RangeMarks, RowMark, commit_range};
+
+const HINT_GAP: &str = "   ";
 const REFS_GAP: &str = "  ";
 const CHIP_GAP: &str = " ";
 const CHIP_PADDING: usize = 2;
@@ -35,6 +41,8 @@ pub(super) struct RevisionHistorySelection {
     selected_line: usize,
     filter: Option<RevisionHistoryFilter>,
     reviewed: HashMap<ChangeId, RevisionShare>,
+    marks: RangeMarks,
+    scroll: Cell<usize>,
 }
 
 #[derive(Default)]
@@ -46,6 +54,7 @@ pub(super) enum RevisionHistoryInputResult {
     None,
     Close,
     Edit(ChangeId),
+    ReviewCommits(CommitRange),
 }
 
 pub(super) struct SelectableRevision {
@@ -106,6 +115,8 @@ impl RevisionHistorySelection {
             selected_line,
             filter: None,
             reviewed: HashMap::new(),
+            marks: RangeMarks::default(),
+            scroll: Cell::new(0),
         }
     }
 
@@ -209,6 +220,12 @@ impl RevisionHistorySelection {
     }
 
     fn handle_navigation_key(&mut self, key: Key) -> RevisionHistoryInputResult {
+        if RevisionSelectorShortcut::bound_to(key) == Some(RevisionSelectorShortcut::MarkEnd) {
+            if self.selected_change_id().is_some() {
+                self.marks.toggle(self.selected_line);
+            }
+            return RevisionHistoryInputResult::None;
+        }
         match key {
             Key::Char('/') => self.start_filter(),
             Key::Char('j') | Key::Down => self.move_next(),
@@ -225,7 +242,7 @@ impl RevisionHistorySelection {
             Key::Down => self.move_next(),
             Key::Up => self.move_previous(),
             Key::Backspace => self.update_filter(None),
-            Key::Char(character) if character.is_ascii_alphanumeric() => {
+            Key::Char(character) if character.is_ascii_alphanumeric() || character == ' ' => {
                 self.update_filter(Some(character));
             }
             Key::Escape => self.stop_filter(),
@@ -236,10 +253,108 @@ impl RevisionHistorySelection {
     }
 
     fn edit_result(&self) -> RevisionHistoryInputResult {
-        self.selected_change_id().map_or(
+        let change_id = match self.marks.marked(&self.lines) {
+            Marked::Nothing => self.selected_change_id(),
+            Marked::One(row) => self.lines[row].change_id.clone(),
+            Marked::Refused(_) => None,
+            Marked::Range(rows) => {
+                return commit_range(&self.lines, &rows).map_or(
+                    RevisionHistoryInputResult::None,
+                    RevisionHistoryInputResult::ReviewCommits,
+                );
+            }
+        };
+        change_id.map_or(
             RevisionHistoryInputResult::None,
             RevisionHistoryInputResult::Edit,
         )
+    }
+
+    pub(super) fn press(&mut self, terminal_area: Rect, position: PointerPosition) {
+        if let Some(row) = self.row_at(terminal_area, position)
+            && self.is_selectable(&self.lines[row])
+        {
+            self.selected_line = row;
+            self.marks.press(row);
+        }
+    }
+
+    pub(super) fn drag(&mut self, terminal_area: Rect, position: PointerPosition) {
+        if self.marks.is_dragging()
+            && let Some(row) = self.row_at(terminal_area, position)
+            && self.is_selectable(&self.lines[row])
+            && self.marks.drag(row)
+        {
+            self.selected_line = row;
+        }
+    }
+
+    pub(super) fn release(&mut self) {
+        self.marks.release();
+    }
+
+    fn row_at(&self, terminal_area: Rect, position: PointerPosition) -> Option<usize> {
+        let inner = SelectorPopup::new(terminal_area, self.lines.len()).inner;
+        if inner.is_empty() || self.lines.is_empty() {
+            return None;
+        }
+        let first = self.scroll.get();
+        let row = if position.terminal_row < inner.top() {
+            first.checked_sub(1)?
+        } else {
+            first + usize::from(position.terminal_row.min(inner.bottom()) - inner.top())
+        };
+        (row < self.lines.len()).then_some(row)
+    }
+
+    fn scrolled(&self, visible_rows: usize) -> usize {
+        let scroll = self.scroll.get().min(self.selected_line).max(
+            self.selected_line
+                .saturating_add(1)
+                .saturating_sub(visible_rows),
+        );
+        self.scroll.set(scroll);
+        scroll
+    }
+
+    fn footer(&self, marked: &Marked, palette: &Palette) -> Line<'static> {
+        let warning = |text: String| Line::styled(text, Style::default().fg(palette.warning));
+        let selected = self
+            .lines
+            .get(self.selected_line)
+            .filter(|line| self.is_selectable(line));
+        if let Marked::Refused(refusal) = marked {
+            return warning(refusal.to_string());
+        }
+        if let Some(RevisionShare::Unreadable(reason)) =
+            selected.and_then(|line| self.share_of(line))
+        {
+            return warning(format!("? {reason}"));
+        }
+        let (mark, open) = match marked {
+            Marked::Range(rows) => (
+                "start another range",
+                format!("review {} commits", rows.len()),
+            ),
+            Marked::One(_) => ("mark the other end", "review 1 commit".to_owned()),
+            _ => ("mark a range", "review".to_owned()),
+        };
+        let mark_key = RevisionSelectorShortcut::MarkEnd
+            .keys()
+            .next()
+            .filter(|_| self.filter.is_none());
+        let mut spans = Vec::new();
+        for (key, label) in mark_key
+            .map(|key| (key, mark.to_owned()))
+            .into_iter()
+            .chain([(Key::Enter, open)])
+        {
+            if !spans.is_empty() {
+                spans.push(Span::raw(HINT_GAP));
+            }
+            spans.extend(KeyHint::new(key.label(), label).spans(*palette));
+        }
+        Line::from(spans)
     }
 }
 
@@ -292,8 +407,8 @@ impl SelectorPopup {
         title: impl Into<ratatui::text::Line<'static>>,
         palette: &Palette,
         lines: Vec<Line<'_>>,
-        viewport_line: usize,
-        highlighted_line: Option<usize>,
+        scroll: usize,
+        highlighted: &[(usize, Color)],
     ) {
         Clear.render(self.area, buffer);
         let block = Frame::Popup.block(*palette, title);
@@ -302,24 +417,32 @@ impl SelectorPopup {
             None => block,
         }
         .render(self.area, buffer);
-        let visible_rows = usize::from(self.inner.height).max(1);
-        let scroll = viewport_line.saturating_add(1).saturating_sub(visible_rows);
         Paragraph::new(lines)
             .scroll((u16::try_from(scroll).unwrap_or(u16::MAX), 0))
             .render(self.inner, buffer);
-        if let Some(highlighted_line) = highlighted_line {
-            let visible_line = highlighted_line.saturating_sub(scroll);
-            if visible_line < visible_rows {
-                let row = self.inner.y + u16::try_from(visible_line).unwrap_or(self.inner.height);
-                for column in self.inner.left()..self.inner.right() {
-                    if let Some(cell) = buffer.cell_mut((column, row))
-                        && cell.bg != palette.cursor
-                    {
-                        cell.set_bg(palette.selection);
+        for (line, color) in highlighted {
+            let Some(row) = line
+                .checked_sub(scroll)
+                .and_then(|row| u16::try_from(row).ok())
+                .filter(|row| *row < self.inner.height)
+            else {
+                continue;
+            };
+            for column in self.inner.left()..self.inner.right() {
+                if let Some(cell) = buffer.cell_mut((column, self.inner.y + row))
+                    && cell.bg != palette.cursor
+                {
+                    cell.set_bg(*color);
+                    if cell.fg == Color::Reset {
+                        cell.set_fg(palette.text);
                     }
                 }
             }
         }
+    }
+
+    fn visible_rows(&self) -> usize {
+        usize::from(self.inner.height).max(1)
     }
 }
 
@@ -334,7 +457,7 @@ pub(super) fn render_loading(area: Rect, buffer: &mut Buffer, palette: &Palette)
         palette,
         vec![Line::raw("Loading revision history…")],
         0,
-        None,
+        &[],
     );
 }
 
@@ -368,13 +491,14 @@ pub(super) fn render_candidates(
     } else {
         lines
     };
-    SelectorPopup::new(area, candidates.len()).render(
+    let popup = SelectorPopup::new(area, candidates.len());
+    popup.render(
         buffer,
         "Select revision",
         palette,
         lines,
-        selected,
-        Some(selected),
+        (selected + 1).saturating_sub(popup.visible_rows()),
+        &[(selected, palette.selection)],
     );
 }
 
@@ -390,33 +514,34 @@ pub(super) fn render_history(
     };
     let popup = SelectorPopup::new(area, selection.lines.len());
     let width = usize::from(popup.inner.width);
+    let marked = selection.marks.marked(&selection.lines);
+    let mark_of = |row| selection.marks.mark_of(row, &marked);
     let lines = selection
         .lines
         .iter()
-        .map(|history_line| history_row(history_line, selection, palette, width))
+        .enumerate()
+        .map(|(row, line)| history_row(line, mark_of(row), selection, palette, width))
         .collect::<Vec<_>>();
     let selected = selection
         .lines
         .get(selection.selected_line)
-        .filter(|line| selection.is_selectable(line));
-    let reason = selected
-        .and_then(|line| match selection.share_of(line) {
-            Some(RevisionShare::Unreadable(reason)) => Some(reason),
-            _ => None,
-        })
-        .map(|reason| Line::styled(format!("? {reason}"), Style::default().fg(palette.warning)));
-    popup.with_footer(reason).render(
-        buffer,
-        title,
-        palette,
-        lines,
-        selection.selected_line,
-        selected.map(|_| selection.selected_line),
-    );
+        .filter(|line| selection.is_selectable(line))
+        .map(|_| (selection.selected_line, palette.selection));
+    let highlighted = (0..selection.lines.len())
+        .filter(|row| mark_of(*row).is_some())
+        .map(|row| (row, palette.insertion_bg))
+        .chain(selected)
+        .collect::<Vec<_>>();
+    let scroll = selection.scrolled(popup.visible_rows());
+    let footer = selection.footer(&marked, palette);
+    popup
+        .with_footer(Some(footer))
+        .render(buffer, title, palette, lines, scroll, &highlighted);
 }
 
 fn history_row(
     line: &RevisionHistoryLine,
+    range_mark: Option<RowMark>,
     selection: &RevisionHistorySelection,
     palette: &Palette,
     width: usize,
@@ -442,7 +567,15 @@ fn history_row(
     };
     let mut spans = graph.spans;
     spans.push(Span::styled(
-        format!(" {mark:>4} "),
+        match range_mark {
+            Some(RowMark::End) => "●",
+            Some(RowMark::Between) => "│",
+            None => " ",
+        },
+        Style::default().fg(palette.focus),
+    ));
+    spans.push(Span::styled(
+        format!("{mark:>4} "),
         Style::default().fg(palette.dim),
     ));
     let room = width.saturating_sub(spans.iter().map(Span::width).sum());

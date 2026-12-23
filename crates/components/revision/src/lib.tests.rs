@@ -1017,6 +1017,7 @@ fn history_line_with_text(full_id: &str, short_id: &str, description: &str) -> R
         commit_id: None,
         is_current: false,
         is_immutable: false,
+        parents: Vec::new(),
         refs: Vec::new(),
     }
 }

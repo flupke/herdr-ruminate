@@ -228,6 +228,7 @@ impl Runtime {
         event_producers.forward_host_events(Arc::clone(&self.host), event_sender.clone());
         let mut terminal_events = TerminalEventProducer::start(input_sender, in_vision_session());
         Self::watch_explore_storage(&watcher, &settings, &effects, past, event_sender.clone());
+        self.watch_commit_range(&watcher, &settings, event_sender.clone());
         watcher.send_file_changes_to(effects.lsp_file_changes());
         event_producers.push(Self::start_periodic_events(
             event_sender.clone(),
@@ -267,6 +268,20 @@ impl Runtime {
         drop(effects);
         result?;
         Ok(stop.ending())
+    }
+
+    fn watch_commit_range(
+        &self,
+        watcher: &RepositoryWatcher,
+        settings: &ReviewStore,
+        events: EventSender<EventEnvelope>,
+    ) {
+        let path = settings.commit_range_path(self.repository.root());
+        watcher.watch_state_file(path, move |event| {
+            if event.is_ok() {
+                let _ = events.send(EventEnvelope::new(RepositoryRefreshDue));
+            }
+        });
     }
 
     fn open_ui(&self) -> eyre::Result<OpenedUi> {

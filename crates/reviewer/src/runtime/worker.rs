@@ -8,7 +8,7 @@ use review_explore_page::{PageCommand, Recovery};
 use review_explore_session::{self as explore_session, ExploreSession};
 use review_hunks::HunkMark;
 use review_repository::repository::{
-    ChangeId, ChangedFile, Repository, RevisionEdit, Snapshot, SnapshotIdentity,
+    ChangedFile, CommitRange, Repository, RevisionEdit, Snapshot, SnapshotIdentity,
 };
 use review_significance::JevClassifier;
 use review_source::ReviewCheckpoint;
@@ -50,6 +50,10 @@ impl MarkWriter {
 
     fn unreview(&self, snapshot: &Snapshot, file: &ChangedFile) -> eyre::Result<()> {
         self.tracker.unreview(snapshot, file)
+    }
+
+    pub(super) fn unreview_all(&self, identity: &SnapshotIdentity) -> eyre::Result<()> {
+        self.tracker.unreview_all(identity)
     }
 
     fn mark_hunk(
@@ -191,6 +195,7 @@ impl Worker {
                 RepositoryAction::LoadRevisionCandidates(_)
                 | RepositoryAction::LoadRevisionHistory { .. }
                 | RepositoryAction::EditRevision { .. }
+                | RepositoryAction::ReviewCommits(_)
                 | RepositoryAction::AutoReview(_),
             ) => {}
             #[cfg(test)]
@@ -276,7 +281,12 @@ impl Worker {
                 self.load_revision_history(load_id, messages);
             }
             RepositoryAction::EditRevision { change_id } => {
-                self.edit_revision(messages, &change_id);
+                let moved = self.repository.edit_revision(&change_id);
+                self.show_commits(messages, moved, None);
+            }
+            RepositoryAction::ReviewCommits(range) => {
+                let moved = self.repository.edit_range(&range);
+                self.show_commits(messages, moved, Some(&range));
             }
             RepositoryAction::SetReviewed {
                 review_checkpoint,
@@ -355,22 +365,24 @@ impl Worker {
         }
     }
 
-    fn edit_revision(&mut self, messages: &ApplicationEventSender, change_id: &ChangeId) {
-        let failure = match self.repository.edit_revision(change_id) {
-            Ok(RevisionEdit::Edited) if !self.poll(messages) => {
-                Some("could not load the selected revision".to_owned())
-            }
-            Ok(RevisionEdit::Edited) => return,
-            Ok(RevisionEdit::Unavailable) => {
-                Some("selected revision is immutable or unavailable".to_owned())
-            }
-            Ok(RevisionEdit::OtherWorkspace { workspaces }) => Some(format!(
-                "selected revision belongs to another workspace: {}",
-                workspaces.join(", ")
-            )),
-            Err(error) => Some(error.to_string()),
+    fn show_commits(
+        &mut self,
+        messages: &ApplicationEventSender,
+        moved: review_repository::Result<RevisionEdit>,
+        range: Option<&CommitRange>,
+    ) {
+        let failure = match moved.map(|edit| edit.refusal()) {
+            Ok(None) => match self.store.save_commit_range(self.repository.root(), range) {
+                Ok(()) if self.poll(messages) => return,
+                Ok(()) => "could not load the selected revision".to_owned(),
+                Err(error) => error.to_string(),
+            },
+            Ok(Some(refusal)) => refusal,
+            Err(error) => error.to_string(),
         };
-        let _ = messages.send(RevisionEditFailed { message: failure });
+        let _ = messages.send(RevisionEditFailed {
+            message: Some(failure),
+        });
     }
 
     pub(super) fn poll(&mut self, messages: &ApplicationEventSender) -> bool {
@@ -387,7 +399,7 @@ impl Worker {
     }
 
     fn refresh_repository(&mut self, messages: &ApplicationEventSender) -> eyre::Result<()> {
-        let snapshot = self.repository.snapshot()?;
+        let snapshot = self.read_reviewed_commits()?;
         let states = self.tracker.statuses(&snapshot)?;
         let files = snapshot
             .files
@@ -410,6 +422,11 @@ impl Worker {
             metadata: ui_events::RepositoryMetadata {
                 description: snapshot.identity.description().to_owned(),
                 display_id: snapshot.identity.display_id().to_owned(),
+                group: snapshot
+                    .identity
+                    .group()
+                    .map(|_| snapshot.identity.review_units().cloned().collect())
+                    .unwrap_or_default(),
                 issues: issues.clone(),
             },
             files,
@@ -417,17 +434,33 @@ impl Worker {
         let review_unit = snapshot.identity.review_unit().clone();
         self.explore.marks_changed(&snapshot, &states);
         self.explore.name_review(&snapshot.identity, issues);
-        self.explore.checkpoint_changed(&review_unit);
+        self.explore
+            .checkpoint_changed(&review_unit, snapshot.identity.range());
         self.snapshot = Some(snapshot);
         Ok(())
+    }
+
+    fn read_reviewed_commits(&self) -> eyre::Result<Snapshot> {
+        let root = self.repository.root();
+        let range = self.store.commit_range(root)?;
+        self.repository.set_range(range.clone());
+        let snapshot = self.repository.snapshot()?;
+        if let Some(range) = range
+            && self.repository.range().is_none()
+        {
+            self.store.close_commit_range(root, &range)?;
+        }
+        Ok(snapshot)
     }
 
     fn linear_issues(&self, identity: &SnapshotIdentity) -> Vec<LinearIssue> {
         self.linear.as_ref().map_or_else(Vec::new, |linear| {
             linear.issues(
                 identity
-                    .change_description()
-                    .into_iter()
+                    .commits()
+                    .iter()
+                    .rev()
+                    .filter_map(SnapshotIdentity::change_description)
                     .chain(identity.names().iter().map(String::as_str)),
             )
         })
@@ -463,12 +496,7 @@ impl Worker {
         let snapshot = self
             .snapshot
             .as_ref()
-            .filter(|snapshot| {
-                review_checkpoint.matches(
-                    snapshot.identity.review_unit(),
-                    snapshot.identity.snapshot_id(),
-                )
-            })
+            .filter(|snapshot| snapshot.identity.is_at(review_checkpoint))
             .ok_or_else(|| eyre::eyre!("the change moved; wait for the next refresh"))?;
         let file = changed_file(snapshot, path)?;
         Ok((snapshot, file))

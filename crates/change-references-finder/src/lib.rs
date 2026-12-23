@@ -28,9 +28,16 @@ impl ReferencesFinder {
     }
 
     pub fn find(&self, root: &Path, identity: &SnapshotIdentity) -> ChangeReferences {
-        let SnapshotIdentity::Jj { description, .. } = identity else {
+        if matches!(identity, SnapshotIdentity::Git { .. }) {
             return ChangeReferences::default();
-        };
+        }
+        let description = identity
+            .commits()
+            .iter()
+            .rev()
+            .map(SnapshotIdentity::description)
+            .collect::<Vec<_>>()
+            .join("\n");
         let names = identity.names();
         let remotes = self
             .tools

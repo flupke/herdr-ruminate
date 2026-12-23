@@ -23,13 +23,21 @@ impl Comments {
             .filter(|id| self.drafts.borrow().get(*id).is_some())
     }
 
+    fn in_books<'a>(
+        &'a self,
+        drafts: &'a Drafts,
+    ) -> impl Iterator<Item = (DraftId, &'a OpenDraft)> + 'a {
+        self.books
+            .loaded()
+            .iter()
+            .flat_map(move |book| drafts.in_review(&book.review_unit))
+    }
+
     fn parked<'a>(
         &'a self,
         drafts: &'a Drafts,
     ) -> impl Iterator<Item = (DraftId, &'a OpenDraft)> + 'a {
-        self.book
-            .iter()
-            .flat_map(move |book| drafts.in_review(&book.review_unit))
+        self.in_books(drafts)
             .filter(move |(id, _)| Some(*id) != self.focus)
     }
 
@@ -51,12 +59,8 @@ impl Comments {
     }
 
     pub(super) fn draft_paths(&self) -> Vec<String> {
-        let Some(book) = &self.book else {
-            return Vec::new();
-        };
-        self.drafts
-            .borrow()
-            .in_review(&book.review_unit)
+        let drafts = self.drafts.borrow();
+        self.in_books(&drafts)
             .filter_map(|(_, open)| match &open.draft().target {
                 DraftTarget::File(path) => Some(path.clone()),
                 DraftTarget::Thread(_) => None,
@@ -69,10 +73,8 @@ impl Comments {
         file: &LoadedDocument,
         rows: &RangeInclusive<usize>,
     ) -> Option<DraftId> {
-        let book = self.book.as_ref()?;
         let drafts = self.drafts.borrow();
-        drafts
-            .in_review(&book.review_unit)
+        self.in_books(&drafts)
             .filter(|(_, open)| open.draft().is_new_thread())
             .filter(|(_, open)| self.matches_path(file, open.draft().path()))
             .find(|(_, open)| {
@@ -103,12 +105,9 @@ impl Comments {
             return;
         }
         self.park_editor();
-        let unit = self.book.as_ref().map(|book| &book.review_unit);
-        let shown = self
-            .drafts
-            .borrow()
-            .get(id)
-            .is_some_and(|open| Some(open.unit()) == unit);
+        let drafts = self.drafts.borrow();
+        let shown = self.in_books(&drafts).any(|(shown, _)| shown == id);
+        drop(drafts);
         self.focus = shown.then_some(id);
     }
 
@@ -131,8 +130,8 @@ impl Comments {
 
     pub(crate) fn restore_thread_editor(&mut self, thread: &ThreadId) {
         let id = self
-            .book
-            .as_ref()
+            .books
+            .owner(thread)
             .and_then(|book| self.drafts.borrow().for_thread(&book.review_unit, thread));
         match id {
             Some(id) => self.activate(id),

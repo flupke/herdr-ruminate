@@ -13,6 +13,7 @@ fn owner_count(command: ShortcutCommand) -> usize {
         FilesShortcut::select(command).is_some(),
         OverlayShortcut::select(command).is_some(),
         RevisionShortcut::select(command).is_some(),
+        RevisionSelectorShortcut::select(command).is_some(),
         ThreadsShortcut::select(command).is_some(),
         ConversationShortcut::select(command).is_some(),
         ExploreShortcut::select(command).is_some(),
@@ -93,6 +94,7 @@ fn owning_scopes_resolve_their_bindings_without_conflicts() {
     assert_subscription_is_consistent::<FilesShortcut>();
     assert_subscription_is_consistent::<OverlayShortcut>();
     assert_subscription_is_consistent::<RevisionShortcut>();
+    assert_subscription_is_consistent::<RevisionSelectorShortcut>();
     assert_subscription_is_consistent::<ThreadsShortcut>();
     assert_subscription_is_consistent::<ConversationShortcut>();
     assert_subscription_is_consistent::<ExploreShortcut>();

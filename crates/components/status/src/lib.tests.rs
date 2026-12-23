@@ -19,6 +19,7 @@ fn external_events_change_visible_header_output() {
         files: Vec::new(),
         metadata: ui_events::RepositoryMetadata {
             display_id: "\x1b[31mab\x1b[90mcd1234\x1b[0m".to_owned(),
+            group: Vec::new(),
 
             description: "Component migration\nbody".to_owned(),
             issues: Vec::new(),
@@ -103,6 +104,7 @@ fn long_subject_leaves_revision_id_and_statistics_visible() {
         files: Vec::new(),
         metadata: ui_events::RepositoryMetadata {
             display_id: "abcd1234".to_owned(),
+            group: Vec::new(),
 
             description: "A long subject repeated many times ".repeat(10),
             issues: Vec::new(),
@@ -206,6 +208,7 @@ fn header_with_issues(title: &str, issues: &[&str], width: u16) -> (String, Buff
         files: Vec::new(),
         metadata: ui_events::RepositoryMetadata {
             display_id: "abcd1234".to_owned(),
+            group: Vec::new(),
 
             description: title.to_owned(),
             issues: issues.iter().map(|id| issue(id)).collect(),

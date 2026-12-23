@@ -63,12 +63,15 @@ impl Widget for ApplicationFrame<'_> {
         self.overlay.render_notifications(body, buffer);
         self.overlay.render(area, buffer);
         self.revision.render(area, buffer);
-        if let Some(modal) = self
-            .overlay
-            .modal_area()
-            .or_else(|| self.revision.modal_area())
-        {
+        if let Some(modal) = self.overlay.modal_area() {
             text.push(TextRegion::screen(inside_borders(modal), buffer));
+        } else if let Some(modal) = self.revision.modal_area() {
+            let region = TextRegion::screen(inside_borders(modal), buffer);
+            text.push(if self.revision.takes_drags() {
+                region.needing_alt()
+            } else {
+                region
+            });
         }
         self.diff.finish_reply_frame(buffer);
         if let Some(selection) = self.screen_text.shown() {

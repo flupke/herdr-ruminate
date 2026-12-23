@@ -76,6 +76,7 @@ impl CommentFixture {
                 old_content: Some(Vec::new()),
                 new_content: Some(new_content.to_vec()),
                 hunks: review_hunks::FileHunks::default(),
+                group: None,
             })
             .unwrap();
         registry
@@ -941,6 +942,7 @@ fn deleted_anchor_and_deleted_file_retain_accessible_threads() {
             old_content: Some(Vec::new()),
             new_content: Some(Vec::new()),
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
     fixture.key(Key::First);
@@ -993,6 +995,7 @@ fn comments_follow_unchanged_code_when_lines_are_inserted_before_it() {
             old_content: Some(Vec::new()),
             new_content: Some(b"before\nchanged\n".to_vec()),
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
     let lines = rendered_diff_lines(&fixture.registry, fixture.target);
@@ -1406,4 +1409,108 @@ fn comment_draft_returns_into_view_after_a_minimum_size_round_trip() {
         let buffer = fixture.render_in(Rect::new(0, 0, 100, 28));
         CommentFixture::text_position(&buffer, "clean direct minimum!");
     }
+}
+
+fn commented(change: &str) -> review_threads::CommentedCommit {
+    review_threads::CommentedCommit {
+        change_id: change.into(),
+        title: format!("{change} title"),
+    }
+}
+
+fn group_fixture(first: &ReviewThreads) -> CommentFixture {
+    let mut fixture = CommentFixture::new();
+    let mut event = repository_event("group");
+    event.metadata.group = vec!["first".into(), "change".into()];
+    let actions = fixture
+        .registry
+        .publish(event)
+        .unwrap()
+        .into_iter()
+        .flat_map(DispatchResult::into_actions)
+        .collect::<Vec<_>>();
+    assert!(
+        actions.contains(&Action::Thread(review_threads::ThreadCommand::Load(
+            "first".into()
+        ))),
+        "{actions:?}"
+    );
+    fixture
+        .registry
+        .publish(DiffContentLoaded {
+            review_checkpoint: ReviewCheckpoint::new("change", "group"),
+            path: "src/lib.rs".into(),
+            rows: changed_rows(),
+            old_content: Some(Vec::new()),
+            new_content: Some(b"changed\n".to_vec()),
+            hunks: review_hunks::FileHunks::default(),
+            group: Some(ui_events::DiffGroup {
+                commits: vec![commented("first"), commented("change")],
+                lines: review_hunks::LineCommits {
+                    added: [(0, 0)].into(),
+                    ..Default::default()
+                },
+            }),
+        })
+        .unwrap();
+    fixture
+        .registry
+        .publish(ui_events::ReviewThreadsLoaded {
+            review_unit: "first".into(),
+            result: Ok(first.clone()),
+            drafts: SavedDrafts::default(),
+        })
+        .unwrap();
+    fixture
+}
+
+#[test]
+fn a_comment_on_a_group_goes_to_its_last_commit_and_names_the_one_that_wrote_the_line() {
+    let mut fixture = group_fixture(&ReviewThreads::new("first".into()));
+    let actions = fixture.add("Rename this");
+
+    let post = actions.iter().find_map(|action| match action {
+        Action::Thread(review_threads::ThreadCommand::Post { review_unit, .. }) => {
+            Some(review_unit.as_str())
+        }
+        _ => None,
+    });
+    assert_eq!(post, Some("change"));
+    let group = fixture.book().threads()[0]
+        .code()
+        .unwrap()
+        .group
+        .clone()
+        .unwrap();
+    assert_eq!(group.written_by, Some(commented("first")));
+    assert_eq!(group.commits, [commented("first"), commented("change")]);
+}
+
+#[test]
+fn a_thread_of_an_earlier_commit_shows_in_the_group_and_is_answered_and_resolved_there() {
+    let mut alone = CommentFixture::new();
+    alone.add("On the first commit");
+    let mut first = ReviewThreads::new("first".into());
+    let thread = &alone.book().threads()[0];
+    first
+        .post(Post::start(
+            thread.code().unwrap().anchor.clone(),
+            "+changed".into(),
+            "On the first commit".into(),
+        ))
+        .unwrap();
+    let mut fixture = group_fixture(&first);
+    assert!(fixture.text().contains("On the first commit"));
+
+    let actions = fixture.click_text("Resolve");
+    assert_eq!(
+        actions,
+        [Action::Thread(
+            review_threads::ThreadCommand::SetResolution {
+                review_unit: "first".into(),
+                thread_id: first.threads()[0].id.clone(),
+                resolution: review_threads::Resolution::Resolved,
+            }
+        )]
+    );
 }

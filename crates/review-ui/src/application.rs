@@ -399,7 +399,8 @@ impl ReviewApplication {
     ) -> Option<Vec<DispatchResult<Action>>> {
         match message {
             UserInput::MouseClick { column, row, .. }
-                if self.navigation.layout().is_separator(*column, *row) =>
+                if self.navigation.modal().is_none()
+                    && self.navigation.layout().is_separator(*column, *row) =>
             {
                 self.file_pane_resize = Some(FilePaneResize { moved: false });
                 Some(Vec::new())

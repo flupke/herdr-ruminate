@@ -163,7 +163,10 @@ struct ToastView {
 impl ToastView {
     fn new(text: &str, kind: ToastKind, width: u16, palette: Palette) -> Self {
         Self {
-            lines: wrap_words(text, usize::from(width.saturating_sub(TOAST_MARGIN))),
+            lines: text
+                .lines()
+                .flat_map(|line| wrap_words(line, usize::from(width.saturating_sub(TOAST_MARGIN))))
+                .collect(),
             kind,
             palette,
         }

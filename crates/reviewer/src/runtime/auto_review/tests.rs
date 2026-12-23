@@ -1,6 +1,7 @@
 use super::*;
 use review_repository::repository::RepoType;
 use review_significance::{ChangeUnit, SignificanceResult};
+use review_store::{LoadResult, ReviewStore};
 use review_test_support::{
     ReviewRepositoryFixture, complete_repository_snapshot, repository_fixture,
 };
@@ -37,7 +38,7 @@ impl Fixture {
             snapshot.identity.review_unit().clone(),
             snapshot.identity.snapshot_id(),
         );
-        AutoReview::prepare(&self.repository, &self.tracker, &self.store, &checkpoint).unwrap()
+        AutoReview::prepare(&self.repository, &self.tracker, &checkpoint).unwrap()
     }
 
     fn record(&self, review: &AutoReview, path: &str) -> LoadResult {
@@ -132,9 +133,7 @@ fn only_fully_insignificant_files_are_marked_and_later_edits_need_review(kind: R
         }],
         Significance::Insignificant,
     );
-    let summary = review
-        .apply(&fixture.repository, &fixture.tracker, &fixture.store)
-        .unwrap();
+    let summary = review.apply(&fixture.repository, &fixture.tracker).unwrap();
     assert_eq!(summary.marked, 1);
     assert_eq!(summary.failed_classifications, 2);
     for file in &review.comparison.files {
@@ -174,20 +173,12 @@ fn stale_classification_cannot_mark_new_edits_or_another_review(kind: RepoType) 
     let mut review = fixture.prepare();
     review.classify_file("docs.md", Significance::Insignificant);
     fixture.files.write("docs.md", b"unclassified changes\n");
-    assert!(
-        review
-            .apply(&fixture.repository, &fixture.tracker, &fixture.store)
-            .is_err()
-    );
+    assert!(review.apply(&fixture.repository, &fixture.tracker).is_err());
     assert_eq!(fixture.record(&review, "docs.md"), LoadResult::Unreviewed);
     let mut review = fixture.prepare();
     review.classify_file("docs.md", Significance::Insignificant);
     fixture.files.new_change("switch review");
-    assert!(
-        review
-            .apply(&fixture.repository, &fixture.tracker, &fixture.store)
-            .is_err()
-    );
+    assert!(review.apply(&fixture.repository, &fixture.tracker).is_err());
     assert_eq!(fixture.record(&review, "docs.md"), LoadResult::Unreviewed);
 }
 
@@ -198,11 +189,7 @@ fn cancellation_and_manual_marks_take_precedence_over_automatic_results() {
     let mut review = fixture.prepare();
     review.classify_file("docs.md", Significance::Insignificant);
     review.active.store(false, Ordering::Relaxed);
-    assert!(
-        review
-            .apply(&fixture.repository, &fixture.tracker, &fixture.store)
-            .is_err()
-    );
+    assert!(review.apply(&fixture.repository, &fixture.tracker).is_err());
     assert_eq!(fixture.record(&review, "docs.md"), LoadResult::Unreviewed);
     review.active.store(true, Ordering::Relaxed);
     fixture
@@ -217,7 +204,7 @@ fn cancellation_and_manual_marks_take_precedence_over_automatic_results() {
     let prior = fixture.record(&review, "docs.md");
     assert_eq!(
         review
-            .apply(&fixture.repository, &fixture.tracker, &fixture.store)
+            .apply(&fixture.repository, &fixture.tracker)
             .unwrap()
             .marked,
         0
@@ -253,7 +240,7 @@ fn metadata_changes_remain_unreviewed_even_when_all_text_is_insignificant() {
     );
     assert_eq!(
         review
-            .apply(&fixture.repository, &fixture.tracker, &fixture.store)
+            .apply(&fixture.repository, &fixture.tracker)
             .unwrap()
             .marked,
         0
@@ -313,9 +300,7 @@ fn insignificant_hunks_of_other_files_are_marked_reviewed(kind: RepoType) {
     let mut review = fixture.prepare();
     review.classify_line("mixed.rs", 2);
 
-    let summary = review
-        .apply(&fixture.repository, &fixture.tracker, &fixture.store)
-        .unwrap();
+    let summary = review.apply(&fixture.repository, &fixture.tracker).unwrap();
 
     assert_eq!((summary.marked, summary.hunks), (0, 1));
     let snapshot = complete_repository_snapshot(&fixture.repository);
@@ -384,9 +369,7 @@ fn a_partly_reviewed_file_whose_other_hunks_are_insignificant_is_reviewed(kind: 
     let mut review = fixture.prepare();
     review.classify_line("mixed.rs", 2);
 
-    let summary = review
-        .apply(&fixture.repository, &fixture.tracker, &fixture.store)
-        .unwrap();
+    let summary = review.apply(&fixture.repository, &fixture.tracker).unwrap();
 
     assert_eq!(summary.hunks, 1);
     assert_eq!(fixture.status(), review_state::ReviewStatus::Reviewed);
@@ -406,9 +389,7 @@ fn a_partly_reviewed_file_jev_dismisses_whole_keeps_the_reviewers_lines(kind: Re
     review.classify_line("mixed.rs", 2);
     review.classify_line("mixed.rs", 15);
 
-    review
-        .apply(&fixture.repository, &fixture.tracker, &fixture.store)
-        .unwrap();
+    review.apply(&fixture.repository, &fixture.tracker).unwrap();
 
     assert_eq!(fixture.status(), review_state::ReviewStatus::Reviewed);
     let LoadResult::Reviewed(record) = fixture.record(&review, "mixed.rs") else {
@@ -449,9 +430,7 @@ fn jev_keeps_the_reviewer_as_author_of_a_file_they_reviewed_whole(kind: RepoType
     review.classify_line("mixed.rs", 2);
     review.classify_line("mixed.rs", 15);
 
-    review
-        .apply(&fixture.repository, &fixture.tracker, &fixture.store)
-        .unwrap();
+    review.apply(&fixture.repository, &fixture.tracker).unwrap();
 
     assert_eq!(fixture.status(), review_state::ReviewStatus::Reviewed);
     let LoadResult::Reviewed(record) = fixture.record(&review, "mixed.rs") else {
@@ -482,9 +461,7 @@ fn a_hunk_that_rewrites_approved_lines_stays_open(kind: RepoType) {
     let mut review = fixture.prepare();
     review.classify_line("mixed.rs", 2);
 
-    let summary = review
-        .apply(&fixture.repository, &fixture.tracker, &fixture.store)
-        .unwrap();
+    let summary = review.apply(&fixture.repository, &fixture.tracker).unwrap();
 
     assert_eq!(summary.hunks, 0);
     assert_eq!(

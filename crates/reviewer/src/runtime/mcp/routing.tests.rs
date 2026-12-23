@@ -12,6 +12,7 @@ impl ConversationFixture {
         app.publish(ui_events::RepositoryChanged {
             metadata: ui_events::RepositoryMetadata {
                 display_id: "review".into(),
+                group: Vec::new(),
                 description: "Reply notification".into(),
                 issues: Vec::new(),
             },

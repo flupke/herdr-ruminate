@@ -11,6 +11,7 @@ pub enum ShortcutCommand {
     Files(FilesShortcut),
     Overlay(OverlayShortcut),
     Revision(RevisionShortcut),
+    RevisionSelector(RevisionSelectorShortcut),
     Threads(ThreadsShortcut),
     Conversation(ConversationShortcut),
     Explore(ExploreShortcut),
@@ -96,6 +97,11 @@ pub enum RevisionShortcut {
     GoToParent,
     GoToChild,
     OpenSelector,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RevisionSelectorShortcut {
+    MarkEnd,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -244,6 +250,7 @@ owner_subscription!(DiffGlobalShortcut, DiffGlobal);
 owner_subscription!(FilesShortcut, Files);
 owner_subscription!(OverlayShortcut, Overlay);
 owner_subscription!(RevisionShortcut, Revision);
+owner_subscription!(RevisionSelectorShortcut, RevisionSelector);
 owner_subscription!(ThreadsShortcut, Threads);
 owner_subscription!(ConversationShortcut, Conversation);
 owner_subscription!(ExploreShortcut, Explore);

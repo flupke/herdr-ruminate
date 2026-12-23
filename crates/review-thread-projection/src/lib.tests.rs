@@ -3,7 +3,7 @@ use component_core::ComponentEventBus;
 use review_repository::repository::{ChangeKind, ChangedFile};
 use review_source::{AnchorKind, DiffRangeAnchor, ReviewCheckpoint};
 use review_state::ReviewStatus;
-use review_threads::{Post, Resolution, SavedDrafts};
+use review_threads::{Post, Resolution, ReviewThreads, SavedDrafts};
 
 struct Review {
     bus: ComponentEventBus<()>,
@@ -175,7 +175,7 @@ fn counts_follow_each_load_and_a_failed_load_keeps_the_threads() {
     assert_eq!(
         projection
             .previous_threads()
-            .and_then(|threads| threads.thread(&first))
+            .thread(&first)
             .map(|thread| thread.resolution),
         Some(Resolution::Open)
     );
@@ -225,7 +225,7 @@ fn another_review_forgets_threads_and_placement_and_ignores_stale_loads() {
     review.list("other", vec![modified("src/lib.rs")]);
     review.load(Ok(review.threads.clone()));
     let projection = review.projection.read();
-    assert!(projection.threads().is_none());
+    assert_eq!(projection.threads().threads().count(), 0);
     assert_eq!(projection.file_counts("src/lib.rs").total, 0);
     assert_eq!(
         projection.placement(&review.thread(&id)),

@@ -14,7 +14,7 @@ use crate::{Action, ClippedViewport, SourceViewer};
 
 #[derive(Default)]
 pub(super) struct ReplyVisibility {
-    unit: Option<ReviewUnit>,
+    units: Vec<ReviewUnit>,
     pending: BTreeMap<MessageId, ReplyFrame>,
     seen: BTreeMap<MessageId, SeenReply>,
 }
@@ -127,11 +127,11 @@ impl ReplyVisibility {
 
 impl SourceViewer {
     pub(super) fn begin_replies(&self) {
-        let unit = self.comments.book().map(|book| book.review_unit.clone());
+        let units = self.comments.books().units();
         let mut visibility = self.reply_visibility.borrow_mut();
-        if visibility.unit != unit {
+        if visibility.units != units {
             *visibility = ReplyVisibility {
-                unit,
+                units: units.to_vec(),
                 ..ReplyVisibility::default()
             };
         }
@@ -147,27 +147,31 @@ impl SourceViewer {
     }
 
     pub(super) fn displayed_reply_actions(&mut self) -> Vec<Action> {
-        let Some(book) = self.comments.book() else {
-            return Vec::new();
-        };
+        let books = self.comments.books();
         let visibility = self.reply_visibility.get_mut();
-        if visibility.unit.as_ref() != Some(&book.review_unit) {
+        if visibility.units != books.units() {
             return Vec::new();
         }
-        let messages = visibility
-            .completed()
-            .into_iter()
-            .filter(|id| {
-                book.thread_for_message(id)
-                    .is_some_and(|thread| thread.has_unread_reply(id))
+        let completed = visibility.completed();
+        books
+            .loaded()
+            .iter()
+            .filter_map(|book| {
+                let messages = completed
+                    .iter()
+                    .filter(|id| {
+                        book.thread_for_message(id)
+                            .is_some_and(|thread| thread.has_unread_reply(id))
+                    })
+                    .cloned()
+                    .collect::<Vec<_>>();
+                (!messages.is_empty()).then(|| {
+                    Action::Thread(ThreadCommand::MarkRepliesRead {
+                        review_unit: book.review_unit.clone(),
+                        messages,
+                    })
+                })
             })
-            .collect::<Vec<_>>();
-        if messages.is_empty() {
-            return Vec::new();
-        }
-        vec![Action::Thread(ThreadCommand::MarkRepliesRead {
-            review_unit: book.review_unit.clone(),
-            messages,
-        })]
+            .collect()
     }
 }

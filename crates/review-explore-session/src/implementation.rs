@@ -138,8 +138,9 @@ impl ExploreSession {
         let agent = self.select_agent()?;
         let unit = self
             .state
-            .loaded_unit
-            .clone()
+            .loaded
+            .as_ref()
+            .map(|loaded| loaded.unit.clone())
             .ok_or_else(|| eyre::eyre!("No Explore round"))?;
         let sending = self.state.implementation.is_some();
         let saved = self

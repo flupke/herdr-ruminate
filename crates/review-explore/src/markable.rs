@@ -24,12 +24,12 @@ impl MarkableFiles {
     pub fn at(comparison: &Comparison, repository: &Repository, snapshot: &Snapshot) -> Self {
         let identity = &snapshot.identity;
         let checkpoint = &comparison.checkpoint;
-        if checkpoint.matches(identity.review_unit(), identity.snapshot_id()) {
+        if identity.is_at(checkpoint) {
             return Self::All;
         }
         let mut unchanged = BTreeSet::new();
         let mut unread = BTreeSet::new();
-        if identity.review_unit() != &checkpoint.review_unit {
+        if !comparison.is_of(identity) {
             return Self::none();
         }
         for file in &snapshot.files {

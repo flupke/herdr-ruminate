@@ -176,7 +176,10 @@ fn write_shared_rules(index: &mut String, request: &TurnRequest, comparison: &Co
 fn sources(comparison: &Comparison) -> String {
     let jj = include_str!("rules/sources-jj.md");
     let git = include_str!("rules/sources-git.md");
-    let commands = match comparison.base {
+    let commands = match &comparison.base {
+        Some(base) if base.group().is_some() => {
+            include_str!("rules/sources-jj-group.md").to_owned()
+        }
         Some(SnapshotIdentity::Jj { .. }) => jj.to_owned(),
         Some(SnapshotIdentity::Git { .. }) => git.to_owned(),
         None => format!("{jj}\n{git}"),

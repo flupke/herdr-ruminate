@@ -20,6 +20,8 @@ mod help;
 mod herdr_app_mod;
 #[path = "reviewer-control/mcp_cleanup.rs"]
 mod mcp_cleanup;
+#[path = "reviewer-control/review_commits.rs"]
+mod review_commits;
 #[path = "reviewer-control/stats.rs"]
 mod stats;
 #[path = "reviewer-control/tools.rs"]
@@ -248,6 +250,8 @@ enum PaneAndPage {
         #[arg(help = "Address to open")]
         url: String,
     },
+    #[command(about = "Review a group of commits as one diff", long_about = help::REVIEW_COMMITS)]
+    ReviewCommits(review_commits::ReviewCommits),
     #[command(about = "Show Explore round and run-ahead statistics")]
     Stats(stats::Stats),
 }
@@ -259,6 +263,7 @@ impl PaneAndPage {
             Self::ExplorePage => explore_page::OpenExplorePage::from_env()?.run(),
             Self::ExplorePageAddress { space, tab } => explore_page::print_address(space, tab),
             Self::OpenUrl { url } => explore_page::open_url(&url),
+            Self::ReviewCommits(commits) => commits.run(),
             Self::Stats(stats) => stats.run(),
         }
     }

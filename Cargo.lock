@@ -5012,6 +5012,7 @@ dependencies = [
  "review-types",
  "toasts",
  "ui-actions",
+ "ui-controls",
  "ui-events",
  "ui-frame",
  "ui-panes",

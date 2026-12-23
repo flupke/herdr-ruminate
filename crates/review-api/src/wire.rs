@@ -119,7 +119,7 @@ fn format_thread(thread: &ReviewThread) -> Value {
     match &thread.subject {
         ThreadSubject::Code(source) => {
             let anchor = &source.anchor;
-            json!({
+            let mut thread = json!({
                 "thread_id": thread.id,
                 "path": thread.path(),
                 "in_reply_to": in_reply_to,
@@ -130,7 +130,12 @@ fn format_thread(thread: &ReviewThread) -> Value {
                 "new_lines": anchor.new_lines,
                 "code_context": source.excerpt,
                 "messages": thread.messages,
-            })
+            });
+            if let Some(group) = &source.group {
+                thread["commits"] = json!(group.commits);
+                thread["written_by"] = json!(group.written_by);
+            }
+            thread
         }
         ThreadSubject::Round { round } => json!({
             "thread_id": thread.id,

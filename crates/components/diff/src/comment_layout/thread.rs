@@ -88,11 +88,11 @@ impl Comments {
         let (frame, palette) = (layout.frame, layout.palette);
         let start = rows.len();
         let mut buttons = Vec::new();
-        let thread = editing
-            .draft()
-            .reply_to
-            .as_ref()
-            .and_then(|reply_to| self.book()?.thread_for_message(reply_to));
+        let thread = editing.draft().reply_to.as_ref().and_then(|reply_to| {
+            self.books()
+                .owner_of_message(reply_to)?
+                .thread_for_message(reply_to)
+        });
         let draft = DraftControls {
             draft: draft_id,
             focused,

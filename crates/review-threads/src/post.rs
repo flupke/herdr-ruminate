@@ -18,6 +18,7 @@ impl Post {
             subject: Some(ThreadSubject::Code(Arc::new(ThreadSource {
                 anchor,
                 excerpt,
+                group: None,
             }))),
         }
     }

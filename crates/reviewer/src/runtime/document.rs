@@ -10,7 +10,8 @@ use review_source::ReviewCheckpoint;
 use review_state::ReviewTracker;
 use review_ui::{DocumentLoad, SourceLoadMode};
 use ui_events::{
-    DiffContentLoadFailed, DiffContentLoaded, SourceContentLoadFailed, SourceContentLoaded,
+    DiffContentLoadFailed, DiffContentLoaded, DiffGroup, SourceContentLoadFailed,
+    SourceContentLoaded,
 };
 
 pub(super) type Snapshots = tokio::sync::watch::Sender<Option<Arc<Snapshot>>>;
@@ -110,10 +111,7 @@ impl DocumentWorker {
         let Some(snapshot) = self.snapshot.borrow().clone() else {
             return;
         };
-        if !review_checkpoint.matches(
-            snapshot.identity.review_unit(),
-            snapshot.identity.snapshot_id(),
-        ) {
+        if !snapshot.identity.is_at(&review_checkpoint) {
             return;
         }
         let result = snapshot
@@ -124,16 +122,20 @@ impl DocumentWorker {
             .and_then(|file| {
                 let diff = self.tracker.diff(&snapshot, file)?;
                 let rows = parse_file_diff(&diff.unified, file);
-                Ok((rows, diff.old_content, diff.new_content, diff.hunks))
+                Ok((rows, diff))
             });
         let event = match result {
-            Ok((rows, old_content, new_content, hunks)) => EventEnvelope::new(DiffContentLoaded {
+            Ok((rows, diff)) => EventEnvelope::new(DiffContentLoaded {
                 review_checkpoint,
                 path,
                 rows,
-                old_content,
-                new_content,
-                hunks,
+                old_content: diff.old_content,
+                new_content: diff.new_content,
+                hunks: diff.hunks,
+                group: snapshot
+                    .identity
+                    .group()
+                    .map(|group| DiffGroup::new(group, diff.line_commits.unwrap_or_default())),
             }),
             Err(_) => EventEnvelope::new(DiffContentLoadFailed {
                 review_checkpoint,

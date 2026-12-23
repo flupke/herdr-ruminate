@@ -233,6 +233,7 @@ impl Scenario {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         });
         for _ in 0..5_000 {
             self.fixture.background.send(stale.clone()).unwrap();

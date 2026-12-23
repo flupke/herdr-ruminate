@@ -208,6 +208,13 @@ fn a_toast_wider_than_the_screen_wraps_and_the_toast_before_stacks_above_it() {
     assert!(saved < stopped, "{screen}");
 }
 
+#[test]
+fn a_toast_keeps_the_line_breaks_of_its_text() {
+    let toast = ToastView::new("it is stale\nHint: update", ToastKind::Error, 40, palette());
+
+    assert_eq!(toast.lines, ["it is stale", "Hint: update"]);
+}
+
 fn palette() -> Palette {
     ui_theme::Theme::default().palette
 }

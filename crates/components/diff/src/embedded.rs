@@ -101,12 +101,12 @@ impl ExploreViewers {
                 ui_events::ReviewableFiles::default(),
             );
             viewer.install_comparison(event.comparison.clone());
-            if let Some(book) = self
+            if let Some(books) = self
                 .current()
-                .and_then(|current| current.comments.book())
-                .filter(|book| book.review_unit == event.comparison.checkpoint.review_unit)
+                .map(|current| current.comments.books())
+                .filter(|books| books.units() == viewer.comments.books().units())
             {
-                viewer.comments.inherit_book(book);
+                viewer.comments.inherit_books(books);
             }
             viewer.refresh_comment_documents();
             self.evidence.insert(event.view, viewer);

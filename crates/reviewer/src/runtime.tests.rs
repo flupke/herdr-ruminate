@@ -1046,6 +1046,7 @@ fn terminal_hunk_shortcut_moves_application_data_while_files_are_focused() {
         old_content: None,
         new_content: None,
         hunks: review_hunks::FileHunks::default(),
+        group: None,
     });
     let terminal_events = std::sync::Mutex::new(
         [

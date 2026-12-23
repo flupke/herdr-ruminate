@@ -22,7 +22,8 @@ use jj_lib::workspace::Workspace;
 
 use super::patch::GitPatch;
 use crate::repository::{
-    COMMAND_OUTPUT_LIMIT, ChangeEvolution, ChangeId, ChangedFile, RepoPath, Repository, Snapshot,
+    COMMAND_OUTPUT_LIMIT, ChangeEvolution, ChangeId, ChangedFile, RepoPath, Repository,
+    SnapshotIdentity,
 };
 use crate::{Error, Result};
 
@@ -107,13 +108,12 @@ impl JjReader {
     pub(super) fn base_file_at(
         &self,
         repository: &Repository,
-        snapshot: &Snapshot,
+        identity: &SnapshotIdentity,
         path: &RepoPath,
     ) -> Result<Vec<u8>> {
         block_on(async {
             Self::check_cancelled(repository)?;
-            let commit = self.commit(snapshot.identity.snapshot_id()).await?;
-            let tree = self.parent_tree(&commit).await?;
+            let tree = self.base_tree(identity).await?;
             let part = self.part(repository, &tree, Some(path)).await?;
             if part.mode.is_none() {
                 return Err(Self::error("read missing parent file"));
@@ -125,13 +125,13 @@ impl JjReader {
     pub(super) fn diff(
         &self,
         repository: &Repository,
-        snapshot: &Snapshot,
+        identity: &SnapshotIdentity,
         file: &ChangedFile,
     ) -> Result<Vec<u8>> {
         block_on(async {
             Self::check_cancelled(repository)?;
-            let commit = self.commit(snapshot.identity.snapshot_id()).await?;
-            let parent = self.parent_tree(&commit).await?;
+            let commit = self.commit(identity.snapshot_id()).await?;
+            let parent = self.base_tree(identity).await?;
             let before = self
                 .part(repository, &parent, file.old_path.as_ref())
                 .await?;
@@ -152,6 +152,16 @@ impl JjReader {
             .get_commit_async(&id)
             .await
             .map_err(|_| Self::error("read commit"))
+    }
+
+    async fn base_tree(&self, identity: &SnapshotIdentity) -> Result<MergedTree> {
+        match identity.group() {
+            Some(group) => Ok(self.commit(group.base.as_str()).await?.tree()),
+            None => {
+                self.parent_tree(&self.commit(identity.snapshot_id()).await?)
+                    .await
+            }
+        }
     }
 
     async fn parent_tree(&self, commit: &Commit) -> Result<MergedTree> {

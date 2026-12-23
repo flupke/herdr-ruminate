@@ -1,4 +1,5 @@
 mod core;
+mod range;
 mod ui;
 
 pub use core::RevisionComponent;

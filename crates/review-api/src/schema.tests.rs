@@ -62,10 +62,8 @@ fn instructions(threads: Vec<review_threads::ReviewThread>) -> String {
     value["instructions"].as_str().unwrap().to_owned()
 }
 
-#[test]
-fn new_messages_bring_the_rules_of_a_round_conversation_only_with_one() {
-    let mut book = review_threads::ReviewThreads::new("change".into());
-    let anchor = review_source::DiffRangeAnchor {
+fn code_anchor() -> review_source::DiffRangeAnchor {
+    review_source::DiffRangeAnchor {
         source_checkpoint: "initial".into(),
         old_path: None,
         new_path: Some("lib.rs".into()),
@@ -76,9 +74,14 @@ fn new_messages_bring_the_rules_of_a_round_conversation_only_with_one() {
         old_content: None,
         new_content: Some(b"original\n".to_vec()),
         diff_hash: "hash".into(),
-    };
+    }
+}
+
+#[test]
+fn new_messages_bring_the_rules_of_a_round_conversation_only_with_one() {
+    let mut book = review_threads::ReviewThreads::new("change".into());
     book.post(review_threads::Post::start(
-        anchor,
+        code_anchor(),
         "+original".into(),
         "Rename this".into(),
     ))
@@ -106,6 +109,44 @@ fn new_messages_bring_the_rules_of_a_round_conversation_only_with_one() {
         on_code,
         "nothing to answer, nothing to reply to"
     );
+}
+
+#[test]
+fn a_comment_on_a_group_names_its_commits_and_the_one_that_wrote_the_lines() {
+    let commit = |change: &str, title: &str| review_threads::CommentedCommit {
+        change_id: change.into(),
+        title: title.into(),
+    };
+    let thread = |group| {
+        let mut book = review_threads::ReviewThreads::new("second".into());
+        let source = review_threads::ThreadSource {
+            anchor: code_anchor(),
+            excerpt: "+original".into(),
+            group,
+        };
+        let mut draft = review_threads::Draft::start("lib.rs".into(), source.into());
+        draft.text = "Rename this".into();
+        book.post(draft.post()).unwrap();
+        book.threads()[0].clone()
+    };
+    let on_group = thread(Some(review_threads::CommentedGroup {
+        commits: vec![commit("first", "Add"), commit("second", "Use")],
+        written_by: Some(commit("first", "Add")),
+    }));
+    let alone = thread(None);
+
+    let value = format_response(Response::NewMessages(vec![on_group.clone()]));
+    let shown = &value["threads"][0];
+    assert_eq!(
+        shown["written_by"],
+        json!({"change_id": "first", "title": "Add"})
+    );
+    assert_eq!(shown["commits"][1]["change_id"], "second");
+    assert!(instructions(vec![on_group]).contains("written_by"));
+
+    let value = format_response(Response::NewMessages(vec![alone.clone()]));
+    assert_eq!(value["threads"][0].get("commits"), None);
+    assert!(!instructions(vec![alone]).contains("written_by"));
 }
 
 #[test]

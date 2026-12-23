@@ -10,6 +10,7 @@ change-references = { path = "../change-references" }
 review-explore = { path = "../review-explore" }
 review-explore-page-settings = { path = "../review-explore-page-settings" }
 review-hunks = { path = "../review-hunks" }
+review-repository = { path = "../review-repository" }
 review-run-ahead = { path = "../review-run-ahead" }
 fs2.workspace = true
 review-threads = { path = "../review-threads" }
@@ -29,7 +30,6 @@ zstd.workspace = true
 agent-fork = { path = "../agent-fork" }
 herdr-client = { path = "../herdr-client" }
 tempfile.workspace = true
-review-repository = { path = "../review-repository" }
 
 [lints]
 workspace = true

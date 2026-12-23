@@ -129,6 +129,7 @@ impl ExploreUi {
                     diff_hash: String::new(),
                 },
                 excerpt: source.read_text(self.files.root()).unwrap(),
+                group: None,
             }),
         );
         draft.text = format!("Saved comment for {path}");
@@ -454,6 +455,58 @@ fn opening_historical_caller_maps_inherited_comments_without_reloading() {
     assert!(text.contains("caller.rs:1 (base)"), "{text}");
     assert!(text.contains(&draft.text), "{text}");
     assert!(!text.contains("original context"), "{text}");
+}
+
+#[test]
+fn evidence_of_a_group_shows_comments_of_each_commit_and_a_new_one_names_the_commits() {
+    let jj = |change: &str| {
+        serde_json::json!({"Jj": {
+            "change_id": change, "snapshot_id": change, "description": format!("{change} title"),
+            "display_id": change
+        }})
+    };
+    let mut fixture = ExploreUi::start_screen(b"before\n", b"one\ntwo\nthree\n");
+    let last = fixture.comparison.checkpoint.review_unit.clone();
+    let comparison = Arc::make_mut(&mut fixture.comparison);
+    let mut base = jj(last.as_str());
+    base["Jj"]["group"] = serde_json::json!({
+        "base": "root", "commits": [jj("first"), jj(last.as_str())]
+    });
+    comparison.base = Some(serde_json::from_value(base).unwrap());
+    let request = fixture.start_round_on_page();
+    let actions = fixture.app.publish(ui_events::ExploreComparisonAccepted(
+        fixture.comparison.clone(),
+    ));
+    assert!(
+        actions.contains(&Action::Thread(review_threads::ThreadCommand::Load(
+            "first".into()
+        ))),
+        "{actions:?}"
+    );
+    fixture.app.update(UserInput::Key(Key::Char('i')));
+    let draft = fixture.saved_evidence_draft("policy.rs");
+    let mut first = review_threads::ReviewThreads::new("first".into());
+    first.post(draft.post()).unwrap();
+    for book in [first, review_threads::ReviewThreads::new(last)] {
+        fixture.app.publish(ui_events::ReviewThreadsLoaded {
+            review_unit: book.review_unit.clone(),
+            result: Ok(book),
+            drafts: review_threads::SavedDrafts::default(),
+        });
+    }
+    fixture.respond(&request, 1);
+    assert!(fixture.text().contains(&draft.text), "{}", fixture.text());
+
+    fixture.switch_comment_reference('b');
+    fixture.app.update(UserInput::Key(Key::Char('a')));
+    fixture.app.update(UserInput::Paste("On the group".into()));
+    let post = ExploreUi::posted_comment(fixture.app.update(UserInput::Key(Key::ControlEnter)));
+    let book = &mut review_threads::ReviewThreads::new("any".into());
+    book.post(post).unwrap();
+    let group = book.threads()[0].code().unwrap().group.clone().unwrap();
+    assert_eq!(group.commits.len(), 2);
+    assert_eq!(group.commits[0].title, "first title");
+    assert_eq!(group.written_by, None);
 }
 
 #[test]

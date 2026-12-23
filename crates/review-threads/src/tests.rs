@@ -40,6 +40,7 @@ fn a_file_keeps_each_new_thread_draft_and_saving_replaces_only_the_same_one() {
     let source = Arc::new(ThreadSource {
         anchor: code_anchor(),
         excerpt: "+original".into(),
+        group: None,
     });
     let mut first = crate::Draft::start("gone.rs".into(), source.clone());
     let mut second = crate::Draft::start("gone.rs".into(), source);
@@ -67,6 +68,7 @@ fn a_posted_draft_is_no_longer_saved_and_cannot_be_saved_again() {
     let source = Arc::new(ThreadSource {
         anchor: code_anchor(),
         excerpt: "+original".into(),
+        group: None,
     });
     let mut posted = crate::Draft::start("file.rs".into(), source.clone());
     let mut kept = crate::Draft::start("file.rs".into(), source);

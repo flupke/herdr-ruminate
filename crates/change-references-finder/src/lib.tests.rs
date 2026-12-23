@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use reviewer_config::ReviewerConfig;
 
 use change_references::{ChangeReferences, PullRequest, Ticket};
+use review_repository::repository::CommitGroup;
 
 use super::*;
 
@@ -71,6 +72,7 @@ fn change(description: &str, names: &[&str]) -> SnapshotIdentity {
         description: description.to_owned(),
         display_id: "zz".to_owned(),
         names: names.iter().map(|name| (*name).to_owned()).collect(),
+        group: None,
     }
 }
 
@@ -103,6 +105,21 @@ fn ids(references: &ChangeReferences) -> Vec<&str> {
         .iter()
         .map(|ticket| ticket.id.as_str())
         .collect()
+}
+
+#[test]
+fn a_group_names_the_tickets_of_its_last_commit_first() {
+    let mut group = change("", &[]);
+    if let SnapshotIdentity::Jj { group, .. } = &mut group {
+        *group = Some(CommitGroup {
+            base: "base".to_owned().into(),
+            commits: vec![change("Fix FND-1", &[]), change("Fix FND-2", &[])],
+        });
+    }
+
+    let (references, _) = find(FakeTools::default(), Some(linear()), &group);
+
+    assert_eq!(ids(&references), ["FND-2", "FND-1"]);
 }
 
 #[test]

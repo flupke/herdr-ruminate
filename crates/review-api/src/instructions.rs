@@ -18,15 +18,27 @@ available in this agent session, inspect the source to verify every code claim, 
 code or spec requires apart from your own proposals, leave repository files unchanged, submit \
 no Explore turn, and answer with `reviewer-control reply`.";
 
+const GROUP: &str = "A thread with commits was written on a group of commits reviewed as one \
+diff, listed oldest first by change ID and title. written_by is the commit that wrote the \
+commented lines, the newest one when several did, or null when no commit of the group did or \
+when the reviewer could not tell: then find it in the commits' own diffs. \
+Change the commit the feedback is about, most often written_by, rather than the last one by \
+default.";
+
 const NOTHING: &str = "No comment waits for your answer.";
 
 pub(super) fn for_threads(threads: &[ReviewThread]) -> String {
     if threads.is_empty() {
         return NOTHING.to_owned();
     }
-    if threads.iter().any(|thread| thread.round().is_some()) {
-        format!("{THREADS}\n\n{ROUND_CONVERSATION}")
-    } else {
-        THREADS.to_owned()
+    let on_a_group =
+        |thread: &ReviewThread| thread.code().is_some_and(|source| source.group.is_some());
+    let mut instructions = vec![THREADS];
+    if threads.iter().any(on_a_group) {
+        instructions.push(GROUP);
     }
+    if threads.iter().any(|thread| thread.round().is_some()) {
+        instructions.push(ROUND_CONVERSATION);
+    }
+    instructions.join("\n\n")
 }

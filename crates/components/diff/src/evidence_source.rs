@@ -78,19 +78,15 @@ impl SourceViewer {
     }
 
     fn show_base_evidence(&mut self, source: &Source, content: &str, line: u32) {
+        let comparison = self.evidence.comparison.as_ref().expect("comparison");
         let content = Arc::new(DiffContentLoaded {
-            review_checkpoint: self
-                .evidence
-                .comparison
-                .as_ref()
-                .expect("comparison")
-                .checkpoint
-                .clone(),
+            review_checkpoint: comparison.checkpoint.clone(),
             path: self.selected_path.clone().expect("evidence path"),
             rows: Vec::new(),
             old_content: Some(content.as_bytes().to_vec()),
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: ui_events::DiffGroup::of_comparison(comparison),
         });
         let mut document = LoadedDocument::new(self.selected_path.clone().expect("evidence path"));
         document.display_path.clone_from(&source.display_path);

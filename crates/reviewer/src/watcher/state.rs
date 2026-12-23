@@ -14,7 +14,7 @@ pub(super) enum StateRequest {
 #[derive(Default)]
 pub(super) struct StateWatch {
     rounds: Option<RecommendedWatcher>,
-    file: Option<RecommendedWatcher>,
+    files: Vec<RecommendedWatcher>,
 }
 
 impl StateWatch {
@@ -35,12 +35,13 @@ impl StateWatch {
             return;
         };
         let file = file.to_owned();
-        self.file = Self::start(
+        let watcher = Self::start(
             directory,
             RecursiveMode::NonRecursive,
             move |event| changes_the_file(event, &file),
             changed,
         );
+        self.files.extend(watcher);
     }
 
     fn start(

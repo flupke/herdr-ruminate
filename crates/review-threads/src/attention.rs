@@ -1,6 +1,3 @@
-use std::collections::HashMap;
-use std::hash::Hash;
-
 use serde::{Deserialize, Serialize};
 
 use crate::{Author, Message, MessageId, ReviewThread, ReviewThreads, ThreadId};
@@ -22,7 +19,7 @@ pub struct ThreadCounts {
 }
 
 impl ThreadCounts {
-    fn include(&mut self, other: Self) {
+    pub(super) fn include(&mut self, other: Self) {
         self.total += other.total;
         self.open += other.open;
         self.unread += other.unread;
@@ -69,7 +66,7 @@ impl ReviewThread {
         })
     }
 
-    fn counts(&self) -> ThreadCounts {
+    pub(super) fn counts(&self) -> ThreadCounts {
         ThreadCounts {
             total: 1,
             open: usize::from(self.resolution == Resolution::Open),
@@ -94,20 +91,6 @@ impl ReviewThreads {
         let mut counts = ThreadCounts::default();
         for thread in &self.threads {
             counts.include(thread.counts());
-        }
-        counts
-    }
-
-    pub fn counts_by<K: Eq + Hash>(
-        &self,
-        key: impl Fn(&ReviewThread) -> K,
-    ) -> HashMap<K, ThreadCounts> {
-        let mut counts = HashMap::<K, ThreadCounts>::new();
-        for thread in &self.threads {
-            counts
-                .entry(key(thread))
-                .or_default()
-                .include(thread.counts());
         }
         counts
     }

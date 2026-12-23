@@ -31,7 +31,7 @@ fn revision_candidate_records_require_complete_utf8_groups() {
 #[test]
 fn revision_history_records_keep_graph_text_and_extract_change_ids() {
     let history = parse_revision_history(
-        b"\x1b[32m@\x1b[0m  \x1e\x1b[35mfull-id\x1b[39m:commit-id:short:1:0\x1f\x1d\x1b[35mshort\x1b[39m message\n\xe2\x94\x82\n",
+        b"\x1b[32m@\x1b[0m  \x1e\x1b[35mfull-id\x1b[39m:commit-id:short:1:0:one two\x1f\x1d\x1b[35mshort\x1b[39m message\n\xe2\x94\x82\n",
     )
     .unwrap();
 
@@ -41,6 +41,10 @@ fn revision_history_records_keep_graph_text_and_extract_change_ids() {
     assert_eq!(
         history[0].commit_id.as_ref().map(SnapshotId::as_str),
         Some("commit-id")
+    );
+    assert_eq!(
+        history[0].parents,
+        ["one", "two"].map(|parent| SnapshotId::from(parent.to_owned()))
     );
     assert_eq!(history[0].plain_text, "@  short message");
     assert!(history[0].is_current);
@@ -60,7 +64,7 @@ fn revision_history_records_keep_graph_text_and_extract_change_ids() {
 #[test]
 fn revision_history_records_read_their_bookmarks_and_tags_apart_from_the_text() {
     let history = parse_revision_history(
-        b"@  \x1efull-id:commit-id:short:1:0\x1fbmain\x1cbfeat@origin\x1ctv1.0\x1c\x1dshort message\n\x1eother-id:other-commit:other:0:0\x1f\x1dother\n",
+        b"@  \x1efull-id:commit-id:short:1:0:one two\x1fbmain\x1cbfeat@origin\x1ctv1.0\x1c\x1dshort message\n\x1eother-id:other-commit:other:0:0:\x1f\x1dother\n",
     )
     .unwrap();
 
@@ -88,7 +92,7 @@ fn revision_history_records_read_their_bookmarks_and_tags_apart_from_the_text() 
 #[test]
 fn revision_history_records_reject_malformed_bookmarks_and_tags() {
     for refs in [&b"xmain\x1c"[..], b"bmain", b"b\x1c", b"\x1c", b"b\xff\x1c"] {
-        let mut line = b"\x1efull-id:commit-id:short:0:0\x1f".to_vec();
+        let mut line = b"\x1efull-id:commit-id:short:0:0:\x1f".to_vec();
         line.extend_from_slice(refs);
         line.extend_from_slice(b"\x1dshort message\n");
         assert!(parse_revision_history(&line).is_err(), "{refs:?}");
@@ -365,6 +369,20 @@ fn revision_history_uses_the_real_jj_graph_and_stops_at_the_immutable_boundary()
             .iter()
             .any(|line| line.plain_text.contains("first mutable change"))
     );
+    let line = |change: &str| {
+        history
+            .iter()
+            .find(|line| {
+                line.change_id
+                    .as_ref()
+                    .is_some_and(|id| id.as_str() == change)
+            })
+            .unwrap()
+    };
+    assert_eq!(
+        line(&second).parents.first(),
+        line(&first).commit_id.as_ref()
+    );
     assert!(history.len() >= 3);
     assert_eq!(
         history
@@ -473,6 +491,7 @@ fn jj_snapshot_identity_requires_two_nonempty_ids_and_a_terminator() {
             description: "description".to_owned(),
             display_id: "short".to_owned(),
             names: Vec::new(),
+            group: None,
         }
     );
     for invalid in [

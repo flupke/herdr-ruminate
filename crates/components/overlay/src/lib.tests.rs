@@ -91,6 +91,7 @@ fn commit_message_renders_from_repository_event() {
         files: Vec::new(),
         metadata: ui_events::RepositoryMetadata {
             display_id: "abcd1234".to_owned(),
+            group: Vec::new(),
 
             description: "Explain the component migration".to_owned(),
             issues: Vec::new(),
@@ -131,6 +132,7 @@ fn commit_message_closes_on_its_own_and_the_clear_keys() {
             files: Vec::new(),
             metadata: ui_events::RepositoryMetadata {
                 display_id: "abcd1234".to_owned(),
+                group: Vec::new(),
 
                 description: "Explain the component migration".to_owned(),
                 issues: Vec::new(),
@@ -161,6 +163,7 @@ fn stale_hover_results_do_not_replace_the_current_overlay() {
         files: Vec::new(),
         metadata: ui_events::RepositoryMetadata {
             display_id: "abcd1234".to_owned(),
+            group: Vec::new(),
 
             description: String::new(),
             issues: Vec::new(),
@@ -194,6 +197,7 @@ fn stale_lsp_failures_do_not_create_toasts() {
         files: Vec::new(),
         metadata: ui_events::RepositoryMetadata {
             display_id: "abcd1234".to_owned(),
+            group: Vec::new(),
 
             description: String::new(),
             issues: Vec::new(),

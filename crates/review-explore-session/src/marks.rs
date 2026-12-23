@@ -272,8 +272,7 @@ impl ExploreSession {
         else {
             return Err("the repository is not ready; no lines were marked".into());
         };
-        let checkpoint = &round.exploration.comparison.checkpoint;
-        if snapshot.identity.review_unit() != &checkpoint.review_unit {
+        if !round.exploration.comparison.is_of(&snapshot.identity) {
             return Err("the change under review is not this round's; no lines were marked".into());
         }
         let markable = self.turn_markable(round, request, &snapshot);

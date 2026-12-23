@@ -179,7 +179,7 @@ impl Harness {
             references: None,
         });
         let unit = self.unit.clone();
-        self.session.checkpoint_changed(&unit);
+        self.session.checkpoint_changed(&unit, None);
         self.next::<ui_events::ExploreRestored>()
     }
 
@@ -1060,7 +1060,7 @@ fn a_reset_round_is_closed_and_reopening_shows_the_start_screen() {
     harness.turn(&kickoff);
     let history = harness.history();
     assert!(!history.closed);
-    assert_eq!(history.restorable(), Some(kickoff.instance.as_str()));
+    assert_eq!(history.restorable(None), Some(kickoff.instance.as_str()));
 }
 
 #[test]

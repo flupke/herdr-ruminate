@@ -1,6 +1,6 @@
 use crate::{Exploration, ImplementationRequest, InterviewUpdate, TurnRequest};
 use herdr_client::protocol::AgentSession;
-use review_repository::repository::SnapshotIdentity;
+use review_repository::repository::{CommitRange, SnapshotIdentity};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -14,6 +14,16 @@ pub struct ExploreHistory {
     pub closed: bool,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub reset_rounds: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<GroupRounds>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
+pub struct GroupRounds {
+    range: CommitRange,
+    rounds: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    closed: bool,
 }
 
 #[expect(
@@ -35,20 +45,81 @@ impl Default for ExploreHistory {
             latest_editable: true,
             closed: false,
             reset_rounds: 0,
+            groups: Vec::new(),
         }
     }
 }
 
 impl ExploreHistory {
-    pub fn latest(&self) -> Option<&str> {
-        self.rounds.last().map(String::as_str)
+    pub fn restorable(&self, range: Option<&CommitRange>) -> Option<&str> {
+        match range {
+            Some(range) => self
+                .groups
+                .iter()
+                .find(|group| &group.range == range && !group.closed)?
+                .rounds
+                .last(),
+            None if self.closed => None,
+            None => self
+                .rounds
+                .iter()
+                .rfind(|round| self.group_of(round).is_none()),
+        }
+        .map(String::as_str)
     }
 
-    pub fn restorable(&self) -> Option<&str> {
-        if self.closed {
-            return None;
+    pub fn is_current(&self, instance: &str) -> bool {
+        let range = self.group_of(instance).map(|group| &group.range);
+        self.restorable(range) == Some(instance)
+    }
+
+    pub fn add(&mut self, instance: &str, range: Option<CommitRange>) {
+        let closed = match range {
+            Some(range) => {
+                let known = self.groups.iter().position(|group| group.range == range);
+                let index = known.unwrap_or_else(|| {
+                    self.groups.push(GroupRounds {
+                        range,
+                        rounds: Vec::new(),
+                        closed: false,
+                    });
+                    self.groups.len() - 1
+                });
+                let group = &mut self.groups[index];
+                group.rounds.push(instance.to_owned());
+                std::mem::take(&mut group.closed)
+            }
+            None => std::mem::take(&mut self.closed),
+        };
+        if closed {
+            self.reset_rounds = self.rounds.len();
         }
-        self.latest()
+        self.rounds.push(instance.to_owned());
+        self.latest_editable = true;
+    }
+
+    pub fn close(&mut self, instance: &str) {
+        let group = self
+            .groups
+            .iter_mut()
+            .find(|group| group.rounds.iter().any(|round| round == instance));
+        match group {
+            Some(group) => group.closed = true,
+            None => self.closed = true,
+        }
+    }
+
+    pub fn remove(&mut self, instance: &str) {
+        self.rounds.retain(|round| round != instance);
+        for group in &mut self.groups {
+            group.rounds.retain(|round| round != instance);
+        }
+    }
+
+    fn group_of(&self, instance: &str) -> Option<&GroupRounds> {
+        self.groups
+            .iter()
+            .find(|group| group.rounds.iter().any(|round| round == instance))
     }
 
     pub fn before(&self, instance: &str) -> RoundsBefore<'_> {
@@ -65,7 +136,7 @@ impl ExploreHistory {
     }
 
     pub fn is_historical(&self, instance: &str) -> bool {
-        self.closed || !self.latest_editable || self.latest() != Some(instance)
+        !self.latest_editable || !self.is_current(instance)
     }
 }
 
@@ -205,6 +276,12 @@ struct HeadingExploration {
 struct HeadingComparison {
     checkpoint: review_source::ReviewCheckpoint,
     base: Option<SnapshotIdentity>,
+}
+
+impl RoundHeading {
+    pub fn range(&self) -> Option<CommitRange> {
+        self.base.as_ref().and_then(SnapshotIdentity::range)
+    }
 }
 
 impl From<StoredHeading> for RoundHeading {
@@ -424,10 +501,7 @@ impl ExploreRound {
     }
 
     pub fn is_at(&self, snapshot: &SnapshotIdentity) -> bool {
-        self.exploration
-            .comparison
-            .checkpoint
-            .matches(snapshot.review_unit(), snapshot.snapshot_id())
+        snapshot.is_at(&self.exploration.comparison.checkpoint)
     }
 
     fn is_not_started_retry(&self, request: &str, attempt: Option<&str>) -> bool {

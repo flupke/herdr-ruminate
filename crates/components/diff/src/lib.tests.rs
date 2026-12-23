@@ -106,6 +106,7 @@ fn loaded_content_publishes_its_target_viewport() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         }))
         .expect("loaded diff must dispatch");
 
@@ -179,6 +180,7 @@ fn loaded_content_from_another_review_unit_does_not_publish_a_viewport() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         }))
         .expect("stale loaded diff must dispatch");
 
@@ -203,6 +205,7 @@ fn unreviewing_a_checkpointed_file_reloads_its_full_diff() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .expect("checkpoint diff must load");
 
@@ -257,6 +260,7 @@ fn unreviewing_while_checkpoint_diff_loads_defers_the_full_diff_load() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .expect("checkpoint diff must load")
         .into_iter()
@@ -402,6 +406,7 @@ fn source_preview_replaces_the_diff_until_the_location_list_closes() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
     let location = review_lsp::SourceLocation {
@@ -514,6 +519,7 @@ fn accepted_location_is_centered_after_its_preview_started_the_diff_load() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
 
@@ -584,6 +590,7 @@ fn completed_background_load_clears_its_pending_center() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
     registry
@@ -599,6 +606,7 @@ fn completed_background_load_clears_its_pending_center() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
 
@@ -632,6 +640,7 @@ fn location_history_jumps_use_the_same_centering_rule_as_first_and_last() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
 
@@ -679,6 +688,7 @@ fn modified_hunk_shortcuts_wrap_and_center_the_target() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
 
@@ -765,6 +775,7 @@ fn refreshed_checkpoint_restarts_an_in_flight_definition_load() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
 
@@ -794,6 +805,7 @@ fn a_new_checkpoint_keeps_the_cursor_without_publishing_old_rows() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         }))
         .expect("loaded diff must dispatch");
     let moved = registry
@@ -853,6 +865,7 @@ fn clicking_an_unmodified_section_keeps_the_cursor_hunk_in_place() {
             old_content: Some(b"first\nsecond\nthird\nfourth\nfifth\n".to_vec()),
             new_content: Some(b"first\nsecond\nthird\nfourth\nfifth\n".to_vec()),
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
     let collapsed_lines = rendered_diff_lines(&registry, diff_target);
@@ -937,6 +950,7 @@ fn dragging_source_rows_opens_an_editor_with_the_selected_diff() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
     let rendered_lines = rendered_diff_lines(&registry, diff_target);
@@ -1015,6 +1029,7 @@ fn search_input_publishes_matching_file_decorations() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         }))
         .expect("loaded diff must dispatch");
     let mut second_rows = changed_rows();
@@ -1030,6 +1045,7 @@ fn search_input_publishes_matching_file_decorations() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         }))
         .expect("second loaded diff must dispatch");
     registry
@@ -1082,6 +1098,7 @@ fn beginning_a_search_requests_every_unloaded_diff() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
 
@@ -1132,6 +1149,7 @@ fn completed_search_moves_to_a_match_that_finishes_loading_later() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
 
@@ -1152,6 +1170,7 @@ fn completed_search_moves_to_a_match_that_finishes_loading_later() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
 
@@ -1187,6 +1206,7 @@ fn repository_refresh_reloads_every_file_for_an_active_search() {
                 old_content: None,
                 new_content: None,
                 hunks: review_hunks::FileHunks::default(),
+                group: None,
             })
             .unwrap();
     }
@@ -1262,6 +1282,7 @@ fn search_moves_between_every_occurrence_in_repository_order() {
                 old_content: None,
                 new_content: None,
                 hunks: review_hunks::FileHunks::default(),
+                group: None,
             })
             .unwrap();
     }
@@ -1333,6 +1354,7 @@ fn source_shortcuts_move_between_columns_and_word_starts() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
 
@@ -1380,6 +1402,7 @@ fn source_shortcuts_follow_character_boundaries_and_line_ends() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
 
@@ -1427,6 +1450,7 @@ fn source_shortcuts_move_on_deleted_lines() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
 
@@ -1457,6 +1481,7 @@ fn word_under_cursor_search_does_nothing_on_punctuation() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
     registry
@@ -1493,6 +1518,7 @@ fn word_under_cursor_search_marks_files_with_the_selected_word() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
     registry
@@ -1532,6 +1558,7 @@ fn cancelled_search_restores_its_origin_without_recording_a_jump() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
 
@@ -1570,6 +1597,7 @@ fn repository_refresh_preserves_mouse_scrolled_viewport() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
     registry
@@ -1615,6 +1643,7 @@ fn repository_refresh_preserves_mouse_scrolled_viewport() {
             old_content: None,
             new_content: None,
             hunks: review_hunks::FileHunks::default(),
+            group: None,
         })
         .unwrap();
 
@@ -2160,6 +2189,7 @@ impl LargeSearchFixture {
                 old_content: None,
                 new_content: None,
                 hunks: review_hunks::FileHunks::default(),
+                group: None,
             })
             .unwrap();
         Self { registry, target }

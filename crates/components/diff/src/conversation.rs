@@ -92,7 +92,7 @@ impl DiffComponent {
     pub(super) fn conversation_thread(&self) -> Option<&ReviewThread> {
         self.files
             .comments
-            .book()?
+            .books()
             .thread(self.conversation.selected.as_ref()?)
     }
 
@@ -184,13 +184,13 @@ impl DiffComponent {
     }
 
     fn read_conversation(&self) -> Vec<Action> {
-        let Some(book) = self.files.comments.book() else {
-            return Vec::new();
-        };
         let Some(thread) = self
             .conversation_thread()
             .filter(|thread| thread.has_unread_replies())
         else {
+            return Vec::new();
+        };
+        let Some(book) = self.files.comments.books().owner(&thread.id) else {
             return Vec::new();
         };
         vec![Action::Thread(ThreadCommand::MarkRead {

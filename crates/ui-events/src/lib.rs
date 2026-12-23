@@ -18,13 +18,14 @@ pub use threads::{
 };
 
 use std::collections::HashSet;
+use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
 use review_lsp::{Operation, SourceLocation};
 use review_repository::diff::DiffRow;
-use review_repository::repository::ChangedFile;
+use review_repository::repository::{ChangedFile, CommitGroup};
 use review_source::{DiffTarget, ReviewCheckpoint};
 use review_state::{ReviewProgress, ReviewState, ReviewStatus};
 use review_types::ReviewUnit;
@@ -34,6 +35,7 @@ use toasts::ToastKind;
 pub struct RepositoryMetadata {
     pub description: String,
     pub display_id: String,
+    pub group: Vec<ReviewUnit>,
     pub issues: Vec<linear_issues::LinearIssue>,
 }
 
@@ -484,6 +486,16 @@ pub struct RepositoryChanged {
     pub files: Vec<FileSummary>,
 }
 
+impl RepositoryChanged {
+    pub fn review_units(&self) -> Vec<ReviewUnit> {
+        if self.metadata.group.is_empty() {
+            vec![self.review_checkpoint.review_unit.clone()]
+        } else {
+            self.metadata.group.clone()
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct TemporaryFilesChanged {
     pub files: Vec<FileSummary>,
@@ -559,6 +571,50 @@ pub struct DiffContentLoaded {
     pub old_content: Option<Vec<u8>>,
     pub new_content: Option<Vec<u8>>,
     pub hunks: review_hunks::FileHunks,
+    pub group: Option<DiffGroup>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DiffGroup {
+    pub commits: Vec<review_threads::CommentedCommit>,
+    pub lines: review_hunks::LineCommits,
+}
+
+impl DiffGroup {
+    pub fn new(group: &CommitGroup, lines: review_hunks::LineCommits) -> Self {
+        Self {
+            commits: group
+                .commits
+                .iter()
+                .map(|commit| review_threads::CommentedCommit {
+                    change_id: commit.review_unit().clone(),
+                    title: commit.title().to_owned(),
+                })
+                .collect(),
+            lines,
+        }
+    }
+
+    pub fn of_comparison(comparison: &review_explore::Comparison) -> Option<Self> {
+        comparison
+            .group()
+            .map(|group| Self::new(group, review_hunks::LineCommits::default()))
+    }
+
+    pub fn commented(
+        &self,
+        old_lines: Option<Range<u32>>,
+        new_lines: Option<Range<u32>>,
+    ) -> review_threads::CommentedGroup {
+        review_threads::CommentedGroup {
+            commits: self.commits.clone(),
+            written_by: self
+                .lines
+                .newest(old_lines, new_lines)
+                .and_then(|commit| self.commits.get(commit))
+                .cloned(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -49,14 +49,11 @@ impl Worker {
     pub(super) fn clear_review_marks(&self, checkpoint: &ReviewCheckpoint) -> eyre::Result<()> {
         let current = self.mark_writer.current_identity()?;
         eyre::ensure!(
-            current.review_unit() == &checkpoint.review_unit
-                && current.snapshot_id() == checkpoint.checkpoint,
+            current.is_at(checkpoint),
             "The comparison changed; retry rU after refresh"
         );
         self.cancel_auto_review();
-        let _lock = self.store.lock_marks(&checkpoint.review_unit)?;
-        self.store.unreview_all(&checkpoint.review_unit)?;
-        Ok(())
+        self.mark_writer.unreview_all(&current)
     }
 }
 

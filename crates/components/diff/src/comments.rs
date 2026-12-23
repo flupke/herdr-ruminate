@@ -7,8 +7,8 @@ use review_drafts::{DraftId, Drafts, Submission};
 use review_source::{AnchorKind, DiffRangeAnchor, FrozenHunk};
 use review_thread_projection::{SharedThreadProjection, ThreadPlacement};
 use review_threads::{
-    Draft, MessageId, ReviewThread, ReviewThreads, ThreadCommand, ThreadId, ThreadPaths,
-    ThreadSource, WakeupNotice,
+    Draft, MessageId, ReviewThread, ReviewThreads, ThreadBooks, ThreadCommand, ThreadId,
+    ThreadPaths, ThreadSource, WakeupNotice,
 };
 use review_types::ReviewUnit;
 use ui_actions::Action;
@@ -21,7 +21,7 @@ use crate::{LoadedDocument, SelectionState, SourceViewer};
 mod focus;
 
 pub(super) struct Comments {
-    book: Option<ReviewThreads>,
+    books: ThreadBooks,
     drafts: Rc<RefCell<Drafts>>,
     focus: Option<DraftId>,
     site: EditorSite,
@@ -105,7 +105,7 @@ impl Comments {
         review: SharedThreadProjection,
     ) -> Self {
         Self {
-            book: None,
+            books: ThreadBooks::default(),
             drafts,
             focus: None,
             site: EditorSite::File,
@@ -121,7 +121,7 @@ impl Comments {
 
     pub(super) fn wakeup_notice(&self, thread: &ReviewThread) -> Option<WakeupNotice> {
         let notices = self.wakeup_notices.0.borrow();
-        let notice = notices.get(&self.book.as_ref()?.review_unit)?;
+        let notice = notices.get(&self.books.owner(&thread.id)?.review_unit)?;
         notice.covers(thread).then(|| notice.clone())
     }
 
@@ -164,8 +164,12 @@ impl Comments {
         self.editor_height
     }
 
-    pub(super) fn book(&self) -> Option<&ReviewThreads> {
-        self.book.as_ref()
+    pub(super) fn books(&self) -> &ThreadBooks {
+        &self.books
+    }
+
+    pub(super) fn show_threads_of(&mut self, units: Vec<ReviewUnit>) {
+        self.books.show(units);
     }
 
     pub(super) fn take_pending_path(&mut self, path: &str) -> bool {
@@ -176,8 +180,8 @@ impl Comments {
         pending
     }
 
-    pub(super) fn inherit_book(&mut self, book: &ReviewThreads) {
-        self.book = Some(book.clone());
+    pub(super) fn inherit_books(&mut self, books: &ThreadBooks) {
+        self.books = books.clone();
     }
 
     fn recover(&self, unit: &review_types::ReviewUnit, saved: &review_threads::SavedDrafts) {
@@ -185,7 +189,7 @@ impl Comments {
     }
 
     pub(super) fn threads(&self) -> impl Iterator<Item = &ReviewThread> {
-        self.book.iter().flat_map(ReviewThreads::threads)
+        self.books.threads()
     }
 
     pub(super) fn open_threads(&self) -> impl Iterator<Item = &ReviewThread> {
@@ -215,8 +219,7 @@ impl Comments {
 
     pub(super) fn refresh_anchors(&mut self, documents: &[LoadedDocument]) {
         self.mapped.clear();
-        let Some(book) = &self.book else { return };
-        for thread in book.threads() {
+        for thread in self.books.threads() {
             let mapped = documents
                 .iter()
                 .find(|file| self.shows_thread(file, thread))
@@ -248,8 +251,11 @@ impl Comments {
     }
 
     pub(super) fn start_reply(&mut self, id: MessageId) {
-        let Some(book) = &self.book else { return };
-        let Some(thread) = book.thread_for_message(&id) else {
+        let Some((book, thread)) = self
+            .books
+            .owner_of_message(&id)
+            .and_then(|book| Some((book, book.thread_for_message(&id)?)))
+        else {
             return;
         };
         let mut drafts = self.drafts.borrow_mut();
@@ -290,7 +296,7 @@ impl Comments {
 
     fn accept_book(&mut self, book: &ReviewThreads) -> Vec<ThreadCommand> {
         let renewed = self.drafts.borrow_mut().reconcile(book);
-        self.book = Some(book.clone());
+        self.books.load(book);
         renewed
     }
 
@@ -304,7 +310,9 @@ impl Comments {
     }
 
     fn start_thread(&mut self, draft: Draft) {
-        let Some(book) = &self.book else { return };
+        let Some(book) = self.books.newest() else {
+            return;
+        };
         let id = self
             .drafts
             .borrow_mut()
@@ -333,15 +341,16 @@ impl SourceViewer {
                 .is_some_and(|file| self.comments.inline_editor_visible_in(file))
     }
 
-    pub(super) fn prepare_review_switch(&mut self, same_review_unit: bool) {
+    pub(super) fn prepare_review_switch(&mut self, same_review_unit: bool, units: Vec<ReviewUnit>) {
         if !same_review_unit {
             self.comments.park_editor();
             self.comments.unavailable.clear();
-            self.comments.book = None;
             self.comments.selected = None;
             self.comments.pending_path = None;
             self.comments.mapped.clear();
+            self.comments.books = ThreadBooks::default();
         }
+        self.comments.show_threads_of(units);
     }
 
     pub(super) fn comment_shortcut(&mut self, command: CommentShortcut) -> Vec<Action> {
@@ -391,7 +400,7 @@ impl SourceViewer {
     }
 
     pub(super) fn add_comment(&mut self) {
-        if self.comments.book.is_none() {
+        if self.comments.books.newest().is_none() {
             self.events.publish(ui_events::ToastRequested {
                 text: "Comments are still loading".into(),
                 kind: toasts::ToastKind::Error,
@@ -435,6 +444,10 @@ impl SourceViewer {
             file.path.clone(),
             std::sync::Arc::new(ThreadSource {
                 excerpt,
+                group: content
+                    .group
+                    .as_ref()
+                    .map(|group| group.commented(old.clone(), new.clone())),
                 anchor: DiffRangeAnchor {
                     source_checkpoint: content.review_checkpoint.checkpoint.clone(),
                     old_path: file
@@ -569,13 +582,7 @@ impl SourceViewer {
 
     pub(super) fn threads_loaded(&mut self, event: &ReviewThreadsLoaded) -> Vec<Action> {
         let mut actions = Vec::new();
-        if !self.role.shows_comments()
-            || self
-                .review_checkpoint
-                .as_ref()
-                .map(|checkpoint| &checkpoint.review_unit)
-                != Some(&event.review_unit)
-        {
+        if !self.role.shows_comments() || !self.comments.books.shows(&event.review_unit) {
             return actions;
         }
         let mut visible_anchor = None;
@@ -601,7 +608,7 @@ impl SourceViewer {
                 .comments
                 .selected
                 .as_ref()
-                .is_some_and(|id| book.message(id).is_none())
+                .is_some_and(|id| self.comments.books.owner_of_message(id).is_none())
             {
                 self.comments.selected = None;
             }
@@ -623,11 +630,7 @@ impl SourceViewer {
     }
 
     pub(super) fn wakeup_reported(&mut self, unit: &ReviewUnit) {
-        let shown = self
-            .comments
-            .book()
-            .is_some_and(|book| &book.review_unit == unit);
-        if self.role.shows_comments() && shown {
+        if self.role.shows_comments() && self.comments.books.shows(unit) {
             self.refresh_comment_documents();
         }
     }
@@ -637,10 +640,7 @@ impl SourceViewer {
             return false;
         }
         self.comments.post_finished(event);
-        let current = self
-            .review_checkpoint
-            .as_ref()
-            .is_some_and(|checkpoint| checkpoint.review_unit == event.review_unit);
+        let current = self.comments.books.shows(&event.review_unit);
         let released = current && self.comments.release_posted();
         if released {
             if !self.comments.in_conversation() {
@@ -675,11 +675,14 @@ impl SourceViewer {
     }
 
     pub(super) fn place_threads(&self) {
-        if let Some(book) = self.comments.book() {
+        let books = &self.comments.books;
+        if let Some(unit) = books.units().last()
+            && !books.loaded().is_empty()
+        {
             self.thread_projection.place(
-                &book.review_unit,
-                book.threads()
-                    .iter()
+                unit,
+                books
+                    .threads()
                     .map(|thread| (thread.id.clone(), self.thread_placement(thread)))
                     .collect(),
             );
@@ -792,10 +795,12 @@ impl SourceViewer {
     }
 
     fn resolve_thread(&self, id: &ThreadId) -> Vec<Action> {
-        let Some(book) = self.comments.book() else {
-            return Vec::new();
-        };
-        let Some(thread) = book.thread(id) else {
+        let Some((book, thread)) = self
+            .comments
+            .books
+            .owner(id)
+            .and_then(|book| Some((book, book.thread(id)?)))
+        else {
             return Vec::new();
         };
         let resolution = match thread.resolution {
@@ -810,11 +815,17 @@ impl SourceViewer {
     }
 
     fn retry_thread(&self, thread_id: ThreadId) -> Vec<Action> {
-        self.comments.book().map_or_else(Vec::new, |book| {
-            vec![Action::Thread(ThreadCommand::Retry {
-                review_unit: book.review_unit.clone(),
-                thread_id,
-            })]
-        })
+        self.comments
+            .books
+            .owner(&thread_id)
+            .map(|book| book.review_unit.clone())
+            .map(|review_unit| {
+                Action::Thread(ThreadCommand::Retry {
+                    review_unit,
+                    thread_id,
+                })
+            })
+            .into_iter()
+            .collect()
     }
 }

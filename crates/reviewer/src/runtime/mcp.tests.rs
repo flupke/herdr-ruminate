@@ -686,6 +686,7 @@ fn drafts_are_restored_after_reopening_until_they_are_posted() {
                 diff_hash: String::new(),
             },
             excerpt: "+original".into(),
+            group: None,
         }),
     );
     draft.text = "Still composing".into();

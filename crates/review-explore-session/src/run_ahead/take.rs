@@ -242,9 +242,7 @@ impl ExploreSession {
             .prefix("herdr-review-run-ahead-")
             .permissions(Permissions::from_mode(0o700))
             .tempdir()?;
-        let tracker = self
-            .tracker
-            .copy_into(snapshot.identity.review_unit(), marks.path())?;
+        let tracker = self.tracker.copy_into(&snapshot.identity, marks.path())?;
         if let Some(update) = round.exploration.waiting_turn() {
             let author = MarkAuthor::Explore {
                 answer: "run-ahead".into(),

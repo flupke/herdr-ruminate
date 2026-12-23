@@ -3,12 +3,28 @@ use std::sync::Arc;
 use review_source::DiffRangeAnchor;
 use serde::{Deserialize, Serialize};
 
+use review_types::ReviewUnit;
+
 use crate::{ReviewThread, ReviewThreads};
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ThreadSource {
     pub anchor: DiffRangeAnchor,
     pub excerpt: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<CommentedGroup>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct CommentedGroup {
+    pub commits: Vec<CommentedCommit>,
+    pub written_by: Option<CommentedCommit>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct CommentedCommit {
+    pub change_id: ReviewUnit,
+    pub title: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

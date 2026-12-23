@@ -36,6 +36,7 @@ impl SourceViewer {
             old_content: read(&file.old_path, SourceSide::Old),
             new_content: read(&file.new_path, SourceSide::New),
             hunks: review_hunks::FileHunks::default(),
+            group: ui_events::DiffGroup::of_comparison(comparison),
         });
         Ok(self.comparison_content_document(file, loaded))
     }

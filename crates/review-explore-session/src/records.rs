@@ -170,12 +170,10 @@ impl SavedRounds {
             .lock_explore(&round.exploration.comparison.checkpoint.review_unit)?;
         let mut history = records.history()?;
         records.create_round(&round)?;
-        if history.closed {
-            history.reset_rounds = history.rounds.len();
-        }
-        history.rounds.push(round.exploration.instance.clone());
-        history.latest_editable = true;
-        history.closed = false;
+        history.add(
+            &round.exploration.instance,
+            round.exploration.comparison.range(),
+        );
         records.save_history(&history)?;
         Ok(round)
     }
@@ -262,15 +260,17 @@ impl SavedRounds {
         let mut rounds: Vec<_> = records
             .round_files()?
             .into_iter()
-            .filter(|(instance, _)| records.round(instance).ok().flatten().is_some())
-            .map(|(instance, modified)| (modified, instance))
+            .filter_map(|(instance, modified)| {
+                let round = records.round(&instance).ok().flatten()?;
+                Some((modified, instance, round.exploration.comparison.range()))
+            })
             .collect();
-        rounds.sort();
-        let history = ExploreHistory {
-            rounds: rounds.into_iter().map(|(_, instance)| instance).collect(),
-            latest_editable: false,
-            ..ExploreHistory::default()
-        };
+        rounds.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
+        let mut history = ExploreHistory::default();
+        for (_, instance, range) in rounds {
+            history.add(&instance, range);
+        }
+        history.latest_editable = false;
         records.save_history(&history)?;
         Ok(history)
     }
@@ -278,10 +278,10 @@ impl SavedRounds {
     pub(crate) fn close(&self, unit: &ReviewUnit, instance: &str) -> Result<()> {
         let records = self.store.lock_explore(unit)?;
         let mut history = records.history()?;
-        if history.latest() != Some(instance) || history.closed {
+        if !history.is_current(instance) {
             return Ok(());
         }
-        history.closed = true;
+        history.close(instance);
         records.save_history(&history)?;
         records.sync()
     }
@@ -289,10 +289,10 @@ impl SavedRounds {
     pub(crate) fn clear_round(&self, unit: &ReviewUnit, instance: &str) -> Result<()> {
         let records = self.store.lock_explore(unit)?;
         let mut history = records.history()?;
-        if history.rounds.last().is_some_and(|saved| saved == instance) {
+        if history.is_current(instance) {
             history.latest_editable = false;
         }
-        history.rounds.retain(|saved| saved != instance);
+        history.remove(instance);
         records.save_history(&history)?;
         records.remove_round(instance)?;
         records.remove_view(instance)?;

@@ -235,6 +235,7 @@ impl Identity {
             checkpoint: json!({
                 "review_unit": line("Review unit: ")?,
                 "checkpoint": line("Checkpoint: ")?,
+                "base": super::forks::prompt_line(prompt, "Base: "),
             }),
             answer: line("Answer ID: ")?,
         })

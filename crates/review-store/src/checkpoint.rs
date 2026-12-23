@@ -294,7 +294,11 @@ impl ReviewStore {
             .join(format!("{}.json", StateKey::hash(path).0))
     }
 
-    pub fn copy_marks_to(&self, review_unit: &ReviewUnit, state_root: &Path) -> Result<Self> {
+    pub fn copy_marks_to<'a>(
+        &self,
+        review_units: impl IntoIterator<Item = &'a ReviewUnit>,
+        state_root: &Path,
+    ) -> Result<Self> {
         let repository = self
             .repository_dir
             .strip_prefix(&self.state_root)
@@ -306,6 +310,13 @@ impl ReviewStore {
             repository_dir: state_root.join(repository),
             thread_sources: std::sync::Arc::default(),
         };
+        for review_unit in review_units {
+            self.copy_unit_marks(&copy, review_unit)?;
+        }
+        Ok(copy)
+    }
+
+    fn copy_unit_marks(&self, copy: &Self, review_unit: &ReviewUnit) -> Result<()> {
         let from = self.record_directory(review_unit);
         let to = copy.record_directory(review_unit);
         let io = |operation, path: &Path| {
@@ -319,7 +330,7 @@ impl ReviewStore {
         fs::create_dir_all(&to).map_err(io("create copied review marks", &to))?;
         let entries = match fs::read_dir(&from) {
             Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(copy),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(source) => return Err(io("read review marks", &from)(source)),
         };
         for entry in entries {
@@ -329,7 +340,7 @@ impl ReviewStore {
                 fs::copy(entry.path(), &target).map_err(io("copy review marks", &target))?;
             }
         }
-        Ok(copy)
+        Ok(())
     }
 
     pub fn has_marks(&self, review_unit: &ReviewUnit) -> Result<bool> {

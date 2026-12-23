@@ -31,8 +31,14 @@ pub enum Error {
         code: Option<i32>,
     },
 
+    #[error("jj could not read these commits: {reason}")]
+    Revset { reason: String },
+
     #[error("several commits have this change ID (a divergent change)")]
     DivergentChange,
+
+    #[error(transparent)]
+    Range(#[from] crate::repository::RangeRefusal),
 
     #[error("{operation} produced more than 256 MiB of output in {path:?}")]
     CommandOutputTooLarge { operation: String, path: PathBuf },

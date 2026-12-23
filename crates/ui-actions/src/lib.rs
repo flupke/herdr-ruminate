@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use review_lsp::{Operation, Query, SourceLocation};
-use review_repository::repository::{ChangeId, RevisionDirection};
+use review_repository::repository::{ChangeId, CommitRange, RevisionDirection};
 use review_source::ReviewCheckpoint;
 
 pub use ui_events::{RevisionHistoryLoadId, SourceLoadMode};
@@ -73,6 +73,7 @@ pub enum RepositoryAction {
     EditRevision {
         change_id: ChangeId,
     },
+    ReviewCommits(CommitRange),
     SetReviewed {
         review_checkpoint: ReviewCheckpoint,
         path: String,

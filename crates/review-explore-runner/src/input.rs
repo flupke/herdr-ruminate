@@ -90,6 +90,9 @@ impl fmt::Display for TurnInput<'_> {
             request.checkpoint.review_unit.as_str()
         )?;
         writeln!(output, "Checkpoint: {}", request.checkpoint.checkpoint)?;
+        if let Some(base) = &request.checkpoint.base {
+            writeln!(output, "Base: {base}")?;
+        }
         write!(output, "{}", self.unreviewed)?;
         if let Some(error) = &request.response_error {
             writeln!(output, "\nPrevious response error:\n{error}")?;

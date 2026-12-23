@@ -717,6 +717,7 @@ fn a_new_round_saves_the_pull_request_and_tickets_of_its_change_beside_it() {
         description: "Fix login".into(),
         display_id: "re".into(),
         names: vec!["t7-slug".into()],
+        group: None,
     });
     let round = ExploreRound::new(Exploration::new(Arc::new(comparison.clone())));
     let finder = change_references_finder::ReferencesFinder::with_tools(
@@ -750,4 +751,52 @@ fn a_new_round_saves_the_pull_request_and_tickets_of_its_change_beside_it() {
         rounds.find_references(&fixture.round).is_none(),
         "a round that kept no change looks for nothing"
     );
+}
+
+#[test]
+fn a_group_and_its_last_commit_each_go_back_to_their_own_round_and_share_their_decisions() {
+    let fixture = Investigation::new();
+    let unit = "review".into();
+    let alone = fixture.round.exploration.instance.clone();
+    let commit = |change: &str| {
+        serde_json::json!({"Jj": {
+            "change_id": change, "snapshot_id": change, "display_id": change, "description": ""
+        }})
+    };
+    let mut comparison = (*fixture.round.exploration.comparison).clone();
+    comparison.base = Some(
+        serde_json::from_value(serde_json::json!({"Jj": {
+            "change_id": "review", "snapshot_id": "c", "display_id": "r", "description": "",
+            "group": {"base": "root", "commits": [commit("first"), commit("review")]}
+        }}))
+        .unwrap(),
+    );
+    let range = comparison.range();
+    assert!(range.is_some());
+    let group = fixture
+        .rounds
+        .create(ExploreRound::new(Exploration::new(comparison.into())))
+        .unwrap()
+        .exploration
+        .instance;
+
+    let history = fixture.rounds.history(&unit).unwrap();
+    assert_eq!(history.restorable(None), Some(alone.as_str()));
+    assert_eq!(history.restorable(range.as_ref()), Some(group.as_str()));
+    assert!(!history.is_historical(&alone) && !history.is_historical(&group));
+    let before = fixture.rounds.earlier(&unit, &group).unwrap();
+    assert_eq!(instances(before.standing), std::slice::from_ref(&alone));
+
+    std::fs::write(
+        review_directory(&fixture.store).join("index.json"),
+        b"invalid index",
+    )
+    .unwrap();
+    let repaired = fixture.rounds.repair_history(&unit).unwrap();
+    assert_eq!(repaired.restorable(range.as_ref()), Some(group.as_str()));
+
+    fixture.rounds.close(&unit, &group).unwrap();
+    let history = fixture.rounds.history(&unit).unwrap();
+    assert_eq!(history.restorable(range.as_ref()), None);
+    assert_eq!(history.restorable(None), Some(alone.as_str()));
 }

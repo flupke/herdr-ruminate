@@ -2,22 +2,23 @@ use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::git::GitBackend;
 use super::watch::{MetadataScope, resolve_directory_or_link_file};
 use super::{
     BaselineComparison, BaselineComparisonPlan, BaselineComparisonResults, Cancellation,
-    ChangeEvolution, ChangeId, ChangedFile, Interdiff, RepoPath, RepoType, Repository,
-    RepositoryBackend, RepositoryProcess, RevisionCandidate, RevisionDirection, RevisionEdit,
-    RevisionHistoryLine, RevisionRef, RevisionRefKind, Snapshot, SnapshotId, SnapshotIdentity,
-    WatchPlan, path_from_output,
+    ChangeEvolution, ChangeId, ChangedFile, CommitGroup, CommitRange, DiffStatistics, Interdiff,
+    RepoPath, RepoType, Repository, RepositoryBackend, RepositoryProcess, RevisionCandidate,
+    RevisionDirection, RevisionEdit, RevisionHistoryLine, RevisionRef, RevisionRefKind, Snapshot,
+    SnapshotId, SnapshotIdentity, WatchPlan, path_from_output,
 };
 use crate::{Error, Result};
 
 mod git_diff;
 mod git_path;
 mod patch;
+mod range;
 mod reader;
 mod records;
 
@@ -36,10 +37,16 @@ const FILE_TEMPLATE: &str = concat!(
     r#"source.file_type() ++ "\0" ++ target.file_type() ++ "\0" ++ "#,
     r#"status ++ "\0""#,
 );
-const STATS_TEMPLATE: &str = concat!(
-    r#"diff.stat().files().map(|entry| entry.path() ++ "\0" ++ "#,
-    r#"entry.lines_added() ++ "\0" ++ entry.lines_removed() ++ "\0").join("")"#,
-);
+macro_rules! statistics_fields {
+    () => {
+        concat!(
+            r#"diff.stat().files().map(|entry| entry.path() ++ "\0" ++ "#,
+            r#"entry.lines_added() ++ "\0" ++ entry.lines_removed() ++ "\0").join("")"#,
+        )
+    };
+}
+use statistics_fields;
+const STATS_TEMPLATE: &str = statistics_fields!();
 const DESCRIPTION_DIFF_HEADER: &[u8] =
     b"diff --git a/JJ-COMMIT-DESCRIPTION b/JJ-COMMIT-DESCRIPTION\n";
 const NEXT_DIFF_HEADER: &[u8] = b"\ndiff --git ";
@@ -65,7 +72,7 @@ const REVISION_HISTORY_REVSET: &str = concat!(
     | (children(heads(ancestors(@) & immutable())) & immutable())",
 );
 const REVISION_HISTORY_TEMPLATE: &str = concat!(
-    r#""\x1e" ++ change_id ++ ":" ++ commit_id ++ ":" ++ change_id.shortest(8) ++ ":" ++ if(current_working_copy, "1", "0") ++ ":" ++ if(immutable, "1", "0") ++ "\x1f" ++ "#,
+    r#""\x1e" ++ change_id ++ ":" ++ commit_id ++ ":" ++ change_id.shortest(8) ++ ":" ++ if(current_working_copy, "1", "0") ++ ":" ++ if(immutable, "1", "0") ++ ":" ++ parents.map(|parent| parent.commit_id()).join(" ") ++ "\x1f" ++ "#,
     r#"stringify(bookmarks.map(|b| "b" ++ b ++ "\x1c").join("") ++ tags.map(|t| "t" ++ t ++ "\x1c").join("")) ++ "#,
     r#""\x1d" ++ "#,
     r#"change_id.shortest(8) ++ " " ++ description.first_line() ++ "\n""#,
@@ -74,6 +81,7 @@ const REVISION_HISTORY_TEMPLATE: &str = concat!(
 #[derive(Debug, Default)]
 pub(super) struct JjBackend {
     reader: Mutex<Option<Arc<JjReader>>>,
+    range: Mutex<Option<CommitRange>>,
 }
 
 impl JjBackend {
@@ -96,6 +104,10 @@ impl JjBackend {
             "jj root returned an empty path",
         )
         .map(Some)
+    }
+
+    fn lock_range(&self) -> MutexGuard<'_, Option<CommitRange>> {
+        self.range.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn reader(&self, repository: &Repository) -> Result<Arc<JjReader>> {
@@ -132,7 +144,36 @@ impl RepositoryBackend for JjBackend {
         plan
     }
 
+    fn commit_snapshots(
+        &self,
+        repository: &Repository,
+        group: &CommitGroup,
+    ) -> Result<Vec<Snapshot>> {
+        range::snapshots(repository, group)
+    }
+
+    fn resolve_range(&self, repository: &Repository, revset: &str) -> Result<CommitRange> {
+        range::resolve(repository, revset)
+    }
+
+    fn range(&self) -> Option<CommitRange> {
+        self.lock_range().clone()
+    }
+
+    fn set_range(&self, range: Option<CommitRange>) {
+        *self.lock_range() = range;
+    }
+
     fn current_identity(&self, repository: &Repository) -> Result<SnapshotIdentity> {
+        if let Some(range) = self.range() {
+            if let Some(identity) = range::current_group(repository, &range)? {
+                return Ok(identity);
+            }
+            let mut selected = self.lock_range();
+            if selected.as_ref() == Some(&range) {
+                *selected = None;
+            }
+        }
         SnapshotIdentity::parse_jj(
             &repository
                 .run_jj([
@@ -178,18 +219,20 @@ impl RepositoryBackend for JjBackend {
         repository: &Repository,
         identity: &SnapshotIdentity,
     ) -> Result<Vec<ChangedFile>> {
-        ChangedFile::parse_jj(
-            &repository
-                .run_jj([
-                    OsString::from("--ignore-working-copy"),
-                    OsString::from("diff"),
-                    OsString::from("-r"),
-                    OsString::from(identity.snapshot_id()),
-                    OsString::from("-T"),
-                    OsString::from(FILE_TEMPLATE),
-                ])?
-                .stdout,
-        )
+        let mut arguments = vec!["--ignore-working-copy", "diff"];
+        match identity.group() {
+            Some(group) => {
+                arguments.extend([
+                    "--from",
+                    group.base.as_str(),
+                    "--to",
+                    identity.snapshot_id(),
+                ]);
+            }
+            None => arguments.extend(["-r", identity.snapshot_id()]),
+        }
+        arguments.extend(["-T", FILE_TEMPLATE]);
+        ChangedFile::parse_jj(&repository.run_jj(arguments)?.stdout)
     }
 
     fn read_stats(
@@ -198,6 +241,15 @@ impl RepositoryBackend for JjBackend {
         identity: &SnapshotIdentity,
         files: &mut [ChangedFile],
     ) -> Result<()> {
+        if identity.group().is_some() {
+            // `jj diff -T` has no statistics: only a commit's own diff does.
+            let reader = self.reader(repository)?;
+            for file in files {
+                file.statistics =
+                    DiffStatistics::from_unified_diff(&reader.diff(repository, identity, file)?);
+            }
+            return Ok(());
+        }
         ChangedFile::add_jj_stats(
             files,
             &repository
@@ -220,7 +272,8 @@ impl RepositoryBackend for JjBackend {
         snapshot: &Snapshot,
         file: &ChangedFile,
     ) -> Result<Vec<u8>> {
-        self.reader(repository)?.diff(repository, snapshot, file)
+        self.reader(repository)?
+            .diff(repository, &snapshot.identity, file)
     }
 
     fn file_at(
@@ -239,7 +292,7 @@ impl RepositoryBackend for JjBackend {
         path: &RepoPath,
     ) -> Result<Vec<u8>> {
         self.reader(repository)?
-            .base_file_at(repository, snapshot, path)
+            .base_file_at(repository, &snapshot.identity, path)
     }
 
     fn interdiff(
@@ -556,6 +609,7 @@ fn parse_revision_history_line(line: &[u8]) -> Result<RevisionHistoryLine> {
         commit_id: record.as_ref().map(|record| record.commit_id.clone()),
         is_current: record.as_ref().is_some_and(|record| record.is_current),
         is_immutable: record.as_ref().is_some_and(|record| record.is_immutable),
+        parents: record.map(|record| record.parents).unwrap_or_default(),
         refs,
     })
 }
@@ -566,22 +620,26 @@ struct RevisionRecord {
     short_change_id: String,
     is_current: bool,
     is_immutable: bool,
+    parents: Vec<SnapshotId>,
 }
 
 fn parse_revision_record(metadata: &[u8]) -> Result<RevisionRecord> {
-    let mut fields = metadata.rsplitn(5, |byte| *byte == b':');
+    let mut fields = metadata.rsplitn(6, |byte| *byte == b':');
+    let parents = fields.next();
     let immutable_marker = fields.next();
     let current_marker = fields.next();
     let short_change_id = fields.next();
     let commit_id = fields.next();
     let change_id = fields.next();
     let (
+        Some(parents),
         Some(immutable_marker),
         Some(current_marker),
         Some(short_change_id),
         Some(commit_id),
         Some(change_id),
     ) = (
+        parents,
         immutable_marker,
         current_marker,
         short_change_id,
@@ -606,7 +664,15 @@ fn parse_revision_record(metadata: &[u8]) -> Result<RevisionRecord> {
         operation: "read jj revision history".to_owned(),
         detail: "jj returned a non-UTF-8 short revision identifier",
     })?;
+    let parents = std::str::from_utf8(parents).map_err(|_| Error::Protocol {
+        operation: "read jj revision history".to_owned(),
+        detail: "jj returned a non-UTF-8 parent identifier",
+    })?;
     Ok(RevisionRecord {
+        parents: parents
+            .split_whitespace()
+            .map(|parent| SnapshotId::from(parent.to_owned()))
+            .collect(),
         change_id: ChangeId::from(change_id.to_owned()),
         commit_id: SnapshotId::from(commit_id.to_owned()),
         short_change_id: short_change_id.to_owned(),

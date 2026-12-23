@@ -40,10 +40,13 @@ impl SavedRoundsReader {
     }
 
     pub(crate) fn list(&self) -> Vec<PastChange> {
-        let mut by_review: BTreeMap<String, Vec<(SystemTime, RoundHeading)>> = BTreeMap::new();
+        let mut by_review: BTreeMap<_, Vec<(SystemTime, RoundHeading)>> = BTreeMap::new();
         for (saved_at, heading) in self.headings() {
             by_review
-                .entry(heading.review_unit.as_str().to_owned())
+                .entry((
+                    heading.review_unit.as_str().to_owned(),
+                    heading.range().map(|range| range.first.as_str().to_owned()),
+                ))
                 .or_default()
                 .push((saved_at, heading));
         }
@@ -88,7 +91,9 @@ impl SavedRoundsReader {
             .ok()
             .flatten()?;
         let threads = self.store.load_threads(&heading.review_unit).ok();
-        rounds.retain(|(_, round)| round.review_unit == heading.review_unit);
+        rounds.retain(|(_, round)| {
+            round.review_unit == heading.review_unit && round.range() == heading.range()
+        });
         newest_first(&mut rounds);
         let references = self.change_references(rounds.iter().map(|(_, round)| round));
         let review = ReviewName {

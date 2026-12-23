@@ -1,9 +1,7 @@
 use std::collections::HashMap;
 
+use super::{MarkRecords, ReviewDiff};
 use review_repository::repository::{RepoPath, SnapshotIdentity};
-use review_store::LoadResult;
-
-use super::ReviewDiff;
 
 const MAX_BYTES: usize = 32 * 1024 * 1024;
 
@@ -16,7 +14,7 @@ pub(super) struct DiffCache {
 
 #[derive(Debug)]
 struct CachedDiff {
-    record: LoadResult,
+    records: MarkRecords,
     diff: ReviewDiff,
 }
 
@@ -25,7 +23,7 @@ impl DiffCache {
         &mut self,
         snapshot: &SnapshotIdentity,
         path: &RepoPath,
-        record: &LoadResult,
+        records: &MarkRecords,
     ) -> Option<ReviewDiff> {
         if self.snapshot.as_ref() != Some(snapshot) {
             self.files.clear();
@@ -34,7 +32,7 @@ impl DiffCache {
         }
         self.files
             .get(path)
-            .filter(|cached| &cached.record == record)
+            .filter(|cached| &cached.records == records)
             .map(|cached| cached.diff.clone())
     }
 
@@ -42,7 +40,7 @@ impl DiffCache {
         &mut self,
         snapshot: &SnapshotIdentity,
         path: RepoPath,
-        record: LoadResult,
+        records: MarkRecords,
         diff: &ReviewDiff,
     ) {
         if self.snapshot.as_ref() != Some(snapshot) {
@@ -63,7 +61,7 @@ impl DiffCache {
         self.files.insert(
             path,
             CachedDiff {
-                record,
+                records,
                 diff: diff.clone(),
             },
         );

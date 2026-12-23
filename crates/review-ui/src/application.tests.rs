@@ -10,7 +10,7 @@ use ratatui::backend::TestBackend;
 use review_lsp::{Event as LspEvent, Operation, SourceLocation};
 use review_repository::diff::DiffRow;
 use review_repository::repository::{
-    ChangeId, RevisionCandidate, RevisionDirection, RevisionHistoryLine,
+    ChangeId, CommitRange, RevisionCandidate, RevisionDirection, RevisionHistoryLine,
 };
 use review_source::{ReviewCheckpoint, SourceLineRange};
 use review_state::ReviewStatus;
@@ -355,6 +355,7 @@ fn lsp_startup_does_not_close_the_revision_selector() {
             commit_id: None,
             is_current: true,
             is_immutable: false,
+            parents: Vec::new(),
             refs: Vec::new(),
         }]),
     });
@@ -395,6 +396,7 @@ fn clicking_the_change_id_opens_the_revision_selector_and_the_title_the_commit_m
             commit_id: None,
             is_current: true,
             is_immutable: false,
+            parents: Vec::new(),
             refs: Vec::new(),
         }]),
     });
@@ -419,6 +421,7 @@ fn clicking_a_linear_issue_in_the_header_opens_its_page() {
         files: Vec::new(),
         metadata: ui_events::RepositoryMetadata {
             display_id: "abcd1234".to_owned(),
+            group: Vec::new(),
 
             description: "Commit title (ENG-12)\n".to_owned(),
             issues: vec![linear_issues::LinearIssue {
@@ -474,6 +477,7 @@ fn clicking_outside_the_revision_selector_closes_it() {
             commit_id: None,
             is_current: true,
             is_immutable: false,
+            parents: Vec::new(),
             refs: Vec::new(),
         }]),
     });
@@ -482,6 +486,60 @@ fn clicking_outside_the_revision_selector_closes_it() {
     application.update(UserInput::MouseClick { column: 0, row: 0 });
 
     assert!(!rendered_application(&application).contains("Select revision"));
+}
+
+#[test]
+fn a_plain_drag_in_the_revision_selector_marks_a_range_from_any_column() {
+    let line = |name: &str, parent: &str| RevisionHistoryLine {
+        text: format!("{name} title"),
+        plain_text: format!("{name} title"),
+        graph_end: None,
+        short_change_id: Some(name.to_owned()),
+        change_id: Some(ChangeId::from(name.to_owned())),
+        commit_id: Some(name.to_owned().into()),
+        is_current: name == "last",
+        is_immutable: false,
+        parents: vec![parent.to_owned().into()],
+        refs: Vec::new(),
+    };
+    for on_separator in [true, false] {
+        let mut application = application();
+        application.update(UserInput::Resize {
+            width: 80,
+            height: 12,
+        });
+        application.update(UserInput::Key(Key::Char('v')));
+        application.update(UserInput::Key(Key::Char('v')));
+        application.publish(RevisionHistoryLoaded {
+            load_id: RevisionHistoryLoadId::new(0),
+            result: Ok(vec![line("last", "first"), line("first", "root")]),
+        });
+        let screen = rendered_application(&application);
+        let row = |title: &str| {
+            let before = &screen[..screen.find(title).unwrap()];
+            u16::try_from(before.chars().count() / 80).unwrap()
+        };
+        let (first, last) = (row("first title"), row("last title"));
+        let layout = application.navigation.layout();
+        let column = (25..55)
+            .find(|column| layout.is_separator(*column, first) == on_separator)
+            .unwrap();
+
+        application.update(UserInput::MouseClick { column, row: first });
+        application.update(UserInput::MouseDrag { column, row: last });
+        application.update(UserInput::MouseRelease);
+
+        assert_eq!(
+            application.update(UserInput::Key(Key::Enter)),
+            [Action::Repository(RepositoryAction::ReviewCommits(
+                CommitRange {
+                    first: ChangeId::from("first".to_owned()),
+                    last: ChangeId::from("last".to_owned()),
+                }
+            ))],
+            "from column {column}"
+        );
+    }
 }
 
 #[test]
@@ -570,6 +628,7 @@ fn current_diff_row_stays_visible_across_the_pane_when_files_are_focused() {
         old_content: None,
         new_content: None,
         hunks: review_hunks::FileHunks::default(),
+        group: None,
     });
 
     let mut terminal = Terminal::new(TestBackend::new(80, 12)).unwrap();

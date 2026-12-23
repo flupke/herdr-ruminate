@@ -17,6 +17,11 @@ review comes back.
 
 <img alt="The review pane: reviewed files checked, a diff that folds the reviewed hunks and shows the line changed since review, and the agent's reply in a review thread" src="docs/screenshots/pane-review.webp">
 
+In a jj repository, review several commits as one diff: press `v` `v`, drag over the commits, or
+press `space` on the first and the last, then `enter`. Each commit keeps its own marks, so what you
+read in the group is read in each commit. The group closes when the working copy moves to another
+commit. `reviewer-control review-commits '<revset>'` picks the commits from a command line.
+
 ## Threads with your agent
 
 Comment on any line, and your agent answers in the thread.

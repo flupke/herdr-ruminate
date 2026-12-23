@@ -340,7 +340,10 @@ impl ReviewStore {
             Some(kept) if old.rounds.iter().all(|round| kept.rounds.contains(round)) => {
                 return Ok(());
             }
-            Some(_) => Self::rounds_in_saved_order(directory)?,
+            Some(kept) => ExploreHistory {
+                groups: kept.groups,
+                ..Self::rounds_in_saved_order(directory)?
+            },
         };
         self.write_explore(&path, &merged, MAX_VIEW)
     }

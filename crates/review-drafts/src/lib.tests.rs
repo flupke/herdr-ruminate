@@ -26,6 +26,7 @@ fn new_thread(path: &str) -> Draft {
                 new_content: Some(b"line\n".to_vec()),
                 diff_hash: String::new(),
             },
+            group: None,
         }),
     )
 }

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use review_explore::{DispatchState, ExploreRound, ViewSave};
 use review_types::ReviewUnit;
 
-use crate::{ExploreSession, State};
+use crate::{ExploreSession, LoadedReview, State};
 
 fn empty_restore() -> ui_events::ExploreRestored {
     ui_events::ExploreRestored {
@@ -47,17 +47,17 @@ enum Unreadable {
 
 impl ExploreSession {
     pub(crate) fn open(&mut self) {
-        let Some(unit) = self.state.loaded_unit.clone() else {
+        let Some(loaded) = self.state.loaded.clone() else {
             return;
         };
         self.run_ahead_restore();
-        let restored = self.load_for_restore(&unit);
+        let restored = self.load_for_restore(&loaded);
         let (event, toast) = match restored {
             Ok((mut event, toast)) => {
                 self.accept_restored(&mut event);
                 (event, toast)
             }
-            Err(RestoreError::Unreadable(failure)) => self.discard_unreadable(&unit, failure),
+            Err(RestoreError::Unreadable(failure)) => self.discard_unreadable(&loaded, failure),
         };
         let _ = self.events.send(event);
         if let Some(text) = toast {
@@ -70,13 +70,13 @@ impl ExploreSession {
 
     fn load_for_restore(
         &self,
-        unit: &ReviewUnit,
+        LoadedReview { unit, range }: &LoadedReview,
     ) -> Result<(ui_events::ExploreRestored, Option<String>), RestoreError> {
         let history = self
             .rounds
             .history(unit)
             .map_err(|error| RestoreError::Unreadable(Unreadable::History(error.to_string())))?;
-        let instance = history.restorable().map(str::to_owned);
+        let instance = history.restorable(range.as_ref()).map(str::to_owned);
         let Some(instance) = instance else {
             return Ok((empty_restore(), None));
         };
@@ -127,9 +127,10 @@ impl ExploreSession {
 
     fn discard_unreadable(
         &mut self,
-        unit: &ReviewUnit,
+        loaded: &LoadedReview,
         failure: Unreadable,
     ) -> (ui_events::ExploreRestored, Option<String>) {
+        let unit = &loaded.unit;
         let (reason, cleared) = match failure {
             Unreadable::History(reason) => {
                 let result = self.rounds.repair_history(unit).map(|_| ());
@@ -144,11 +145,11 @@ impl ExploreSession {
         match cleared {
             Ok(()) => {
                 self.state = State {
-                    loaded_unit: Some(unit.clone()),
+                    loaded: Some(loaded.clone()),
                     ..State::default()
                 };
                 self.state.renew_access();
-                match self.load_for_restore(unit) {
+                match self.load_for_restore(loaded) {
                     Ok((mut restored, _)) => {
                         self.accept_restored(&mut restored);
                         (
@@ -225,7 +226,7 @@ impl ExploreSession {
         }
         let unit = view.review_unit.clone();
         let result = self.rounds.save_view(&unit, &view);
-        if self.state.loaded_unit.as_ref() == Some(&unit) {
+        if self.state.loaded.as_ref().map(|loaded| &loaded.unit) == Some(&unit) {
             self.state.last_view = Some(view);
         }
         if let Err(error) = result {
@@ -237,7 +238,7 @@ impl ExploreSession {
     }
 
     fn adopt_new_round(&mut self) {
-        let Some(unit) = &self.state.loaded_unit else {
+        let Some(LoadedReview { unit, range }) = &self.state.loaded else {
             return;
         };
         if self.state.comparison.is_some() {
@@ -247,7 +248,7 @@ impl ExploreSession {
             return self.open();
         };
         if history
-            .restorable()
+            .restorable(range.as_ref())
             .is_none_or(|instance| self.state.dismissed.as_deref() == Some(instance))
         {
             return;

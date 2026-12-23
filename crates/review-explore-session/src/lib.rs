@@ -38,7 +38,7 @@ use component_core::ApplicationEventSender;
 use herdr_client::protocol::{AgentHost, AgentPort, AgentTarget};
 use review_explore::{Command, Comparison, ExploreRound, TurnRequest, ViewSave};
 use review_explore_page::{CommandRefusal, CommandReply, RoundPublisher};
-use review_repository::repository::Repository;
+use review_repository::repository::{CommitRange, Repository};
 use review_state::ReviewTracker;
 use review_store::ReviewStore;
 use review_thread_service::{PinnedAgent, PromptCancellation, PromptSender};
@@ -121,11 +121,17 @@ pub struct ExploreSession {
     state: State,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct LoadedReview {
+    unit: ReviewUnit,
+    range: Option<CommitRange>,
+}
+
 #[derive(Debug, Default)]
 struct State {
     comparison: Option<Arc<Comparison>>,
     round: Option<ExploreRound>,
-    loaded_unit: Option<ReviewUnit>,
+    loaded: Option<LoadedReview>,
     historical: bool,
     storage_error: Option<String>,
     access: String,
@@ -315,7 +321,7 @@ impl ExploreSession {
         Self {
             repository,
             tracker,
-            marks: review_explore_tally::ChangeMarks::new(store.clone()),
+            marks: review_explore_tally::ChangeMarks::default(),
             marks_snapshot: None,
             markable: mark_tally::MarkableCache::default(),
             prompt_diverged: Vec::new(),
@@ -376,13 +382,17 @@ impl ExploreSession {
         self.state.round.is_some()
     }
 
-    pub fn checkpoint_changed(&mut self, unit: &ReviewUnit) {
-        if self.state.loaded_unit.as_ref() == Some(unit) {
+    pub fn checkpoint_changed(&mut self, unit: &ReviewUnit, range: Option<CommitRange>) {
+        let loaded = Some(LoadedReview {
+            unit: unit.clone(),
+            range,
+        });
+        if self.state.loaded == loaded {
             return;
         }
         self.run_ahead_discard(review_run_ahead::DiscardReason::ReviewChanged);
         self.state = State {
-            loaded_unit: Some(unit.clone()),
+            loaded,
             ..State::default()
         };
         self.open();
@@ -476,12 +486,12 @@ impl ExploreSession {
                 &round.exploration.instance,
             )
         });
-        let dismissed = self.state.loaded_unit.as_ref().and_then(|unit| {
-            let history = self.rounds.history(unit).ok()?;
-            history.restorable().map(str::to_owned)
+        let dismissed = self.state.loaded.as_ref().and_then(|loaded| {
+            let history = self.rounds.history(&loaded.unit).ok()?;
+            history.restorable(loaded.range.as_ref()).map(str::to_owned)
         });
         self.state = State {
-            loaded_unit: self.state.loaded_unit.take(),
+            loaded: self.state.loaded.take(),
             storage_error: self.state.storage_error.take(),
             dismissed,
             ..State::default()

@@ -55,6 +55,7 @@ impl ContextExpansion {
                 old_content: Some(content.as_bytes().to_vec()),
                 new_content: Some(content.into_bytes()),
                 hunks: review_hunks::FileHunks::default(),
+                group: None,
             })
             .unwrap();
         Self { registry, target }

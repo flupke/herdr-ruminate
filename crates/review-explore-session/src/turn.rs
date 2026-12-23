@@ -400,7 +400,10 @@ impl ExploreSession {
                 .and_then(PinnedAgent::known_agent)
                 .as_ref()
                 .and_then(ConversationBinding::from_agent);
-            self.state.loaded_unit = Some(request.checkpoint.review_unit.clone());
+            self.state.loaded = Some(crate::LoadedReview {
+                unit: request.checkpoint.review_unit.clone(),
+                range: round.exploration.comparison.range(),
+            });
             let round = self.rounds.create(round)?;
             drop(self.rounds.find_references(&round));
             return Ok(round);

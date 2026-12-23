@@ -90,6 +90,12 @@ impl Scratch {
         &self.workspace
     }
 
+    #[cfg(test)]
+    pub(crate) fn commit(&self, description: &str, path: &str, contents: &str) {
+        self.repository.new_change(description);
+        self.repository.write(path, contents.as_bytes());
+    }
+
     pub(crate) fn enter_workspace(&mut self, name: &str) -> Result<()> {
         ensure!(
             !name.is_empty()

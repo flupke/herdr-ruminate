@@ -42,6 +42,18 @@ impl ReviewedLines {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Picked {
+    pub(crate) lines: LineSelection,
+    pub(crate) outdated: BTreeSet<u32>,
+}
+
+impl Picked {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.lines.is_empty() && self.outdated.is_empty()
+    }
+}
+
 #[derive(Clone, Debug)]
 struct Pick {
     removed: Vec<bool>,
@@ -94,6 +106,23 @@ impl HunkReview<'_> {
         selection: &LineSelection,
         author: &MarkAuthor,
     ) -> Option<ReviewedVersion> {
+        self.accept_picked(
+            &Picked {
+                lines: selection.clone(),
+                outdated: BTreeSet::new(),
+            },
+            author,
+        )
+    }
+
+    pub(crate) fn accept_picked(
+        &self,
+        Picked {
+            lines: selection,
+            outdated,
+        }: &Picked,
+        author: &MarkAuthor,
+    ) -> Option<ReviewedVersion> {
         let reviewed_changes = changes(self.base, self.reviewed);
         let open = changes(self.reviewed, self.current);
         let base_lines = |change: &Change| {
@@ -110,7 +139,12 @@ impl HunkReview<'_> {
                 let mut pick = Pick {
                     removed: bases
                         .iter()
-                        .map(|base| base.is_some_and(|base| selection.removed.contains(&base)))
+                        .zip(change.before.clone())
+                        .map(|(base, line)| {
+                            base.map_or(outdated.contains(&line), |base| {
+                                selection.removed.contains(&base)
+                            })
+                        })
                         .collect(),
                     added: change
                         .after
@@ -142,6 +176,19 @@ impl HunkReview<'_> {
     }
 
     pub fn reopen_lines(&self, selection: &LineSelection) -> Option<ReviewedVersion> {
+        self.reopen_picked(&Picked {
+            lines: selection.clone(),
+            outdated: BTreeSet::new(),
+        })
+    }
+
+    pub(crate) fn reopen_picked(
+        &self,
+        Picked {
+            lines: selection,
+            outdated,
+        }: &Picked,
+    ) -> Option<ReviewedVersion> {
         let reviewed_changes = changes(self.base, self.reviewed);
         let open = changes(self.reviewed, self.current);
         let picks = reviewed_changes
@@ -156,7 +203,9 @@ impl HunkReview<'_> {
                     .after
                     .clone()
                     .map(|line| {
-                        after_line(&open, line).is_some_and(|line| selection.added.contains(&line))
+                        after_line(&open, line).map_or(outdated.contains(&line), |line| {
+                            selection.added.contains(&line)
+                        })
                     })
                     .collect(),
             })

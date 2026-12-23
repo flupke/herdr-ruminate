@@ -4,7 +4,7 @@ use component_core::{
 };
 use review_source::ReviewCheckpoint;
 use review_thread_projection::{SharedThreadProjection, ThreadProjection};
-use review_threads::{Resolution, ReviewThread, ReviewThreads, ThreadId};
+use review_threads::{Resolution, ReviewThread, ThreadBooks, ThreadId};
 use ui_actions::Action;
 use ui_events::{
     FilesViewportChanged, NewRepliesRequested, PointerInput, PointerInputKind, RepositoryChanged,
@@ -73,16 +73,13 @@ impl ThreadsComponent {
     }
 
     pub fn has_unread_replies(&self) -> bool {
-        self.projection
-            .read()
-            .threads()
-            .is_some_and(|book| book.counts().unread > 0)
+        self.projection.read().threads().counts().unread > 0
     }
 
-    fn visible<'a>(&self, book: Option<&'a ReviewThreads>) -> Vec<&'a ReviewThread> {
+    fn visible<'a>(&self, books: &'a ThreadBooks) -> Vec<&'a ReviewThread> {
         let query = self.query.to_lowercase();
-        book.into_iter()
-            .flat_map(ReviewThreads::threads)
+        books
+            .threads()
             .filter(|thread| {
                 let matches_filter = match self.filter {
                     Filter::Unresolved => thread.resolution == Resolution::Open,
@@ -238,26 +235,18 @@ impl ThreadsComponent {
     }
 
     fn loaded(&mut self, event: &ReviewThreadsLoaded) {
-        if self
-            .checkpoint
-            .as_ref()
-            .map(|checkpoint| &checkpoint.review_unit)
-            != Some(&event.review_unit)
-            || event.result.is_err()
-        {
+        let projection = self.projection.read();
+        if !projection.threads().shows(&event.review_unit) || event.result.is_err() {
             return;
         }
-        let projection = self.projection.read();
         let previous = self.visible(projection.previous_threads());
         let was_empty = previous.is_empty();
         let position = previous
             .iter()
             .position(|thread| Some(&thread.id) == self.selected.as_ref())
             .unwrap_or_default();
-        let resolution = |book: Option<&ReviewThreads>, id: &ThreadId| {
-            book.and_then(|book| book.thread(id))
-                .map(|thread| thread.resolution)
-        };
+        let resolution =
+            |books: &ThreadBooks, id: &ThreadId| books.thread(id).map(|thread| thread.resolution);
         let resolved = self.selected.as_ref().is_some_and(|id| {
             resolution(projection.previous_threads(), id) == Some(Resolution::Open)
                 && resolution(projection.threads(), id) == Some(Resolution::Resolved)

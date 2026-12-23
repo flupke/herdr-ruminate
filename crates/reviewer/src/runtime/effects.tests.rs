@@ -1,9 +1,10 @@
 use std::path::PathBuf;
 
-use review_repository::repository::{ChangeId, RepoType};
+use review_repository::repository::{ChangeId, CommitRange, RepoType};
 use review_source::ReviewCheckpoint;
 use review_test_support::repository_fixture;
 use review_threads::ThreadCommand;
+use review_types::ReviewUnit;
 use review_ui::SourceLoadMode;
 use ui_events::{
     DiffContentLoaded, ExploreRestored, RepositoryChanged, RepositoryRefreshFinished,
@@ -151,6 +152,73 @@ fn a_revision_edit_onto_another_workspace_s_working_copy_names_that_workspace() 
     );
     assert!(event_names(&events).is_empty(), "no refresh on refusal");
     assert_eq!(fixture.refreshed_checkpoint(), checkpoint);
+}
+
+fn commits_to_group() -> (EffectsFixture, CommitRange) {
+    let files = repository_fixture(RepoType::Jj);
+    files.write("src/lib.rs", b"base\n");
+    files.new_change("first");
+    files.write("src/lib.rs", b"first\n");
+    let first = ChangeId::from(files.revision_id());
+    files.new_change("last");
+    files.write("src/lib.rs", b"last\n");
+    let last = ChangeId::from(files.revision_id());
+    (
+        EffectsFixture::start(files, |_| {}),
+        CommitRange { first, last },
+    )
+}
+
+fn group_of(events: &[EventEnvelope]) -> Vec<ReviewUnit> {
+    events
+        .iter()
+        .rev()
+        .find_map(|event| event.downcast_ref::<RepositoryChanged>())
+        .expect("the commits were loaded")
+        .metadata
+        .group
+        .clone()
+}
+
+#[test]
+fn a_range_picked_in_the_pane_stays_until_a_commit_is_picked_alone() {
+    let (mut fixture, range) = commits_to_group();
+    let units = [&range.first, &range.last].map(|change| change.review_unit().clone());
+    fixture.files.edit(range.first.as_str());
+
+    fixture.perform([Action::Repository(RepositoryAction::ReviewCommits(
+        range.clone(),
+    ))]);
+    assert_eq!(
+        group_of(&fixture.events_until::<RepositoryChanged>()),
+        units
+    );
+    assert_eq!(fixture.files.revision_id(), range.last.as_str());
+    assert_eq!(group_of(&fixture.refresh()), units);
+
+    fixture.perform([Action::Repository(RepositoryAction::EditRevision {
+        change_id: range.last.clone(),
+    })]);
+    assert_eq!(group_of(&fixture.events_until::<RepositoryChanged>()), []);
+    assert_eq!(group_of(&fixture.refresh()), []);
+}
+
+#[test]
+fn a_range_set_outside_the_pane_opens_and_closes_for_good_once_the_checkout_moves() {
+    let (mut fixture, range) = commits_to_group();
+    let root = fixture.repository.root().to_owned();
+    fixture
+        .store
+        .save_commit_range(&root, Some(&range))
+        .unwrap();
+    assert_eq!(group_of(&fixture.refresh()).len(), 2);
+
+    fixture.files.edit(range.first.as_str());
+    assert_eq!(group_of(&fixture.refresh()), []);
+
+    fixture.files.edit(range.last.as_str());
+    assert_eq!(group_of(&fixture.refresh()), []);
+    assert_eq!(fixture.store.commit_range(&root).unwrap(), None);
 }
 
 #[test]

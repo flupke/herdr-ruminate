@@ -2,22 +2,26 @@
 mod carried_marks;
 #[path = "diff_cache.rs"]
 mod diff_cache;
+#[path = "group_marks.rs"]
+mod group_marks;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use diff_cache::DiffCache;
+use group_marks::GroupCache;
 use review_hunks::{
-    Attribution, ChangedLines, FileHunks, HunkMark, HunkReview, HunkSpan, LineCount, LineSelection,
-    MarkAge, Reviewed, ReviewedLines, ReviewedVersion, replay, reverse_apply,
+    Attribution, ChangedLines, FileHunks, HunkMark, HunkReview, HunkSpan, LineCommits, LineCount,
+    LineEdit, LineSelection, MarkAge, Reviewed, ReviewedLines, ReviewedVersion, replay,
+    reverse_apply,
 };
 use review_repository::diff::parse_file_diff;
 use review_repository::repository::{
     BaselineComparison, BaselineComparisonPlan, ChangedFile, DiffStatistics, FileKind, Interdiff,
-    RepoPath, Repository, Snapshot, SnapshotId,
+    RepoPath, Repository, Snapshot, SnapshotId, SnapshotIdentity,
 };
-use review_store::{LoadResult, PartialReview, ReviewRecord, ReviewStore};
-use review_types::{MarkAuthor, ReviewUnit};
+use review_store::{LoadResult, MarksLock, PartialReview, ReviewRecord, ReviewStore};
+use review_types::MarkAuthor;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReviewStatus {
@@ -97,6 +101,7 @@ pub struct ReviewDiff {
     pub old_content: Option<Vec<u8>>,
     pub new_content: Option<Vec<u8>>,
     pub hunks: FileHunks,
+    pub line_commits: Option<LineCommits>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -126,6 +131,33 @@ pub struct OpenLines {
 pub enum MarkResult {
     Marked,
     NothingToMark,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MarkRecords(Vec<LoadResult>);
+
+impl MarkRecords {
+    pub fn is_marked(&self) -> bool {
+        self.0
+            .iter()
+            .any(|record| matches!(record, LoadResult::Reviewed(_)))
+    }
+
+    pub fn is_readable(&self) -> bool {
+        !self.0.contains(&LoadResult::UnknownSchema)
+    }
+
+    fn whole_file_author(&self) -> Option<&MarkAuthor> {
+        self.0
+            .iter()
+            .map(|record| match record {
+                LoadResult::Reviewed(record) if record.partial.is_none() => Some(&record.author),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?
+            .last()
+            .copied()
+    }
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -171,6 +203,7 @@ pub struct ReviewTracker {
     repository: Repository,
     store: ReviewStore,
     diffs: Mutex<DiffCache>,
+    group: Mutex<GroupCache>,
     evolutions: Arc<carried_marks::Evolutions>,
     fruitless: carried_marks::Fruitless,
 }
@@ -181,30 +214,37 @@ impl ReviewTracker {
             repository,
             store,
             diffs: Mutex::new(DiffCache::default()),
+            group: Mutex::default(),
             evolutions: Arc::default(),
             fruitless: carried_marks::Fruitless::default(),
         }
     }
 
-    pub fn copy_into(&self, review_unit: &ReviewUnit, state_root: &Path) -> eyre::Result<Self> {
+    pub fn copy_into(&self, identity: &SnapshotIdentity, state_root: &Path) -> eyre::Result<Self> {
         Ok(Self {
             evolutions: Arc::clone(&self.evolutions),
             ..Self::new(
                 self.repository.clone(),
-                self.store.copy_marks_to(review_unit, state_root)?,
+                self.store
+                    .copy_marks_to(identity.review_units(), state_root)?,
             )
         })
     }
 
-    fn lock_current_marks(&self, snapshot: &Snapshot) -> eyre::Result<review_store::MarksLock> {
-        let lock = self.store.lock_marks(snapshot.identity.review_unit())?;
+    fn lock_marks(&self, identity: &SnapshotIdentity) -> eyre::Result<Vec<MarksLock>> {
+        Ok(identity
+            .review_units()
+            .map(|unit| self.store.lock_marks(unit))
+            .collect::<Result<_, _>>()?)
+    }
+
+    fn lock_current_marks(&self, identity: &SnapshotIdentity) -> eyre::Result<Vec<MarksLock>> {
+        let locks = self.lock_marks(identity)?;
         eyre::ensure!(
-            self.repository
-                .current_identity()?
-                .same_snapshot(&snapshot.identity),
+            self.repository.current_identity()?.same_snapshot(identity),
             "the change moved, wait for the next refresh"
         );
-        Ok(lock)
+        Ok(locks)
     }
 
     pub fn mark(
@@ -213,7 +253,48 @@ impl ReviewTracker {
         file: &ChangedFile,
         author: &MarkAuthor,
     ) -> eyre::Result<()> {
-        let _lock = self.lock_current_marks(snapshot)?;
+        let _locks = self.lock_current_marks(&snapshot.identity)?;
+        self.store_whole(snapshot, file, author)
+    }
+
+    pub fn mark_unless_changed(
+        &self,
+        snapshot: &Snapshot,
+        file: &ChangedFile,
+        author: &MarkAuthor,
+        records: &MarkRecords,
+    ) -> eyre::Result<bool> {
+        let _locks = self.lock_current_marks(&snapshot.identity)?;
+        if &self.mark_records(snapshot, file)? != records {
+            return Ok(false);
+        }
+        self.store_whole(snapshot, file, author)?;
+        Ok(true)
+    }
+
+    pub fn mark_records(
+        &self,
+        snapshot: &Snapshot,
+        file: &ChangedFile,
+    ) -> eyre::Result<MarkRecords> {
+        if let Some(group) = snapshot.identity.group() {
+            return self.group_records(group, file);
+        }
+        Ok(MarkRecords(vec![self.store.load(
+            snapshot.identity.review_unit(),
+            file.review_path().as_bytes(),
+        )?]))
+    }
+
+    fn store_whole(
+        &self,
+        snapshot: &Snapshot,
+        file: &ChangedFile,
+        author: &MarkAuthor,
+    ) -> eyre::Result<()> {
+        if let Some(group) = snapshot.identity.group() {
+            return self.mark_group(group, file, author);
+        }
         self.store.mark(
             snapshot.identity.review_unit(),
             file.review_path().as_bytes(),
@@ -224,10 +305,16 @@ impl ReviewTracker {
     }
 
     pub fn status(&self, snapshot: &Snapshot, file: &ChangedFile) -> eyre::Result<ReviewState> {
-        Ok(self.compare(snapshot, file)?.state(file))
+        match snapshot.identity.group() {
+            Some(group) => self.group_state(group, file),
+            None => Ok(self.compare(snapshot, file)?.state(file)),
+        }
     }
 
     pub fn statuses(&self, snapshot: &Snapshot) -> eyre::Result<Vec<ReviewState>> {
+        if let Some(group) = snapshot.identity.group() {
+            return self.group_statuses(snapshot, group);
+        }
         self.take_origin_marks(snapshot);
         let review_unit = snapshot.identity.review_unit();
         let mut plan = BaselineComparisonPlan::default();
@@ -311,7 +398,11 @@ impl ReviewTracker {
         mark: &HunkMark,
         author: &MarkAuthor,
     ) -> eyre::Result<MarkResult> {
-        self.edit(snapshot, file, |diff, review| {
+        let edit = match mark {
+            HunkMark::Review(_) => LineEdit::Accept(author),
+            HunkMark::Unreview(_) => LineEdit::Reopen,
+        };
+        self.edit(snapshot, file, edit, |diff, review| {
             let listed = match mark {
                 HunkMark::Review(span) => diff.hunks.open.iter().any(|hunk| &hunk.span == span),
                 HunkMark::Unreview(span) => {
@@ -335,15 +426,10 @@ impl ReviewTracker {
         snapshot: &Snapshot,
         file: &ChangedFile,
     ) -> eyre::Result<Option<MarkAuthor>> {
-        Ok(
-            match self.store.load(
-                snapshot.identity.review_unit(),
-                file.review_path().as_bytes(),
-            )? {
-                LoadResult::Reviewed(record) if record.partial.is_none() => Some(record.author),
-                _ => None,
-            },
-        )
+        Ok(self
+            .mark_records(snapshot, file)?
+            .whole_file_author()
+            .cloned())
     }
 
     pub fn lines(&self, snapshot: &Snapshot, file: &ChangedFile) -> eyre::Result<FileLines> {
@@ -383,7 +469,7 @@ impl ReviewTracker {
         selection: &LineSelection,
         author: &MarkAuthor,
     ) -> eyre::Result<MarkResult> {
-        self.edit(snapshot, file, |diff, review| {
+        self.edit(snapshot, file, LineEdit::Accept(author), |diff, review| {
             Ok((!diff.hunks.is_empty())
                 .then(|| review.accept_lines(selection, author))
                 .flatten())
@@ -396,7 +482,7 @@ impl ReviewTracker {
         file: &ChangedFile,
         selection: &LineSelection,
     ) -> eyre::Result<MarkResult> {
-        self.edit(snapshot, file, |diff, review| {
+        self.edit(snapshot, file, LineEdit::Reopen, |diff, review| {
             Ok((!diff.hunks.is_empty())
                 .then(|| review.reopen_lines(selection))
                 .flatten())
@@ -407,15 +493,16 @@ impl ReviewTracker {
         &self,
         snapshot: &Snapshot,
         file: &ChangedFile,
+        line_edit: LineEdit<'_>,
         edit: impl FnOnce(&ReviewDiff, &HunkReview<'_>) -> eyre::Result<Option<ReviewedVersion>>,
     ) -> eyre::Result<MarkResult> {
-        let _lock = self.lock_current_marks(snapshot)?;
+        let _locks = self.lock_current_marks(&snapshot.identity)?;
         let diff = self.diff(snapshot, file)?;
         let versions = self.versions(snapshot, file, &diff)?;
         let Some(version) = edit(&diff, &versions.review())? else {
             return Ok(MarkResult::NothingToMark);
         };
-        self.store_version(snapshot, file, &versions, version)?;
+        self.store_edit(snapshot, file, &versions, version, line_edit)?;
         Ok(MarkResult::Marked)
     }
 
@@ -427,7 +514,7 @@ impl ReviewTracker {
         author: &MarkAuthor,
         accept: impl Fn(&ChangedLines) -> bool,
     ) -> eyre::Result<usize> {
-        let _lock = self.lock_current_marks(snapshot)?;
+        let _locks = self.lock_current_marks(&snapshot.identity)?;
         let diff = self.diff(snapshot, file)?;
         let spans = diff
             .hunks
@@ -452,8 +539,22 @@ impl ReviewTracker {
         let version = review
             .review_all(&accepted, author)
             .ok_or_else(|| eyre::eyre!("the open hunks overlap"))?;
-        self.store_version(snapshot, file, &versions, version)?;
+        self.store_edit(snapshot, file, &versions, version, LineEdit::Accept(author))?;
         Ok(accepted.len())
+    }
+
+    fn store_edit(
+        &self,
+        snapshot: &Snapshot,
+        file: &ChangedFile,
+        versions: &Versions,
+        version: ReviewedVersion,
+        edit: LineEdit<'_>,
+    ) -> eyre::Result<()> {
+        match snapshot.identity.group() {
+            Some(group) => self.store_group_version(group, file, &version, edit),
+            None => self.store_version(snapshot, file, versions, version),
+        }
     }
 
     pub(crate) fn versions(
@@ -462,6 +563,9 @@ impl ReviewTracker {
         file: &ChangedFile,
         diff: &ReviewDiff,
     ) -> eyre::Result<Versions> {
+        if let Some(group) = snapshot.identity.group() {
+            return self.group_versions(snapshot, group, file);
+        }
         let base = self.base_text(snapshot, file)?;
         let reviewed = self.reviewed_version(snapshot, file, diff, &base)?;
         Ok(Versions {
@@ -596,26 +700,27 @@ impl ReviewTracker {
     }
 
     pub fn diff(&self, snapshot: &Snapshot, file: &ChangedFile) -> eyre::Result<ReviewDiff> {
-        let record = self.store.load(
-            snapshot.identity.review_unit(),
-            file.review_path().as_bytes(),
-        )?;
+        let records = self.mark_records(snapshot, file)?;
         if let Some(diff) = self
             .diffs
             .lock()
             .map_err(|_| eyre::eyre!("diff cache lock poisoned"))?
-            .get(&snapshot.identity, file.review_path(), &record)
+            .get(&snapshot.identity, file.review_path(), &records)
         {
             return Ok(diff);
         }
-        let diff = self.load_diff(snapshot, file, record.clone())?;
+        let diff = match (snapshot.identity.group(), records.0.as_slice()) {
+            (Some(group), _) => self.group_diff(snapshot, group, file)?,
+            (None, [record]) => self.load_diff(snapshot, file, record.clone())?,
+            (None, _) => eyre::bail!("a commit has one mark record for each file"),
+        };
         self.diffs
             .lock()
             .map_err(|_| eyre::eyre!("diff cache lock poisoned"))?
             .insert(
                 &snapshot.identity,
                 file.review_path().clone(),
-                record,
+                records,
                 &diff,
             );
         Ok(diff)
@@ -644,6 +749,7 @@ impl ReviewTracker {
                         file.new_path.as_ref(),
                         file.new_kind,
                     )?,
+                    line_commits: None,
                 })
             }
             ReviewComparison::Compared {
@@ -668,6 +774,7 @@ impl ReviewTracker {
                         file.new_kind,
                     )?,
                     hunks: FileHunks::default(),
+                    line_commits: None,
                 };
                 if let Some(reviewed) = whole_file_reviewed_version(&loaded) {
                     let base = self.base_text(snapshot, file)?;
@@ -687,6 +794,7 @@ impl ReviewTracker {
                 old_content: Some(reviewed.text),
                 new_content: current,
                 hunks,
+                line_commits: None,
             }),
         }
     }
@@ -768,15 +876,27 @@ impl ReviewTracker {
     }
 
     pub fn unreview(&self, snapshot: &Snapshot, file: &ChangedFile) -> eyre::Result<()> {
-        let _lock = self.lock_current_marks(snapshot)?;
+        let _locks = self.lock_current_marks(&snapshot.identity)?;
+        if let Some(group) = snapshot.identity.group() {
+            return self.unreview_group(group, file);
+        }
         self.store.unreview(
             snapshot.identity.review_unit(),
             file.review_path().as_bytes(),
         )?;
         Ok(())
     }
+
+    pub fn unreview_all(&self, identity: &SnapshotIdentity) -> eyre::Result<()> {
+        let _locks = self.lock_current_marks(identity)?;
+        for unit in identity.review_units() {
+            self.store.unreview_all(unit)?;
+        }
+        Ok(())
+    }
 }
 
+#[derive(Debug)]
 pub(crate) struct Versions {
     base: Vec<u8>,
     reviewed: Reviewed,
@@ -784,6 +904,10 @@ pub(crate) struct Versions {
 }
 
 impl Versions {
+    fn byte_len(&self) -> usize {
+        self.base.len() + self.reviewed.text.len() + self.current.len()
+    }
+
     pub(crate) fn review(&self) -> HunkReview<'_> {
         HunkReview::new(&self.base, &self.reviewed.text, &self.current)
             .attributed(&self.reviewed.attribution)

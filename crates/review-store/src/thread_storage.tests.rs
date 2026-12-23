@@ -22,6 +22,7 @@ fn source() -> Arc<ThreadSource> {
             diff_hash: String::new(),
         },
         excerpt: "+source".into(),
+        group: None,
     })
 }
 

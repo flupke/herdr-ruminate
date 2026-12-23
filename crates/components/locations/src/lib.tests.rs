@@ -180,6 +180,7 @@ fn mounted_locations() -> (ComponentEventBus<Action>, component_core::ComponentT
             files: Vec::new(),
             metadata: ui_events::RepositoryMetadata {
                 display_id: "abcd1234".to_owned(),
+                group: Vec::new(),
 
                 description: String::new(),
                 issues: Vec::new(),

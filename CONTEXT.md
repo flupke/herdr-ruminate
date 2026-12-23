@@ -7,6 +7,7 @@ Review progress and those discussions remain meaningful across code changes.
 
 - **Review**: one logical unit of code being examined, whose identity continues across changes to that code. _Avoid_: review session.
 - **Review checkpoint**: a particular version of the code within a review. _Avoid_: review.
+- **Group**: consecutive jj commits reviewed as one diff, whose review marks stay on each commit; its review threads and Explore rounds belong to its last commit. _Avoid_: stack, range (its two ends), batch.
 - **Review thread**: a discussion about a code selection within one review, or the round conversation of one Explore round, which stays part of the review when its code changes or disappears. _Avoid_: agent thread, conversation without qualification.
 - **Text selection**: the text the reviewer drags over in the pane with Alt held, copied to the clipboard without gutters and borders and with wrapped lines joined back. _Avoid_: selection without qualification (the code a review thread is about), copy mode.
 - **Thread message**: a posted contribution to a review thread, written by the reviewer or an agent.
