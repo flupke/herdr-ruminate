@@ -13,13 +13,13 @@ use lsp_types::notification::Notification as _;
 use lsp_types::request::Request as _;
 use lsp_types::{
     ClientCapabilities, DidChangeTextDocumentParams, DidChangeWatchedFilesParams,
-    DidOpenTextDocumentParams, GotoDefinitionParams, GotoDefinitionResponse,
-    HoverClientCapabilities, HoverParams, InitializeParams, InitializeResult, InitializedParams,
-    Location, MarkupKind, PartialResultParams, Position, PositionEncodingKind, ReferenceContext,
-    ReferenceParams, RegistrationParams, TextDocumentClientCapabilities,
-    TextDocumentContentChangeEvent, TextDocumentIdentifier, TextDocumentItem,
-    TextDocumentPositionParams, UnregistrationParams, Uri, VersionedTextDocumentIdentifier,
-    WorkDoneProgressParams, WorkspaceFolder,
+    DidOpenTextDocumentParams, DidSaveTextDocumentParams, GotoDefinitionParams,
+    GotoDefinitionResponse, HoverClientCapabilities, HoverParams, InitializeParams,
+    InitializeResult, InitializedParams, Location, MarkupKind, PartialResultParams, Position,
+    PositionEncodingKind, ReferenceContext, ReferenceParams, RegistrationParams,
+    TextDocumentClientCapabilities, TextDocumentContentChangeEvent, TextDocumentIdentifier,
+    TextDocumentItem, TextDocumentPositionParams, UnregistrationParams, Uri,
+    VersionedTextDocumentIdentifier, WorkDoneProgressParams, WorkspaceFolder,
 };
 
 use crate::api::{
@@ -28,7 +28,7 @@ use crate::api::{
 use crate::language::{Language, LanguageServer, Project};
 use crate::process::{ServerProcess, StderrOutput};
 use crate::reader::MessageReader;
-use crate::source::{ServerLocation, encoded_column, hover_markdown, path_uri};
+use crate::source::{ServerLocation, changed_path_uri, encoded_column, hover_markdown, path_uri};
 use crate::watched_files::WatchedFiles;
 
 const INITIALIZE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -338,6 +338,7 @@ impl Session {
     }
 
     pub(super) fn files_changed(&mut self, changes: &[FileChange]) -> Result<(), String> {
+        let mut reread_closed_files = false;
         for change in changes {
             let deleted = change.kind == FileChangeKind::Deleted;
             let open = self.documents.contains_key(&change.path);
@@ -350,12 +351,16 @@ impl Session {
                 self.unindexed.remove(&change.path);
             }
             if deleted || !open {
+                reread_closed_files |= self.server.needs_save_to_see(change);
                 continue;
             }
             if let (Ok(text), Ok(uri)) = (fs::read_to_string(&change.path), path_uri(&change.path))
             {
                 self.sync_document(&change.path, uri, &text)?;
             }
+        }
+        if reread_closed_files {
+            self.save_open_document()?;
         }
         let events = self.watched_files.events(changes);
         if events.is_empty() {
@@ -365,6 +370,23 @@ impl Session {
             &Notification::new(
                 lsp_types::notification::DidChangeWatchedFiles::METHOD.to_owned(),
                 DidChangeWatchedFilesParams { changes: events },
+            )
+            .into(),
+        )
+    }
+
+    fn save_open_document(&mut self) -> Result<(), String> {
+        let Some(path) = self.documents.keys().next() else {
+            return Ok(());
+        };
+        let params = DidSaveTextDocumentParams {
+            text_document: TextDocumentIdentifier::new(changed_path_uri(path)?),
+            text: None,
+        };
+        self.write(
+            &Notification::new(
+                lsp_types::notification::DidSaveTextDocument::METHOD.to_owned(),
+                params,
             )
             .into(),
         )
@@ -532,7 +554,16 @@ impl Session {
 
     fn query_event(&self, operation: Operation, query: Query, response: Response) -> Event {
         let failed_snapshot_id = query.snapshot_id.clone();
+        let unsupported = response
+            .response_result
+            .as_ref()
+            .is_err_and(|error| error.code == ErrorCode::MethodNotFound as i32);
         let result = match operation {
+            _ if unsupported => Err(format!(
+                "{} does not support {}",
+                self.server.name(),
+                operation.title().to_lowercase()
+            )),
             Operation::Hover => {
                 response_value::<Option<lsp_types::Hover>>(response).map(|hover| Event::Hover {
                     toast_id: query.toast_id,

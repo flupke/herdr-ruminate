@@ -5,10 +5,17 @@ use ratatui::style::Color;
 use review_repository::diff::DiffRow;
 use syntect::easy::HighlightLines;
 use syntect::highlighting::Theme;
-use syntect::parsing::{SyntaxReference, SyntaxSet};
+use syntect::parsing::{SyntaxDefinition, SyntaxReference, SyntaxSet, SyntaxSetBuilder};
 use syntect::util::LinesWithEndings;
 
 const READ_AS: &[(&str, &str)] = &[("mjs", "js"), ("cjs", "js"), ("jsx", "tsx")];
+const BLOOD: &str = include_str!("../syntaxes/blood.sublime-syntax");
+
+#[derive(Clone, Copy)]
+struct Syntax {
+    set: &'static SyntaxSet,
+    reference: &'static SyntaxReference,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Token {
@@ -168,28 +175,44 @@ impl SyntaxHighlighter {
         SYNTAXES.get_or_init(two_face::syntax::extra_newlines)
     }
 
+    fn blood_syntaxes() -> &'static SyntaxSet {
+        static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
+        SYNTAXES.get_or_init(|| {
+            let mut builder = SyntaxSetBuilder::new();
+            builder.add(
+                SyntaxDefinition::load_from_str(BLOOD, true, None)
+                    .expect("the Blood syntax is valid"),
+            );
+            builder.build()
+        })
+    }
+
     fn themes() -> &'static two_face::theme::EmbeddedLazyThemeSet {
         static THEMES: OnceLock<two_face::theme::EmbeddedLazyThemeSet> = OnceLock::new();
         THEMES.get_or_init(two_face::theme::extra)
     }
 
-    fn syntax(path: &str) -> Option<&'static SyntaxReference> {
+    fn syntax(path: &str) -> Option<Syntax> {
         let path = Path::new(path);
         let file_name = path.file_name()?.to_str()?;
-        let set = Self::syntaxes();
-        set.find_syntax_by_extension(file_name)
-            .or_else(|| {
-                let extension = path
-                    .extension()
-                    .and_then(|extension| extension.to_str())
-                    .unwrap_or(file_name);
-                let extension = READ_AS
-                    .iter()
-                    .find(|(missing, _)| missing.eq_ignore_ascii_case(extension))
-                    .map_or(extension, |(_, known)| known);
-                set.find_syntax_by_extension(extension)
-            })
-            .or_else(|| set.find_syntax_by_token(file_name))
+        let extension = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or(file_name);
+        let extension = READ_AS
+            .iter()
+            .find(|(missing, _)| missing.eq_ignore_ascii_case(extension))
+            .map_or(extension, |(_, known)| known);
+        let set = if extension.eq_ignore_ascii_case("blood") {
+            Self::blood_syntaxes()
+        } else {
+            Self::syntaxes()
+        };
+        let reference = set
+            .find_syntax_by_extension(file_name)
+            .or_else(|| set.find_syntax_by_extension(extension))
+            .or_else(|| set.find_syntax_by_token(file_name))?;
+        Some(Syntax { set, reference })
     }
 
     fn highlight_file(
@@ -206,13 +229,13 @@ impl SyntaxHighlighter {
         let Some(syntax) = Self::syntax(path) else {
             return self.plain_file(Some(bytes));
         };
-        let mut highlighter = HighlightLines::new(syntax, &self.theme);
+        let mut highlighter = HighlightLines::new(syntax.reference, &self.theme);
         LinesWithEndings::from(content)
             .map(|line| {
                 if cancelled() {
                     None
                 } else {
-                    Self::highlight_line(&mut highlighter, line)
+                    Self::highlight_line(&mut highlighter, syntax.set, line)
                 }
             })
             .collect()
@@ -227,10 +250,14 @@ impl SyntaxHighlighter {
         )
     }
 
-    fn highlight_line(highlighter: &mut HighlightLines<'_>, line: &str) -> Option<Vec<Token>> {
+    fn highlight_line(
+        highlighter: &mut HighlightLines<'_>,
+        syntaxes: &SyntaxSet,
+        line: &str,
+    ) -> Option<Vec<Token>> {
         Some(
             highlighter
-                .highlight_line(line, Self::syntaxes())
+                .highlight_line(line, syntaxes)
                 .ok()?
                 .into_iter()
                 .filter_map(|(style, text)| {

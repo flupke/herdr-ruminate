@@ -19,6 +19,7 @@ fn source_extensions_select_the_server_and_document_language() {
         ("index.mjs", "javascript", LanguageServer::TypeScript),
         ("index.cjs", "javascript", LanguageServer::TypeScript),
         ("view.jsx", "javascriptreact", LanguageServer::TypeScript),
+        ("main.blood", "blood", LanguageServer::Blood),
     ] {
         let language = Language::for_path(Path::new(path)).unwrap();
         assert_eq!((language.id, language.server), (id, server), "{path}");
@@ -43,6 +44,57 @@ fn projects_use_the_outer_workspace_marker_within_the_repository() {
         let project =
             Project::for_document(directory.path(), &root.join("nested/src").join(source)).unwrap();
         assert_eq!(project.root, root);
+    }
+}
+
+#[test]
+fn a_blood_package_uses_the_outer_workspace_that_lists_it() {
+    for (members, package, root) in [
+        (r#""app""#, "app", ""),
+        (r#""./app/""#, "app", ""),
+        (r#"".""#, "", ""),
+        (r#""pkg/*""#, "pkg/http", ""),
+        (r#""pkg/*""#, "pkg/http/examples", "pkg/http/examples"),
+        (r#""pkg/**""#, "pkg/http/examples", ""),
+        (r#""other""#, "app", "app"),
+        ("\n// \"app\"\n\"other\",\n", "app", "app"),
+        (r#""app""#, "app/tools/nested", "app/tools/nested"),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let repository = directory.path();
+        let folder = repository.join(package);
+        std::fs::create_dir_all(folder.join("src")).unwrap();
+        std::fs::write(repository.join("package.blood"), "").unwrap();
+        std::fs::write(folder.join("package.blood"), "").unwrap();
+        std::fs::write(
+            repository.join("workspace.blood"),
+            format!("Workspace {{ members: [{members}] }}"),
+        )
+        .unwrap();
+        let project = Project::for_document(repository, &folder.join("src/main.blood")).unwrap();
+        assert_eq!(project.root, repository.join(root), "{members} {package}");
+    }
+}
+
+#[test]
+fn nested_blood_workspaces_use_the_outer_one() {
+    let directory = tempfile::tempdir().unwrap();
+    let repository = directory.path();
+    let package = repository.join("inner/app");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("package.blood"), "").unwrap();
+    for (folder, manifest) in [
+        (
+            "",
+            r#"Workspace { grants: ["members", []], members: ["inner/app"] }"#,
+        ),
+        ("inner", r#"Workspace { members: ["app"] }"#),
+    ] {
+        std::fs::write(repository.join(folder).join("workspace.blood"), manifest).unwrap();
+    }
+    for source in ["inner/app/main.blood", "inner/no_package.blood"] {
+        let project = Project::for_document(repository, &repository.join(source)).unwrap();
+        assert_eq!(project.root, repository, "{source}");
     }
 }
 

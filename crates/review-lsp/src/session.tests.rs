@@ -906,3 +906,67 @@ fn rust_analyzer_counts_no_file_changed_on_disk() {
         0
     );
 }
+
+#[test]
+fn blood_rereads_closed_files_changed_on_disk() {
+    use crate::api::FileChangeKind::{Changed, Deleted};
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let open = root.join("open.blood");
+    std::fs::write(&open, "namespace smoke.open\n").unwrap();
+    let (mut session, mut output) = session_with_output(State::Ready);
+    session.server = crate::language::LanguageServer::Blood;
+    let closed = file_change(&root.join("closed.blood"), Changed);
+    session
+        .files_changed(std::slice::from_ref(&closed))
+        .unwrap();
+    session.open_document(&open).unwrap();
+    let Message::Notification(opened) = read_message(&mut session, &mut output) else {
+        panic!("the document was not opened");
+    };
+    assert_eq!(opened.method, "textDocument/didOpen");
+
+    session
+        .files_changed(&[file_change(&root.join("notes.md"), Changed)])
+        .unwrap();
+    for change in [closed, file_change(&root.join("folder"), Deleted)] {
+        session.files_changed(&[change]).unwrap();
+        let Message::Notification(saved) = read_message(&mut session, &mut output) else {
+            panic!("the save was not sent");
+        };
+        assert_eq!(saved.method, "textDocument/didSave");
+        assert_eq!(
+            saved.params,
+            serde_json::json!({
+                "textDocument": { "uri": opened.params["textDocument"]["uri"] }
+            })
+        );
+    }
+}
+
+#[test]
+fn an_operation_the_server_lacks_is_named_in_plain_words() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("main.blood");
+    std::fs::write(&path, "fn main() {}\n").unwrap();
+    let mut session = session(State::Ready);
+    session.server = crate::language::LanguageServer::Blood;
+    session
+        .request(Operation::References, query(path), Instant::now())
+        .unwrap();
+    let event = session
+        .handle_response(
+            Response::new_err(
+                RequestId::from(1),
+                -32601,
+                "method not found: textDocument/references".to_owned(),
+            ),
+            Instant::now(),
+        )
+        .unwrap();
+    let Some(Event::Failed { message, .. }) = event else {
+        panic!("{event:?}");
+    };
+    assert_eq!(message, "Blood language server does not support references");
+    assert!(session.is_ready());
+}

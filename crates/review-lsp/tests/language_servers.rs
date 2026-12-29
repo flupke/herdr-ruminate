@@ -4,6 +4,16 @@ use std::time::{Duration, Instant};
 
 use review_lsp::{Event, FileChange, FileChangeKind, Operation, Query, Worker};
 
+const BLOOD_ANSWER: &str =
+    "namespace smoke.answer\n\n/// Returns forty-two.\npub fn value() -> u64 {\n    42\n}\n";
+
+fn project_directory() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("reviewer-lsp-")
+        .tempdir()
+        .unwrap()
+}
+
 struct Fixture {
     directory: tempfile::TempDir,
     definition: PathBuf,
@@ -14,10 +24,7 @@ struct Fixture {
 
 impl Fixture {
     fn typescript() -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("reviewer-lsp-")
-            .tempdir()
-            .unwrap();
+        let directory = project_directory();
         fs::write(directory.path().join("tsconfig.json"), "{}").unwrap();
         let definition = directory.path().join("answer.ts");
         fs::write(
@@ -42,10 +49,7 @@ impl Fixture {
     }
 
     fn elixir() -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("reviewer-lsp-")
-            .tempdir()
-            .unwrap();
+        let directory = project_directory();
         fs::write(directory.path().join("mix.exs"), "defmodule Smoke.MixProject do\n  use Mix.Project\n  def project, do: [app: :smoke, version: \"0.1.0\", elixir: \">= 1.15.0\"]\n  def application, do: []\nend\n").unwrap();
         fs::create_dir(directory.path().join("lib")).unwrap();
         let definition = directory.path().join("lib/answer.ex");
@@ -66,7 +70,32 @@ impl Fixture {
         }
     }
 
-    fn verify(&self) {
+    fn blood() -> Self {
+        let directory = project_directory();
+        fs::write(
+            directory.path().join("package.blood"),
+            "Package { name: \"smoke\" }\n",
+        )
+        .unwrap();
+        let definition = directory.path().join("answer.blood");
+        fs::write(&definition, BLOOD_ANSWER).unwrap();
+        let usage = directory.path().join("usage.blood");
+        let text = "    smoke.answer.value()";
+        fs::write(
+            &usage,
+            format!("namespace smoke.usage\n\npub fn run() -> u64 {{\n{text}\n}}\n"),
+        )
+        .unwrap();
+        Self {
+            directory,
+            definition,
+            usage,
+            line: 3,
+            text,
+        }
+    }
+
+    fn start(&self) -> Worker {
         let worker = Worker::start(self.directory.path().to_owned());
         let events = worker.event_receiver();
         let timeout = Duration::from_secs(60);
@@ -77,6 +106,11 @@ impl Fixture {
         ));
         let ready = events.recv_timeout(timeout).unwrap();
         assert!(matches!(ready, Event::Ready(_)), "{ready:?}");
+        worker
+    }
+
+    fn verify(&self) {
+        let worker = self.start();
 
         for operation in [
             Operation::Definition,
@@ -105,26 +139,28 @@ impl Fixture {
             }
         }
     }
+
+    fn query(&self, worker: &Worker, operation: Operation) -> Event {
+        worker
+            .request(
+                operation,
+                Query {
+                    toast_id: toasts::ToastId::generate(),
+                    path: self.usage.clone(),
+                    line: self.line,
+                    byte_column: self.text.find("value").unwrap(),
+                    expected_line: self.text.to_owned(),
+                    snapshot_id: "smoke".to_owned(),
+                },
+            )
+            .unwrap();
+        worker.event_receiver().recv().unwrap()
+    }
+
     fn query_until_indexed(&self, worker: &Worker, operation: Operation) -> Event {
         let deadline = Instant::now() + Duration::from_secs(60);
         loop {
-            worker
-                .request(
-                    operation,
-                    Query {
-                        toast_id: toasts::ToastId::generate(),
-                        path: self.usage.clone(),
-                        line: self.line,
-                        byte_column: self.text.find("value").unwrap(),
-                        expected_line: self.text.to_owned(),
-                        snapshot_id: "smoke".to_owned(),
-                    },
-                )
-                .unwrap();
-            let event = worker
-                .event_receiver()
-                .recv_timeout(Duration::from_secs(60))
-                .unwrap();
+            let event = self.query(worker, operation);
             let empty = match &event {
                 Event::Locations { locations, .. } => locations.is_empty(),
                 Event::Hover { markdown, .. } => markdown.is_none(),
@@ -150,6 +186,51 @@ fn expert_navigation() {
     Fixture::elixir().verify();
 }
 
+#[test]
+#[ignore = "requires blood"]
+fn blood_navigation_follows_closed_files_and_names_what_it_lacks() {
+    let fixture = Fixture::blood();
+    let worker = fixture.start();
+    let definition = |worker: &Worker| {
+        let event = fixture.query(worker, Operation::Definition);
+        let Event::Locations { locations, .. } = &event else {
+            panic!("{event:?}");
+        };
+        assert_eq!(
+            locations[0].path,
+            fixture.definition.canonicalize().unwrap()
+        );
+        locations[0].line
+    };
+    assert_eq!(definition(&worker), 3);
+    let hover = fixture.query(&worker, Operation::Hover);
+    let Event::Hover {
+        markdown: Some(markdown),
+        ..
+    } = &hover
+    else {
+        panic!("{hover:?}");
+    };
+    assert!(markdown.contains("Returns forty-two."), "{markdown}");
+
+    fs::write(
+        &fixture.definition,
+        BLOOD_ANSWER.replace("///", "// Moved\n// down.\n\n///"),
+    )
+    .unwrap();
+    worker.file_change_sender().send(vec![FileChange {
+        path: fixture.definition.clone(),
+        kind: FileChangeKind::Changed,
+    }]);
+    assert_eq!(definition(&worker), 6);
+
+    let event = fixture.query(&worker, Operation::References);
+    let Event::Failed { message, .. } = &event else {
+        panic!("{event:?}");
+    };
+    assert_eq!(message, "Blood language server does not support references");
+}
+
 struct Umbrella {
     directory: tempfile::TempDir,
 }
@@ -159,10 +240,7 @@ const SERVICE_LINE: &str = "  def start_container(name, options) do";
 impl Umbrella {
     fn new() -> Self {
         let umbrella = Self {
-            directory: tempfile::Builder::new()
-                .prefix("reviewer-lsp-")
-                .tempdir()
-                .unwrap(),
+            directory: project_directory(),
         };
         umbrella.write("mix.exs", "defmodule Umbrella.MixProject do\n  use Mix.Project\n  def project, do: [apps_path: \"apps\", version: \"0.1.0\", deps: []]\nend\n");
         for (app, module, deps) in [
